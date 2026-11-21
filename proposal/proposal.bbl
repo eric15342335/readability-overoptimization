@@ -1,0 +1,53 @@
+\begin{thebibliography}{8}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{Chen et~al.(2026)Chen, Kulikov, Berges et~al.}]{chen2026factuality}
+Xilun Chen, Ilia Kulikov, Vincent-Pierre Berges, et~al. 2026.
+\newblock \href {https://arxiv.org/abs/2508.05618} {Learning to reason for
+  factuality}.
+\newblock In \emph{ICML 2026}.
+
+\bibitem[{Fein et~al.(2026)Fein, Russo et~al.}]{fein-etal-2026-litbench}
+Daniel Fein, Sebastian Russo, et~al. 2026.
+\newblock \href {https://aclanthology.org/2026.eacl-long.362/} {{LitBench}: A
+  benchmark and dataset for reliable evaluation of creative writing}.
+\newblock In \emph{EACL 2026}.
+
+\bibitem[{Gao et~al.(2023)Gao, Schulman, and Hilton}]{gao2023scaling}
+Leo Gao, John Schulman, and Jacob Hilton. 2023.
+\newblock \href {https://proceedings.mlr.press/v202/gao23h.html} {Scaling laws
+  for reward model overoptimization}.
+\newblock In \emph{ICML 2023}, volume 202 of \emph{PMLR}.
+
+\bibitem[{Laban et~al.(2021)Laban, Schnabel et~al.}]{laban-etal-2021-keep}
+Philippe Laban, Tobias Schnabel, et~al. 2021.
+\newblock \href {https://doi.org/10.18653/v1/2021.acl-long.498} {Keep it
+  simple: Unsupervised simplification of multi-paragraph text}.
+\newblock In \emph{ACL-IJCNLP 2021}.
+
+\bibitem[{Liu et~al.(2026)Liu, Mou et~al.}]{liu2026sociohack}
+Wei Liu, Xinyi Mou, et~al. 2026.
+\newblock \href {https://arxiv.org/abs/2606.04075} {Large language models hack
+  rewards, and society}.
+\newblock \emph{Preprint}, arXiv:2606.04075.
+
+\bibitem[{{Qwen Team}(2025)}]{qwen3}
+{Qwen Team}. 2025.
+\newblock \href {https://arxiv.org/abs/2505.09388} {{Qwen3} technical report}.
+\newblock \emph{Preprint}, arXiv:2505.09388.
+
+\bibitem[{Sokova et~al.(2025)Sokova, Bezobrazova, and
+  Or{\u{a}}san}]{sokova-etal-2025-squrel}
+Daria Sokova, Anastasiia Bezobrazova, and Constantin Or{\u{a}}san. 2025.
+\newblock \href {https://aclanthology.org/2025.tsar-1.21/} {{SQUREL} at {TSAR}
+  2025 shared task: {CEFR}-controlled text simplification with prompting and
+  reinforcement fine-tuning}.
+\newblock In \emph{TSAR 2025 Workshop}.
+
+\bibitem[{Tanprasert and Kauchak(2021)}]{tanprasert-kauchak-2021-flesch}
+Teerapaun Tanprasert and David Kauchak. 2021.
+\newblock \href {https://doi.org/10.18653/v1/2021.gem-1.1} {{F}lesch-{K}incaid
+  is not a text simplification evaluation metric}.
+\newblock In \emph{GEM Workshop 2021}.
+
+\end{thebibliography}

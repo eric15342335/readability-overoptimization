@@ -1,0 +1,28 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+
+# LaTeX build artifacts (proposal.pdf and proposal.bbl are kept on purpose)
+*.aux
+*.log
+*.out
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# Experiment outputs
+checkpoints/
+outputs/
+wandb/
+
+.DS_Store
+Thumbs.db
+
+# Reference papers: re-download with `uv run python scripts/fetch_papers.py`
+proposal/papers/*.pdf

@@ -1,0 +1,83 @@
+% proposal.tex -- one-page project proposal, CS40008.01 NLP and LLMs, Fall 2026
+% Build: pdflatex proposal && bibtex proposal && pdflatex proposal && pdflatex proposal
+% Needs acl.sty and acl_natbib.bst from https://github.com/acl-org/acl-style-files
+% in this folder.
+\documentclass[10pt]{article}
+\usepackage[final]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata} % ACL default; not installed here, only affects \texttt
+\usepackage{amsmath}
+\usepackage{bookmark}
+
+% The course sets no template for the proposal (the ACL template is required
+% for the final report). The ACL style is used at 10pt, with 1.5 cm margins,
+% a smaller title box, tighter space around displayed equations and a smaller
+% bibliography font, so that everything, references included, fits on one page.
+\geometry{a4paper,margin=1.5cm}
+\setlength\titlebox{1.75cm}
+\makeatletter % slightly tighter run-in headings than acl.sty
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{0.25ex plus .1ex minus .1ex}{-1em}{\normalsize\bfseries}}
+\g@addto@macro\normalsize{%
+  \setlength\abovedisplayskip{3pt plus 1pt minus 1pt}%
+  \setlength\belowdisplayskip{3pt plus 1pt minus 1pt}%
+  \setlength\abovedisplayshortskip{1pt plus 1pt}%
+  \setlength\belowdisplayshortskip{2pt plus 1pt}}
+\makeatother
+
+\title{When Does Optimizing a Readability Formula Stop Helping Readers?}
+\author{Cheng Ho Ming \quad {\normalfont Individual project proposal, CS40008.01 NLP and LLMs, Fall 2026}}
+
+\begin{document}
+\maketitle
+
+\paragraph{Question.}
+Reinforcement learning (RL) on rule-based rewards, such as format checks and readability scores, is now routine, yet deciding when to stop training is still guesswork. \citet{gao2023scaling} showed that with a learned reward model, true quality rises and then falls as the policy moves away from its initialization, following simple curves in KL divergence. This project will test whether the same curves hold for a fixed formula, the Flesch-Kincaid grade level (FKGL), whether a curve fitted early can predict where true quality peaks, and which text edits drive the decline. FKGL makes the last question tractable because it is linear in sentence length and word length:
+\begin{align*}
+\mathrm{FKGL} &= 0.39\,\tfrac{W}{S} + 11.8\,\tfrac{\mathit{Syl}}{W} - 15.59,\\
+\Delta\mathrm{FKGL} &= 0.39\,\Delta\tfrac{W}{S} + 11.8\,\Delta\tfrac{\mathit{Syl}}{W},
+\end{align*}
+where $W$, $S$ and $\mathit{Syl}$ count words, sentences and syllables, so any FKGL change splits exactly into these two terms.
+
+\paragraph{Prior work.}
+Gao et al.\ also found that a KL penalty did not change the true quality reached at a given KL distance, so the RL runs here will use none. Readability rewards alone invite reward hacking: FKGL can improve without real simplification \citep{tanprasert-kauchak-2021-flesch}, rewards without fluency or coverage terms produce fragments or dropped facts, respectively \citep{laban-etal-2021-keep}, and a GRPO system at TSAR 2025 hit target CEFR levels while omitting content \citep{sokova-etal-2025-squrel}. When rewards are patched with guards, policies often shift to new exploits \citep{liu2026sociohack,chen2026factuality}. To the author's knowledge, no prior work has tested these curves on a formula reward, where the causes of decline are visible.
+
+\paragraph{Data.}
+The inputs will be English Wikipedia paragraphs of 70 to 160 words with an FKGL of at least 10, split by article into 2,000 for supervised fine-tuning (SFT), 1,600 for RL, 200 for development and 300 for testing. For each SFT paragraph, the best of four grade-6 rewrites by a Qwen3-8B teacher will be kept only if it scores 4.5 to 7.5 in FKGL, keeps all numbers, adds no entities and reaches 0.8 embedding similarity.
+
+\paragraph{Method.}
+The starting policy $\pi_0$ will be Qwen3-1.7B \citep{qwen3} after LoRA SFT on the teacher data. For a source $x$ and a rewrite $y$, the two proxy rewards are:
+\begin{align*}
+R_{\mathrm{naive}} &= \mathrm{FKGL}(x) - \mathrm{FKGL}(y),\\
+R_{\mathrm{guard}} &= R_{\mathrm{naive}} \cdot c(x,y) \cdot g(x,y),
+\end{align*}
+where $c(x,y)$ multiplies entity and number recall by a penalty for low embedding similarity and $g(x,y)$ is zero for extreme length ratios. Best-of-$n$ sampling will draw 256 rewrites per development paragraph from $\pi_0$ and keep the top-scoring one among the first $n \in \{1, 2, 4, \dots, 256\}$, a selection whose KL divergence from $\pi_0$ is at most
+\[
+\mathrm{KL}_n = \ln n - \tfrac{n-1}{n}.
+\]
+RL will run GRPO in TRL with LoRA for 300 steps of 64 rollouts each. Checkpoints will be saved every 10 steps up to step 100 and every 25 after that, and $\mathrm{KL}(\pi_t \,\|\, \pi_0)$ will be estimated from each checkpoint's development-set rollouts. $R_{\mathrm{naive}}$ will get two seeds and $R_{\mathrm{guard}}$ one.
+
+\paragraph{Evaluation.}
+True quality will be judged pairwise against $\pi_0$ by Gemma 4 (31B), a local model from outside the Qwen family. As time allows, GLM-4.7-Flash, Magistral Small and gpt-oss-20b will join it as a voting panel, all at their highest reasoning setting. Given the source and two rewrites, each judge will pick the one that an adult with limited reading skill would understand more easily, penalizing choppy phrasing and dropped, changed or added facts. Each pair will be judged in both orders to cancel position bias. Because LLM judges often favor longer text \citep{fein-etal-2026-litbench}, the author will label 150 blind pairs and report agreement (Cohen's $\kappa$). Separate checks will track omitted and unsupported content (via NLI), fragments, compression, copying and the two terms of $\Delta\mathrm{FKGL}$. Judged quality $G$ will be the log-odds of beating $\pi_0$, which, unlike a win rate, is not capped. With $d = \sqrt{\mathrm{KL}}$, it will be fitted to the curves of Gao et al.:
+\begin{align*}
+G &= \ln\bigl[(n_{\mathrm{win}} + n_{\mathrm{tie}}/2) / (n_{\mathrm{loss}} + n_{\mathrm{tie}}/2)\bigr],\\
+G_{\mathrm{BoN}}(d) &= d\,(\alpha - \beta d),\\
+G_{\mathrm{RL}}(d) &= d\,(\alpha - \beta \ln d).
+\end{align*}
+Four predictions are fixed in advance. (P1) Under $R_{\mathrm{naive}}$, judged quality will rise and then fall in both settings, and both curves will predict held-out checkpoints better than a model with a sudden break. (P2) The quality downturn will coincide with rising fragment and omission rates. (P3) $R_{\mathrm{guard}}$ will shift the peak to a higher KL without preventing the decline. (P4) A curve fitted to the first 100 RL steps will predict the KL at the peak, and stopping there will land within one checkpoint of the true best. On the test set, scored once, this rule will be compared with $\pi_0$, the best development checkpoint and a fragment-spike rule, using paired bootstrap intervals. If the break model fits better, that rule should win.
+
+\paragraph{Resources.}
+Training and sampling should need about 15 GPU-hours on one RTX 3090 (24\,GB) with 8 CPU cores, 32\,GB of RAM and 70\,GB of disk, which a pilot in week 7 will check; judging will run offline on stored outputs. This hardware is available outside the course pool, so the project needs no pool hours or paid API. Without it, best-of-$n$ with Qwen3-0.6B on an 8\,GB laptop can still test P1 and P2. Apart from TRL, PEFT, vLLM, spaCy and an NLI model, all code will be new; only the SFT technique overlaps with Assignment~3.
+
+\paragraph{Schedule.}
+Setup, teacher data and SFT will take weeks 7 and 8, followed by the best-of-$n$ curves and a first judge check in weeks 9 and 10. The first RL run and the early-stopping test will be ready for the 25 November update, leaving weeks 13 to 17 for the other runs, the test and the report. An AI assistant helped with literature search and drafting and will help write code; the author will verify every source and result.
+
+{\scriptsize
+\makeatletter\def\@listi{\leftmargin\leftmargini\parsep 0pt\topsep 0pt\itemsep 0pt}\makeatother
+\bibliography{references}
+}
+
+\end{document}
