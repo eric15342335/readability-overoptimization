@@ -18,6 +18,14 @@ was checked against its bib title.
 | fein-etal-2026-litbench | fein-etal-2026-litbench.pdf | ACL 2026.eacl-long.362 |
 | qwen3 | qwen3.pdf | arXiv 2505.09388 |
 
+## Cited in progress-update.tex (in addition to the above)
+
+| Bib key | File | Source |
+|---|---|---|
+| sutton2019bitter | sutton2019bitter.html | incompleteideas.net/IncIdeas/BitterLesson.html |
+| sheng2025hybridflow | sheng2025hybridflow.pdf | arXiv 2409.19256 (EuroSys 2025) |
+| shao2024deepseekmath | shao2024deepseekmath.pdf | arXiv 2402.03300 |
+
 ## Notes only (in references.bib, not cited in the proposal)
 
 | Bib key | File | Source |
