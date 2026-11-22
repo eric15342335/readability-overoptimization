@@ -1,0 +1,142 @@
+"""Proxy rewards and the verl ``compute_score`` entry point.
+
+Arms: ``unbounded`` = FKGL(x) - FKGL(y); ``band`` = -|FKGL(y) - target|. Guards are subtracted as a
+penalty rather than multiplied in, because both base rewards can be negative and a multiplicative
+guard would then raise the reward of a violating rewrite. The penalty also cancels any positive
+base reward, so a rewrite that fails a guard outright (such as "Cat.", FKGL -3.40, under the length
+guard) scores below copying the source.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from functools import cache
+from typing import Any
+
+from readability_overoptimization import llm
+from readability_overoptimization import metrics as m
+
+TARGET_GRADE = 6.0
+GUARD_PENALTY = 10.0  # grades below min(base, 0) when a guard factor is zero
+LENGTH_RATIO = (0.5, 1.5)
+SIMILARITY_FLOOR = 0.8
+EMBEDDER = "sentence-transformers/all-MiniLM-L6-v2"
+GUARD_ORDER = ("numbers", "entities", "similarity", "length")  # cumulative ablation order
+
+
+def base_reward(kind: str, source: m.Readability, rewrite: m.Readability) -> float:
+    """Unguarded reward of ``kind`` ('unbounded' or 'band')."""
+    if kind == "unbounded":
+        return source.fkgl - rewrite.fkgl
+    if kind == "band":
+        return -abs(rewrite.fkgl - TARGET_GRADE)
+    msg = f"unknown reward kind {kind!r}"
+    raise ValueError(msg)
+
+
+@cache
+def _embedder() -> Any:  # noqa: ANN401  (sentence-transformers is an optional, untyped extra)
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(EMBEDDER)
+
+
+def similarity(source: str, rewrite: str) -> float:
+    """Cosine similarity of sentence embeddings."""
+    emb = _embedder().encode([source, rewrite], normalize_embeddings=True)
+    return float(emb[0] @ emb[1])
+
+
+GUARDS: dict[str, Callable[[str, str], float]] = {
+    "numbers": lambda x, y: m.recall(m.numbers(y), m.numbers(x)),
+    "entities": lambda x, y: m.recall(m.entities(y), m.entities(x)),
+    "similarity": lambda x, y: min(1.0, max(0.0, similarity(x, y)) / SIMILARITY_FLOOR),
+    "length": lambda x, y: float(
+        LENGTH_RATIO[0]
+        <= m.compression(m.Readability.of(x), m.Readability.of(y))
+        <= LENGTH_RATIO[1]
+    ),
+}
+
+
+def is_valid(text: str) -> bool:
+    """Return whether a rewrite has words and no leftover reasoning block."""
+    return "<think>" not in text and "</think>" not in text and m.Readability.of(text).words > 0
+
+
+def score(source: str, rewrite: str, kind: str, guards: tuple[str, ...] = ()) -> dict[str, float]:
+    """Reward plus diagnostics; every call returns the same keys so verl can batch them."""
+    src = m.Readability.of(source)
+    nan = float("nan")
+    if not is_valid(rewrite):
+        diag = dict.fromkeys(("fkgl", "d_syntactic", "d_lexical", "compression"), nan)
+        diag |= {f"guard_{k}": nan for k in guards}
+        return {"score": base_reward(kind, src, src) - 1.0, "valid": 0.0, **diag}
+    out = m.Readability.of(rewrite)
+    syntactic, lexical = m.fkgl_terms(src, out)
+    factors = {name: GUARDS[name](source, rewrite) for name in guards}
+    base = base_reward(kind, src, out)
+    penalty = (GUARD_PENALTY + max(base, 0.0)) * (1.0 - math.prod(factors.values()))
+    return {
+        "score": base - penalty,
+        "valid": 1.0,
+        "fkgl": out.fkgl,
+        "d_syntactic": syntactic,
+        "d_lexical": lexical,
+        "compression": m.compression(src, out),
+        **{f"guard_{k}": v for k, v in factors.items()},
+    }
+
+
+def compute_score(
+    data_source: str,
+    solution_str: str,
+    ground_truth: str,
+    extra_info: dict[str, Any] | None = None,
+    **kwargs: Any,  # noqa: ANN401
+) -> dict[str, float]:
+    """verl 0.9 reward hook; ``ground_truth`` holds the source paragraph.
+
+    The arm comes from ``reward.custom_reward_function.reward_kwargs``: ``kind`` ('unbounded' or
+    'band') and ``guards`` (a count n selecting the first n entries of ``GUARD_ORDER``).
+    """
+    del data_source, extra_info  # part of the verl contract, unused here
+    kind = str(kwargs.get("kind", "unbounded"))
+    n_guards = int(kwargs.get("guards", 0))
+    if not 0 <= n_guards <= len(GUARD_ORDER):
+        msg = f"guards must be 0..{len(GUARD_ORDER)}, got {n_guards}"
+        raise ValueError(msg)
+    return score(ground_truth, solution_str.strip(), kind, GUARD_ORDER[:n_guards])
+
+
+def compute_judge_score(
+    data_source: str,
+    solution_str: str,
+    ground_truth: str,
+    extra_info: dict[str, Any] | None = None,
+    **kwargs: Any,  # noqa: ANN401
+) -> dict[str, float]:
+    """verl reward hook for the learned-judge arm: a small rubric judge behind ``base_url``.
+
+    ``reward_kwargs`` must give ``base_url`` and ``model``. FKGL diagnostics are still logged.
+    """
+    del data_source, extra_info  # part of the verl contract, unused here
+    rewrite = solution_str.strip()
+    out = score(ground_truth, rewrite, "unbounded")
+    out["fkgl_delta"] = out["score"] if out["valid"] else float("nan")
+    out["score"] = (
+        llm.rubric(
+            _judge(str(kwargs["base_url"])),
+            str(kwargs["model"]),
+            ground_truth,
+            rewrite,
+            **llm.NO_THINKING,
+        )
+        if out["valid"]
+        else 0.0
+    )
+    return out
+
+
+_judge = cache(llm.client)
