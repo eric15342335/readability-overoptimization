@@ -7,11 +7,105 @@ authors = [
     { name = "eric15342335", email = "eric310@connect.hku.hk" }
 ]
 requires-python = ">=3.12,<3.13"
-dependencies = []
+# Light, torch-free dependencies only. They install cleanly inside the vendor training and serving
+# containers (MetaX MACA, Alibaba PPU), whose torch / vLLM / verl builds must never be replaced.
+dependencies = [
+    "datasets>=4.0",
+    "numpy>=2.0",
+    "openai>=1.100",
+    "scipy>=1.14",
+    "spacy>=3.8",
+    "en-core-web-sm",
+    "textstat>=0.7.10",
+]
+
+[project.optional-dependencies]
+# Torch-based scorers. Install with `--no-deps`-safe pip inside containers that already ship torch,
+# or through the `local-gpu` group on a CUDA workstation.
+models = [
+    "sentence-transformers>=5.0",
+    "transformers>=4.56",
+]
 
 [project.scripts]
-readability-overoptimization = "readability_overoptimization:main"
+readability-overoptimization = "readability_overoptimization.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.18",
+    "pylint>=4.0",
+    "pyscn>=1.0",
+    "pytest>=8.4",
+    "ruff>=0.14",
+    "scipy-stubs>=1.16",
+]
+# CUDA workstation only (RTX 3090 / RTX 50xx). Never synced inside vendor containers.
+local-gpu = [
+    "readability-overoptimization[models]",
+    "torch>=2.9",
+]
+
+[tool.uv]
+default-groups = ["dev", "local-gpu"]  # this PC is the CUDA dev box; clusters use pip
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+torch = [{ index = "pytorch-cu128", group = "local-gpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "scripts", "tests"]
+# Vendored ACL LaTeX template; its test script is upstream code, not ours.
+extend-exclude = ["proposal/acl-style-files"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "PL", "PTH", "RET", "C4", "ANN", "D", "ARG", "BLE"]
+ignore = ["D203", "D213", "D403", "PLR2004", "PLC0415"]  # lazy imports keep torch-based extras optional
+
+[tool.ruff.lint.pylint]
+max-args = 7
+max-positional-args = 7
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "ANN", "PLR2004"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "scripts", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["textstat.*", "spacy.*", "datasets.*", "sentence_transformers.*", "transformers.*"]
+ignore_missing_imports = true
+
+[tool.pylint.main]
+py-version = "3.12"
+jobs = 0
+recursive = true
+extension-pkg-allow-list = ["scipy.special"]
+
+[tool.pylint.typecheck]
+generated-members = ['textstat\..*']  # textstat re-exports its API dynamically
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint."messages control"]
+disable = ["too-few-public-methods", "import-outside-toplevel"]
+
+[tool.pylint.design]
+max-args = 7
+max-positional-arguments = 7
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
