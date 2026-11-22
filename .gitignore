@@ -1,12 +1,16 @@
-# Python / uv
+# Python / uv and tool caches
 __pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.pyscn/
 *.py[cod]
 .venv/
 build/
 dist/
 *.egg-info/
 
-# LaTeX build artifacts (proposal.pdf and proposal.bbl are kept on purpose)
+# LaTeX build artifacts (the built PDFs and .bbl files are kept on purpose)
 *.aux
 *.log
 *.out
@@ -15,14 +19,24 @@ dist/
 *.fdb_latexmk
 *.synctex.gz
 *.toc
+*.xdv
 
-# Experiment outputs
+# Experiment data, outputs and model caches
+data/
 checkpoints/
 outputs/
+logs/
+model-ram/
 wandb/
+.cache/
+hf_cache/
+
+# Agent scratch space (research notes, handoff text, temporary archives)
+.scratch/
 
 .DS_Store
 Thumbs.db
 
 # Reference papers: re-download with `uv run python scripts/fetch_papers.py`
 proposal/papers/*.pdf
+proposal/papers/*.html
