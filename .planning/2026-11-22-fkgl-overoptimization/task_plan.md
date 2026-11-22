@@ -1,0 +1,140 @@
+# Task Plan: FKGL overoptimization, Week 12 update to Week 17 report
+
+Durable roadmap. Native planning-with-files validation is unavailable (the skill was installed without
+its scripts), so this file follows the shipped template by hand.
+
+## Goal
+
+Submit the 2-page Week 12 update by 2026-11-25 with real pilot numbers, then run the full sweeps
+unattended and submit the 6-page ACL final report by 2026-12-30.
+
+## Next Step
+
+Boot one MetaX C550 instance (metax-verl-0.9.0 image) and one PPU-ZW810E judge instance, then send
+their SSH ports so `scripts/cluster/push.sh` and `scripts/smoke.sh` can run there.
+
+## Current Phase
+
+Phase 1
+
+## Phases
+
+### Phase 0: Hardware evidence and cluster allocation
+
+- [x] Read the toolkit's C550 and PPU microbenchmarks (findings.md, "Hardware evidence")
+- [x] Astra research on trainers and vendor support (verl 0.9.0 has the MetaX C550 plugin; verl on PPU unverified)
+- [x] Decision: C550 trains (verl image), PPU serves judges (ModelService/vLLM images), CUDA box develops
+- [ ] Time one real GRPO step on C550 and one judge batch on PPU (needs booted instances)
+- [ ] Re-decide only if the C550 step is too slow for the pilot: then try verl on PPU (upload image)
+- **Status:** in_progress
+
+### Phase 1: Update draft, scaffold, quality gates, smoke tests
+
+- [x] `proposal/progress-update.tex` compiles to 2 pages; empirical slots marked [PENDING PILOT RUN]
+- [x] Astra audit #2 of the update (math, scope, BibTeX, Sutton 2019); fixes applied: KL axis is a BoN upper bound vs a GRPO Monte Carlo estimate, one-word optimum (FKGL -3.40), P2 as composition of gains, KL invariance over the shared KL range, quotas and run sizes restored
+- [x] Astra audit #3 of the code and scripts; fixes applied (judge parser, invalid-output keys, similarity floor, seeds, SDPA profile, wait loops, bootstrap vendor check, LF line endings)
+- [x] Package scaffold: metrics, rewards (4 arms + guards + judge hook), data, llm, nli, cli
+- [x] Gates pass: ruff check + format, mypy --strict, pylint 10.00, pyscn check, pytest
+- [x] Local Windows CUDA smoke: data build, non-thinking Qwen3-0.6B rollout, rewards, guards, NLI
+- [x] WSL2 smoke with `SKIP_GRPO=1`: data, tests, vLLM, BoN, describe + NLI, judge (SMOKE OK)
+- [ ] verl GRPO smoke: blocked on WSL2 (no CUDA IPC); run on the C550 or the 3090 host
+- [ ] Same smoke on a C550 instance; judge endpoint check on a PPU instance
+- **Status:** in_progress
+
+### Phase 2: Week 12 pilot run (before 2026-11-25)
+
+- [ ] Build full data: `readability-overoptimization data --out data` (3,600 / 200 / 300)
+- [ ] pi_0 baseline on dev: `bon --n 1` then `describe --nli` (fills Table 1); confirm pi_0 is unsaturated (mean FKGL well above 6) and format compliance
+- [ ] Calibrate the NLI threshold on 30 hand-checked pairs (xsmall model over-flags; try a larger checkpoint)
+- [ ] BoN n <= 1024 on 50 dev paragraphs, both rewards; judge with one PPU judge; plot G and s against KL bound
+- [ ] One GRPO run per reward (Qwen3-1.7B, LoRA 16, 1 seed, 50 steps) with checkpoints every 5 steps
+- [ ] Small-judge arm: one 50-step run with a <=8B rubric judge on the PPU
+- [ ] Inspect examples at n = 1, 16, 256, 1024 and at 3 GRPO checkpoints
+- [ ] Build the missing evaluation pieces: 3-judge panel vote in `judge`, a checkpoint-eval command calling `llm.sequence_kl`,
+  truncation logging, baseline s at n = 1 (Gemini review, findings.md)
+- [ ] Replace every [PENDING PILOT RUN] in the update with logged numbers; recompile; submit
+- **Status:** pending
+
+### Phase 3: >>> /goal LAUNCH GATE <<<
+
+Type `/goal` only when every box below is checked. Each one is a failure that would waste an
+unattended multi-day sweep.
+
+- [ ] Pilot GRPO run finished without OOM or NaN on C550; checkpoint save and resume tested once
+- [ ] Throughput measured: steps per hour per run on 8 C550 cards, judge pairs per hour on PPU
+- [ ] Sweep fits the calendar: (runs x steps / measured rate) + judging <= 2026-12-20, leaving 10 days for writing
+- [ ] Dev-set KL estimator `llm.sequence_kl` (written, never run) validated: BoN at n=1 gives ~0, and it tracks actor/kl_loss on one GRPO run
+- [ ] NLI omission threshold calibrated on hand-checked pairs (xsmall model over-flags)
+- [ ] All three PPU judges answer in both orders with parseable verdicts on 20 pairs; position-bias rate logged
+- [ ] RAM keeper and SSH port recorded in progress.md; instance auto-restart behaviour known
+- [ ] Disk budget: checkpoints every 5 steps x runs fits under /root or global_public/eric15342335/
+- [ ] Scope cut agreed with the user (Gemini: 50-100+ GRPO runs as planned; drop stretch arms first, judge 8-10 KL-spaced checkpoints per run)
+- [ ] Learned-judge reward throughput measured from a C550 reward worker (verl's naive manager dispatches hooks through an executor; the PPU tunnel is PC-local, so the judge URL must be reachable from the C550)
+- [ ] GRPO smoke on C550 shows 3 numbered steps with finite reward, actor/kl_loss, d_syntactic and d_lexical in the console (Astra #4: reward extras may not reach the training summary)
+- [ ] Judge parse-failure rate and rubric unparsed-answer rate (currently scored 1) logged and below 2%; per-order verdicts kept for the panel vote and a position-bias audit
+- [ ] Seeds actually change samples (vLLM seed plus replica rank; FSDP seeding needs full_determinism) and the reward hook loads inside Ray workers with a non-default arm
+- [ ] Run name covers every override that changes results, so trainer.resume_mode=auto cannot resume the wrong run
+- [ ] BoN at n = 1,024: one request for 1,025 completions works on the server, and a restart appends rather than overwrites
+- [ ] bootstrap.sh vendor check fingerprints vendor builds before and after (same-version rebuilds slip through today)
+- [ ] Astra adversarial review of the sweep plan and scripts passed
+- **Status:** pending
+
+### Phase 4: Unattended full sweeps (runs under /goal)
+
+- [ ] GRPO: 2 rewards x 4-5 seeds at beta_KL = 0, dense 5-step checkpoints
+- [ ] KL sweep: beta_KL in {0.005, 0.02, 0.05} on both rewards (seeds as throughput allows)
+- [ ] Cumulative guard ablation: GUARDS = 1, 2, 3, 4 on the unbounded reward (as in the proposal and update P3)
+- [ ] Learned-judge arm vs R_guard at matched rollouts
+- [ ] Stretch, only if Phase 3 throughput allows: Qwen3 0.6B to 14B, full FT vs LoRA, PubMed abstracts
+- [ ] Full out-of-family panel judging of every checkpoint on dev; NLI and fragment checks
+- [ ] Export 150 blind pairs for human labelling (author labels them; Cohen's kappa)
+- **Status:** pending
+
+### Phase 5: Analysis and final report (due 2026-12-30)
+
+- [ ] Fit Gao et al. forms and the break model; held-out checkpoint prediction (P1)
+- [ ] Syntactic share s against KL, fragments and omissions at the downturn (P2)
+- [ ] Peak shift under guards; level-set drift under the band reward (P3); KL-invariance in 2-D
+- [ ] Test set scored once; paired bootstrap intervals (`scipy.stats.bootstrap`, paired)
+- [ ] 6-page ACL report, Astra review, humanizer pass
+- **Status:** pending
+
+## Key Questions
+
+1. Is one C550 GRPO step fast enough for 4-5 seeds x 4 KL values x 2 rewards by 2026-12-20? (Phase 0)
+2. Which <=8B model is the small rubric judge? Default: Qwen3-8B non-thinking on the PPU.
+3. Does the 2x RTX 3090 host still exist and how is it reached? It was not reachable with the current SSH keys.
+
+## Decisions Made
+
+| Decision | Rationale |
+|----------|-----------|
+| Drop P4 | Oracle paradox and unstable extrapolation of the peak (see update, revision 1) |
+| No SFT for pi_0 | Grade-6 SFT data would saturate pi_0 at the target band |
+| verl 0.9.0 on C550, judges on PPU | Only verified training path; PPU already serves judges |
+| Guards subtract a penalty | Multiplicative guards reward violations when the base reward is negative |
+| Qwen3.8 excluded from judges | Same family as the Qwen3 policy |
+
+## Errors Encountered
+
+| Error | Attempt | Resolution |
+|-------|---------|------------|
+| SSH to ssh-gateway ports <port-1>/<port-2>: banner timeout | 1 | Instances off; user boots them |
+| SSH to 3090 candidates: publickey denied | 1 | Stopped probing at user request; asked user |
+| Python heredoc escapes broke a bib edit | 1 | Used Edit tool |
+| TOML `"textstat\..*"` invalid escape | 1 | Literal string `'textstat\..*'` |
+| transformers device_map needs accelerate | 1 | `.to("cuda")` in the scratch smoke |
+| tar included `.scratch/` (not yet ignored) | 1 | Added `.scratch/` to .gitignore |
+| WSL smoke: `Fatal Python error: PyGILState_Release` after the data build | 1 | `os._exit(0)` after `data` prints counts |
+| verl trainer imports `transfer_queue`, not declared by the pip extra | 1 | Pin `TransferQueue==0.1.8` in setup_cuda_host.sh |
+| verl FSDP worker defaults to flash_attention_2 (no wheel for the laptop GPU) | 1 | `VERL_EXTRA` SDPA overrides in local_3090.env |
+| Python `write_text` on Windows wrote CRLF into .sh files | 1 | Rewrote as LF; added `.gitattributes` (`*.sh`, `*.env` eol=lf) |
+| Git Bash `sed` replacement wrote a literal `
+` | 1 | Used the Edit tool |
+| verl GRPO on WSL2: `CUDA error: invalid resource handle` (no CUDA IPC); shm fallback leaves no KV cache | 3 | Stopped; GRPO smoke moves to the C550; `SKIP_GRPO=1` for WSL |
+| `vllm serve` needs nvcc for compiled kernels | 1 | `--enforce-eager` in smoke.sh |
+
+## Notes
+
+- Never fill a [PENDING PILOT RUN] slot from anything but a logged run.
+- Remote files live under /root/; checkpoints may go to global_public/eric15342335/.
