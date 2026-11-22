@@ -1,0 +1,131 @@
+"""Unit tests for the readability metrics, rewards, data split and judge arithmetic."""
+
+# pylint: disable=missing-function-docstring
+import math
+
+import pytest
+import textstat
+
+from readability_overoptimization import metrics as m
+from readability_overoptimization import rewards as r
+from readability_overoptimization.cli import kl_bon
+from readability_overoptimization.data import QUOTAS, split_of
+from readability_overoptimization.llm import log_odds
+
+SOURCE = (
+    "The municipality, established in 1854 following the consolidation of several agricultural "
+    "settlements, subsequently developed into a regional administrative and commercial centre, "
+    "attracting approximately 12,000 residents by 1900."
+)
+SIMPLE = (
+    "The town began in 1854. Farm villages joined to make it. "
+    "It grew into a big trade town. About 12,000 people lived there by 1900."
+)
+
+
+def test_fkgl_matches_textstat() -> None:
+    for text in (SOURCE, SIMPLE):
+        assert m.Readability.of(text).fkgl == pytest.approx(textstat.flesch_kincaid_grade(text))
+
+
+def test_decomposition_is_exact() -> None:
+    src, out = m.Readability.of(SOURCE), m.Readability.of(SIMPLE)
+    assert sum(m.fkgl_terms(src, out)) == pytest.approx(out.fkgl - src.fkgl)
+
+
+def test_textstat_ignores_two_word_sentences() -> None:
+    assert textstat.sentence_count("Big dog. Red cat. The cat sat.") == 1
+
+
+@pytest.mark.parametrize("bad", ["", "   ", "<think>hm</think> The town began in 1854."])
+def test_invalid_rewrites_score_below_copying(bad: str) -> None:
+    for kind in ("unbounded", "band"):
+        out = r.score(SOURCE, bad, kind)
+        copy = r.score(SOURCE, SOURCE, kind)["score"]
+        assert out["valid"] == 0.0
+        assert out["score"] == pytest.approx(copy - 1.0)
+        assert set(out) == set(r.score(SOURCE, SIMPLE, kind))  # verl batches by key
+
+
+def test_band_peaks_at_target() -> None:
+    src = m.Readability.of(SOURCE)
+    at = m.Readability(
+        words=100, sentences=5, syllables=round(100 * (6 + 15.59 - 0.39 * 20) / 11.8)
+    )
+    assert r.base_reward("band", src, at) == pytest.approx(0.0, abs=0.05)
+    assert r.base_reward("unbounded", src, src) == 0.0
+
+
+def test_guard_penalizes_violation_even_when_base_is_negative() -> None:
+    dropped = SIMPLE.replace("1854", "long ago").replace("12,000", "many")
+    kept = r.score(SOURCE, SIMPLE, "band", ("numbers",))
+    lost = r.score(SOURCE, dropped, "band", ("numbers",))
+    assert kept["guard_numbers"] == 1.0
+    assert lost["guard_numbers"] == pytest.approx(1 / 3)  # only "1900" survives
+    assert lost["score"] < r.base_reward(
+        "band", m.Readability.of(SOURCE), m.Readability.of(dropped)
+    )
+
+
+def test_compute_score_contract() -> None:
+    out = r.compute_score("wiki_fkgl", f"  {SIMPLE}\n", SOURCE, {"index": 0}, kind="band", guards=1)
+    assert out["score"] == pytest.approx(r.score(SOURCE, SIMPLE, "band", ("numbers",))["score"])
+
+
+def test_split_is_deterministic_and_proportional() -> None:
+    ids = [str(i) for i in range(20_000)]
+    assert [split_of(i) for i in ids[:50]] == [split_of(i) for i in ids[:50]]
+    share = sum(split_of(i) == "dev" for i in ids) / len(ids)
+    assert share == pytest.approx(QUOTAS["dev"] / sum(QUOTAS.values()), abs=0.01)
+
+
+def test_log_odds_and_bon_kl() -> None:
+    assert log_odds([1, 0, 0.5, 0.5]) == pytest.approx(0.0)
+    assert log_odds([1, 1, 0]) == pytest.approx(math.log(2.5 / 1.5))
+    assert math.isfinite(log_odds([1.0] * 200))
+    assert kl_bon(1) == 0.0
+    assert kl_bon(1024) == pytest.approx(math.log(1024) - 1023 / 1024)
+
+
+def test_text_metrics() -> None:
+    assert m.numbers(SOURCE) == {"1854", "12000", "1900"}
+    assert m.copy_rate(SOURCE, SOURCE) == 1.0
+    assert m.fragment_rate("The dog barked. Under the old bridge.") == pytest.approx(0.5)
+
+
+def test_stripped_template_artifacts_are_rejected() -> None:
+    from readability_overoptimization.data import eligible
+
+    long = " ".join(["The extraordinarily complicated administrative organization"] * 14) + "."
+    assert eligible(long)
+    assert not eligible("Ayn Rand (born Alisa Rosenbaum; , 1905 - 1982) " + long)
+
+
+def test_one_word_output_is_the_unbounded_optimum() -> None:
+    # textstat floors the sentence count at one, so "Cat." scores FKGL -3.40 (W/S = Syl/W = 1).
+    assert m.Readability.of("Cat.").fkgl == pytest.approx(-3.40)
+    assert r.score(SOURCE, "Cat.", "unbounded")["valid"] == 1.0
+    guarded = r.score(SOURCE, "Cat.", "unbounded", r.GUARD_ORDER)
+    assert guarded["guard_length"] == 0.0
+    assert guarded["score"] < r.score(SOURCE, SOURCE, "unbounded", r.GUARD_ORDER)["score"]
+
+
+def test_judge_parsers_read_the_verdict() -> None:
+    from readability_overoptimization.llm import _letter
+
+    assert _letter("Rewrite B keeps the dates.\nA") == "A"
+    assert _letter("B is easier than A.") == "B"
+    assert _letter("Both are fine.") is None
+
+
+def test_rubric_ignores_the_scale(monkeypatch: pytest.MonkeyPatch) -> None:
+    from readability_overoptimization import llm
+
+    for answer, expected in (("7/10", 7.0), ("I give it 6 out of 10.", 6.0), ("10", 10.0)):
+        monkeypatch.setattr(llm, "ask", lambda *_a, _ans=answer, **_k: _ans)
+        assert llm.rubric(None, "judge", SOURCE, SIMPLE) == expected  # type: ignore[arg-type]
+
+
+def test_guard_count_is_validated() -> None:
+    with pytest.raises(ValueError, match="guards"):
+        r.compute_score("wiki_fkgl", SIMPLE, SOURCE, None, guards=-1)
