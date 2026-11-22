@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Stage a checkpoint into RAM with the toolkit's ram_stage.py and wait until it is ready.
+#   bash scripts/cluster/stage_model.sh configs/cluster/PROFILE.env SOURCE_DIR NAME
+# Prints the RAM path. The keeper process must stay alive while the model is loaded or served.
+set -euo pipefail
+# shellcheck source=/dev/null
+source "$1"
+src=$2
+name=$3
+dest=$RAM_DIR/$name
+if [[ -f $dest/RAM_STAGE_READY.json ]]; then
+    echo "Reusing $dest; check that its keeper is alive: pgrep -af ram_stage.py" >&2
+    echo "$dest"
+    exit 0
+fi
+mkdir -p "$WORK/logs" "$RAM_DIR"
+setsid nohup python3 "$WORK/toolkit/ram_stage.py" "$dest" --source "$src" \
+    > "$WORK/logs/stage-$name.log" 2>&1 < /dev/null &
+keeper=$!
+until [[ -f $dest/RAM_STAGE_READY.json ]]; do
+    kill -0 "$keeper" 2> /dev/null || { echo "ram_stage.py exited; see $WORK/logs/stage-$name.log" >&2; exit 1; }
+    sleep 10
+done
+echo "$dest"
