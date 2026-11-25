@@ -1,7 +1,6 @@
 % progress-update.tex: Week 12 progress update (at most 2 pages), CS40008.01 NLP and LLMs, Fall 2026
 % Build (in proposal/): latexmk -pdf progress-update
 %   or: pdflatex progress-update && bibtex progress-update && pdflatex progress-update && pdflatex progress-update
-% Every empirical slot marked \pending is filled only from logged pilot runs; no number here is estimated.
 \documentclass[10pt]{article}
 \usepackage[final]{acl}
 \usepackage{times}
@@ -12,12 +11,8 @@
 \usepackage{inconsolata}
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{bookmark}
-
-\newcommand{\pending}{\textbf{[PENDING PILOT RUN]}}
-\newcommand{\pend}{\textbf{[PENDING]}}
-\newcommand{\WS}{\tfrac{W}{S}}
-\newcommand{\SW}{\tfrac{\mathit{Syl}}{W}}
 
 \setlength\titlebox{2.2cm}
 
@@ -28,145 +23,103 @@
 \begin{document}
 \maketitle
 
-\section{Status}
-This project tests whether the overoptimization curves that \citet{gao2023scaling} found for
-learned reward models also hold when the proxy is a fixed readability formula, the Flesch--Kincaid
-grade level (FKGL), and which text edits drive any decline. Only an engineering smoke test has run
-(two paragraphs, a 0.6B policy, no training); no experiment has. Both the
-best-of-$n$ curves with a first judge check (planned for weeks 9--10) and the first RL run (planned
-for this update) are behind schedule because the author first audited the design and the newly
-available compute, leading to the five revisions in \S\ref{sec:revisions}. The data pipeline, proxy
-rewards and guards, FKGL decomposition, fragment, copying and compression metrics, and best-of-$n$
-and judging commands are implemented; unit tests cover rewards, decomposition, data split and the
-judge-answer parser. The training and judging stack is chosen (\S\ref{sec:infra}). Slots marked
-\pending{} will be filled only from logged runs.
+\paragraph{Summary.} The pipeline is built and tested, but the experiments have not started yet, so
+there is no baseline, measurement or comparison to report. A smoke test runs every stage except RL
+training, and the cluster for the real runs is set up (Section~\ref{sec:built}). Testing also caught
+three problems that would have spoiled the first runs (Section~\ref{sec:changes}). A pilot in week 13
+will produce the baseline and the first comparison (Section~\ref{sec:next}).
 
-\paragraph{What is unchanged.} Inputs remain English Wikipedia paragraphs of 70--160 words with an
-FKGL of at least 10, split by article into 3,600 RL, 200 development and 300 test paragraphs.
-Best-of-$n$ (BoN) keeps the top-scoring rewrite among the first $n$ of 1,024 samples per development
-paragraph (nested powers of two, raised from 256). GRPO \citep{shao2024deepseekmath} trains LoRA
-adapters for 300 steps of 64 rollouts. Both methods are compared on a common KL axis: for BoN,
-$\mathrm{KL}_n = \ln n - \frac{n-1}{n}$, an upper bound that is loose when rewards tie; for GRPO,
-a Monte Carlo estimate of sequence-level $\mathrm{KL}(\pi_t\,\|\,\pi_0)$ from development-prompt
-rollouts. Out-of-family judges pick the rewrite that an adult with limited reading skill would
-understand more easily, penalizing choppy phrasing and dropped, changed or added facts. Each pair
-is judged in both orders and the panel votes. NLI omission and unsupported-content rates, fragments,
-copying and compression are tracked separately, and the author will label 150 blind pairs
-(Cohen's $\kappa$). Judged quality is the smoothed, tie-adjusted log-odds $G$ of beating $\pi_0$, fitted to
-$G_{\mathrm{BoN}}(d) = d(\alpha - \beta d)$ and $G_{\mathrm{RL}}(d) = d(\alpha - \beta \ln d)$ with
-$d = \sqrt{\mathrm{KL}}$. The test set will be scored once, comparing each arm's best development
-checkpoint with $\pi_0$ by paired bootstrap.
+\paragraph{The project.} A model trained to lower a readability formula should first produce easier
+text and then start gaming the formula. \citet{gao2023scaling} found this rise-then-fall pattern for
+learned reward models. I test whether it holds for the Flesch--Kincaid grade level (FKGL), which
+depends only on words per sentence and syllables per word, so every FKGL drop splits exactly into a
+part from shorter sentences and a part from shorter words. Qwen3-1.7B \citep{qwen3} rewrites English
+Wikipedia paragraphs, and I push it toward lower FKGL with best-of-$n$ sampling and with GRPO
+\citep{shao2024deepseekmath}. Two LLM judges from other model families (DeepSeek-V4-Flash
+and GLM-5.3-Flash) decide which rewrite an adult with limited reading skill would find
+easier, and I will label 150 pairs myself to check them.
 
-\section{Revisions to the design}\label{sec:revisions}
+\section{What is built and tested}\label{sec:built}
+\paragraph{Code.} The code for data, rewards, output checks and evaluation is written and passes 17
+unit tests. It covers Wikipedia filtering, the FKGL breakdown, checks for sentence fragments and for
+facts dropped or added (via natural language inference, NLI), best-of-$n$ sampling and judging.
 
-\paragraph{1. Prediction P4 is dropped.} P4 fitted $G_{\mathrm{RL}}$ to the first 100 steps and
-stopped at the predicted peak $d^{*} = \exp(\alpha/\beta - 1)$. With $\alpha$ fixed, a relative error
-$\epsilon$ in $\hat\beta$ shifts $\ln d^{*}$ by about $-(\ln d^{*} + 1)\,\epsilon$. At
-$\ln d^{*} = 1$, a 20\% error in a coefficient fitted only to pre-peak checkpoints moves the
-predicted peak KL by a factor of about 2.2. That rule also requires judging every early checkpoint,
-which already identifies the best checkpoint seen so far, so the judging budget can go to more
-seeds instead.
+\paragraph{Smoke test.} A small run on a local GPU goes through every stage except RL training. It
+streams and filters Wikipedia, samples rewrites with vLLM, picks the best of up to 8 per paragraph,
+runs the fact checks and gets parseable verdicts from a judge. With Qwen3-0.6B on two paragraphs, a
+single rewrite did not simplify at all (FKGL 15.0, against 14.6 for the source), while the best of 8
+reached 12.9, mostly through shorter sentences. That matches the expected trend, though two
+paragraphs are only a sanity check.
 
-\paragraph{2. P1--P3 now follow FKGL's two terms.} FKGL depends on a text only through two ratios,
-\begin{equation*}
-\mathrm{FKGL} = 0.39\,\WS + 11.8\,\SW - 15.59,
-\end{equation*}
-so every change splits exactly into a syntactic term $0.39\,\Delta\WS$ and a lexical term
-$11.8\,\Delta\SW$. In a 100-word, five-sentence paragraph, one added counted sentence break lowers
-FKGL by 1.30, equal to removing 11 syllables at fixed word count. The \texttt{textstat} library
-used here ignores sentences of at most two words but counts at least one sentence in any nonempty
-text. The unbounded reward $R_{\mathrm{unb}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ is therefore
-maximized by a one-word output such as ``Cat.'' (FKGL $= -3.40$), while three-word sentences of
-one-syllable words (FKGL $= -2.62$) form the pattern that can repeat through a paragraph.
-\texttt{textstat} scores an empty string as 0, which the project's scorer treats as invalid. The
-target-band reward $R_{\mathrm{band}} = -\lvert \mathrm{FKGL}(y) - 6 \rvert$ removes that corner
-but is maximal along the line
-\begin{equation*}
-0.39\,\WS + 11.8\,\SW = 21.59,
-\end{equation*}
-where long words can be traded for short sentences: $\SW \approx 1.73$ meets it with three-word
-sentences and $\SW \approx 1.30$ with 16 words per sentence. The predictions are:
+\paragraph{Cluster.} Fudan's CFFF platform gives me two nodes with eight accelerators each, in place
+of the single RTX 3090 in the proposal. Benchmarks put a MetaX C550 at about 250 BF16 TFLOP/s with
+64\,GiB and an Alibaba PPU-ZW810E at about 407 TFLOP/s with 96\,GiB, and communication across all
+eight C550 cards works. RL will run on the C550s, which have a ready-made image for the RL framework
+verl \citep{sheng2025hybridflow}. The judges will run on the PPUs, which have serving images for
+both judge models.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Checkpoint item & Status & Full run \\
+\midrule
+Working baseline & Smoke test passes except RL; RL step pending on the cluster & Week 13 \\
+Inspected examples & Two smoke-test paragraphs & Week 13 \\
+Initial measurements & Hardware benchmarks only & Week 13 \\
+Controlled comparison & Designed (Section~\ref{sec:next}) & Week 13 \\
+Finding or failure & Three problems (Section~\ref{sec:changes}) & Done \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{What testing found}\label{sec:changes}
+\paragraph{The plain reward is won by one word.} The plain reward is the FKGL drop from source to
+rewrite. The readability library (\texttt{textstat}) ignores sentences of one or two words but always counts at least one
+sentence, so the one-word answer ``Cat.'' scores FKGL $-3.4$ and beats any real rewrite. I added a second reward that aims at grade 6,
+$-\lvert \mathrm{FKGL}(\text{rewrite}) - 6 \rvert$. It rules out ``Cat.'', but the model can still
+reach grade 6 by chopping sentences while keeping long words.
+
+\paragraph{Guards rewarded bad rewrites.} Guards check that numbers and named entities survive, that
+the meaning stays close and that the length stays in range. Multiplying the reward by guard factors
+between 0 and 1, as the proposal did, raises the score of a failing rewrite whenever the reward is
+negative. Guards now subtract a penalty, so ``Cat.'' and empty or malformed outputs score below plain
+copying.
+
+\paragraph{The fact checker over-flags.} The small NLI model (DeBERTa-v3-xsmall) marked 5 of 6 source sentences as
+missing from a near-paraphrase. I will calibrate its threshold before reporting any dropped-fact rate.
+
+\section{Current plan}\label{sec:plan}
+Items marked * changed since the proposal.
 \begin{itemize}\itemsep 0pt\topsep 2pt
-\item[\textbf{P1}] Under $R_{\mathrm{unb}}$, judged quality rises and then falls against KL for both
-BoN ($n \le 1024$) and GRPO, and the Gao et al.\ forms predict held-out values of $n$ and held-out
-checkpoints better than a sudden-break model.
-\item[\textbf{P2}] Most of the FKGL gain comes from sentence length: the share
-$s = 0.39\sum\Delta\WS / \sum\Delta\mathrm{FKGL}$ over the development set exceeds 0.5 and grows
-with KL, and the fall in $G$ starts within one checkpoint (or one doubling of $n$) of a rise in
-fragment and omission rates.
-\item[\textbf{P3}] $R_{\mathrm{band}}$ avoids the one-word corner, but the policy reaches its line
-mainly by shortening sentences and keeps long words. Adding guards cumulatively to
-$R_{\mathrm{unb}}$ as in the proposal (number and entity recall, embedding similarity, length-ratio limits) moves the peak to a
-higher KL than unguarded $R_{\mathrm{unb}}$ without preventing the decline.
+\item \textbf{Data.} English Wikipedia paragraphs of 70 to 160 words with FKGL of at least 10, split
+by article into 3,600 for RL, 200 for development and 300 for testing.
+\item \textbf{Model*.} Qwen3-1.7B with a simplification prompt and reasoning mode off. The proposal
+fine-tuned it on grade-6 rewrites first, which could leave RL little room to lower FKGL.
+\item \textbf{Optimization*.} Best-of-$n$ up to $n = 1{,}024$ and GRPO with LoRA in verl
+\citep{sheng2025hybridflow} for 300 steps of 64 rollouts, with 4 or 5 seeds and KL penalties from 0
+to 0.05, to test whether the penalty changes which kind of edit the model relies on.
+\item \textbf{Learned reward*.} One GRPO run uses rubric scores from Qwen3-8B as the reward, to see
+whether RL games an LLM judge through length and style as it does in creative writing
+\citep{fein-etal-2026-litbench}.
+\item \textbf{Evaluation.} The two judges compare each rewrite against the starting model's output in
+both orders. I also track sentence fragments (sentences with no finite verb, such as ``In 1990, the
+city.''), dropped or added facts (via NLI) and copying, and test once on the held-out set.
+\item \textbf{Dropped*.} Predicting the best stopping point from the first 100 RL steps. A curve
+fitted that early is too unstable, and judging those checkpoints already shows the best one.
 \end{itemize}
 
-\paragraph{3. Seeds and a KL-penalty sweep.} The proposal planned one or two seeds with no KL
-penalty because Gao et al.\ found that a penalty did not measurably improve quality at a given KL.
-Their outcome was a single gold score; with two edit directions here, a penalty might alter which
-direction the policy takes at the same KL. GRPO will therefore run with 4--5 seeds, checkpoints
-every 5 steps and $\beta_{\mathrm{KL}} \in \{0, 0.005, 0.02, 0.05\}$. Within each reward, $G$ and $s$
-are compared across $\beta_{\mathrm{KL}}$ only over the KL range that the runs share, with intervals
-across seeds and articles; non-overlapping ranges are not compared.
+\section{Next steps}\label{sec:next}
+The pilot runs in week 13, starting with one timed GRPO step on the C550s. It gives the baseline
+(FKGL, fragment and dropped-fact rates of the starting model on the 200 development paragraphs), a
+set of inspected rewrites and the first controlled comparison: best-of-$n$ under the plain and grade-6 rewards at the same $n$, scored by the
+judges. I expect quality to fall at large $n$ because the model chops sentences into fragments. The
+competing explanation is that it drops facts instead, and the fragment and dropped-fact rates tell
+the two apart. GRPO runs follow in weeks 13 and 14, judging and my labels in weeks 15 and 16 and the
+test-set evaluation and report in week 17.
 
-\paragraph{4. A learned-judge arm.} The bitter lesson \citep{sutton2019bitter} motivates comparing a
-hand-written reward with a learned one. A new arm runs GRPO on 1--10 rubric scores from Qwen3-8B
-(non-thinking, kept out of the evaluation panel) with the same prompts, steps and rollouts as the
-guarded arm, and the panel scores both. Because the rubric also asks about fluency and fact
-preservation, this compares two complete reward designs. Achieved KL, generated tokens and
-accelerator-hours including reward calls will be reported alongside fragment and omission rates in
-both arms. This tests the hypothesis, drawn from creative writing \citep{fein-etal-2026-litbench},
-that RL exploits the judge through length and style.
-
-\paragraph{5. Implementation changes.} Supervised fine-tuning on Qwen3-8B rewrites filtered to FKGL
-4.5--7.5 could leave little proxy headroom before RL starts, so $\pi_0$ is now Qwen3-1.7B
-\citep{qwen3} prompted to simplify, with no SFT, and the 2,000 SFT paragraphs join the RL pool.
-Qwen3 thinks by default, and \texttt{<think>} text would distort FKGL, word counts and KL, so
-rollouts and samples use \texttt{enable\_thinking=False}. Because multiplying $R_{\mathrm{unb}}$ by
-guard factors in $[0,1]$ raises the reward of a violating rewrite whenever $R_{\mathrm{unb}} < 0$,
-guards now subtract $(10 + \max(R, 0))(1 - \prod_k f_k)$ grades from the base reward $R$, so an
-outright violation such as ``Cat.'' scores below copying the source; an empty output or one with a
-\texttt{<think>} tag scores one grade below copying the source under both formula rewards. TRL is replaced by verl
-\citep{sheng2025hybridflow}, which ships as a vendor image for the training accelerators.
-
-\section{Infrastructure}\label{sec:infra}
-Two institutional 8-accelerator nodes replace the single RTX 3090 of the proposal. Microbenchmarks
-give 247--255 BF16 TFLOP/s and 1.15--1.20\,TB/s copy bandwidth per MetaX C550 (64\,GiB, all eight
-cards tested), and 407 TFLOP/s and 2.09\,TB/s per Alibaba PPU-ZW810E (96\,GB, four cards tested),
-using larger GEMM and copy sizes on the PPU; training throughput has not yet been measured. Because
-only the C550 has a prebuilt verl image while the PPU already has vLLM and SGLang serving images,
-GRPO and BoN sampling will run on the C550s, judging on the PPUs, and development on local CUDA
-GPUs. The evaluation panel becomes DeepSeek-V4-Flash, GLM-5.3-Flash and MiniMax-M3, excluding
-Qwen3.8 because it shares the policy's family; Gemma~4 (31B) from the proposal stays as an optional
-fourth judge.
-
-\section{Pilot results}
-\begin{table}[t]
-\centering\small
-\begin{tabular}{@{}lcc@{}}
-\toprule
-Dev set ($n{=}200$) & Source $x$ & $\pi_0$ rewrite \\
-\midrule
-FKGL & \pend & \pend \\
-$\WS$ / $\SW$ & \pend & \pend \\
-Fragment rate & n/a & \pend \\
-NLI omission rate & n/a & \pend \\
-\bottomrule
-\end{tabular}
-\caption{Baseline measurements on the development set. Fragment and omission rates apply only to
-rewrites.}
-\label{tab:baseline}
-\end{table}
-Alongside the baseline in Table~\ref{tab:baseline}, the pilot will report the format-compliance
-rate of prompted $\pi_0$, example rewrites at increasing $n$ \pending, and a first comparison of
-BoN under $R_{\mathrm{unb}}$ and $R_{\mathrm{band}}$ on $s$ and judged quality \pending.
-
-\paragraph{Stretch arms (if pilot throughput allows).} These cover Qwen3 policy sizes from 0.6B to
-14B, full fine-tuning against LoRA, and a second high-jargon domain (scientific abstracts).
-
-\paragraph{Schedule.} The pilot runs before 25 November. Weeks 13--14 cover GRPO sweeps (seeds,
-$\beta_{\mathrm{KL}}$, guard ablation, learned judge), weeks 15--16 panel judging and human labels,
-and week 17 the single test evaluation and report. An AI assistant helped audit the design, write
-code and draft this update; the author verifies every source and result.
+AI assistants (Claude Code, with Gemini for editing feedback) helped draft this update, review the
+design and write the code and tests. I checked every cited source.
 
 \bibliography{references}
 
