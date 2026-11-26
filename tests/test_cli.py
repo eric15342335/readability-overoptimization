@@ -74,8 +74,12 @@ def _bon(out: Path, *, n: str = "2", kinds: tuple[str, ...] = ("unbounded",)) ->
     )
 
 
+BON_SETTINGS = {"model": "pi0", "kinds": ["unbounded"], "n": 2, "temperature": 1.0}
+
+
 def test_bon_resumes_after_a_crash(server: FakeServer, tmp_path: Path) -> None:
     out = tmp_path / "bon.jsonl"
+    cli.check_settings(out, BON_SETTINGS)
     done = {"kind": "unbounded", "source": SOURCES[0], "rewrite": "x", "reference": "y"}
     torn = json.dumps({"kind": "unbounded", "n": 1, "source": SOURCES[1]})[:20]
     out.write_text(
@@ -100,13 +104,28 @@ def test_bon_resumes_after_a_crash(server: FakeServer, tmp_path: Path) -> None:
 
 def test_bon_refuses_a_file_from_other_settings(server: FakeServer, tmp_path: Path) -> None:
     out = tmp_path / "bon.jsonl"
-    _bon(out)
+    _bon(out, n="1")  # n = 1 rows are a prefix of an n = 2 block; only the settings tell them apart
     before = out.read_text(encoding="utf-8")
-    for kwargs in ({"kinds": ("band",)}, {"n": "4"}):
-        with pytest.raises(ValueError, match="other --kinds or --n"):
-            _bon(out, **kwargs)
+    for n, kinds in (("1", ("band",)), ("2", ("unbounded",)), ("1", ("unbounded", "band"))):
+        with pytest.raises(ValueError, match="other settings"):
+            _bon(out, n=n, kinds=kinds)
     assert out.read_text(encoding="utf-8") == before
     assert len(server.requests) == 2
+    with pytest.raises(SystemExit, match="power of two"):
+        _bon(tmp_path / "other.jsonl", n="3")
+
+
+def test_bon_refuses_rows_it_cannot_have_written(server: FakeServer, tmp_path: Path) -> None:
+    out = tmp_path / "bon.jsonl"
+    cli.check_settings(out, BON_SETTINGS)
+    row = {"kind": "unbounded", "source": SOURCES[0], "rewrite": "x", "reference": "y"}
+    # The block for SOURCES[0] is split by another source's row: no crash leaves that.
+    rows = [row | {"n": 1}, row | {"n": 1, "source": SOURCES[1]}, row | {"n": 2}]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    with pytest.raises(ValueError, match="cannot write"):
+        _bon(out)
+    assert len(_rows(out)) == 3
+    assert not server.requests
 
 
 def test_evaluate_writes_judge_ready_rows_with_kl(

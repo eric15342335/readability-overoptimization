@@ -13,6 +13,8 @@ import json
 import math
 import os
 from collections.abc import Iterator
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from statistics import fmean
 from typing import Any
@@ -51,28 +53,56 @@ def data(args: argparse.Namespace) -> None:
     os._exit(0)  # pylint: disable=protected-access
 
 
-def finished_sources(path: Path, groups: set[tuple[str, int]]) -> set[str]:
-    """Return the sources whose rows in ``path`` already cover every (kind, n) in ``groups``.
+def check_settings(out: Path, settings: dict[str, Any]) -> None:
+    """Refuse to append to a non-empty ``out`` written with other settings, then record them.
 
-    ``bon`` writes all rows of one source at once and flushes, so a crash leaves at most one
-    partial block, possibly ending in a torn line. Only that case rewrites the file, without the
+    The settings live next to ``out`` as OUT.settings.json, so ``describe`` and ``judge`` still
+    read plain rows.
+    """
+    side = out.with_name(out.name + ".settings.json")
+    old = json.loads(side.read_text(encoding="utf-8")) if side.exists() else None
+    if out.exists() and out.stat().st_size and old != settings:
+        msg = f"{out} was written with other settings ({old}, now {settings}); use a new --out"
+        raise ValueError(msg)
+    side.write_text(json.dumps(settings) + "\n", encoding="utf-8")
+
+
+def finished_sources(path: Path, order: list[tuple[str, int]]) -> set[str]:
+    """Return the sources whose rows in ``path`` are a complete ``bon`` block, in ``order``.
+
+    ``bon`` writes all rows of one source at once and flushes, and ``check_settings`` pins
+    --kinds and --n, so a crash leaves at most one partial block: the last one, a prefix of
+    ``order``, possibly ending in a torn line. Only that case rewrites the file, without the
     partial block. Anything else stops the run before a row is lost: a corrupt line before the
-    end, a (kind, n) this run does not produce, or more than one incomplete source (all three mean
-    the file came from a run with other --kinds or --n; pass a new --out).
+    end, or an incomplete, split, repeated or reordered block elsewhere.
     """
     rows, torn = _rows_before_torn_tail(path)
-    seen: dict[str, set[tuple[str, int]]] = {}
-    for r in rows:
-        seen.setdefault(r["source"], set()).add((r["kind"], r["n"]))
-    done = {s for s, keys in seen.items() if keys == groups}
-    partial = len(seen) - len(done)
-    if partial > 1 or any(not keys <= groups for keys in seen.values()):
-        msg = f"{path} was written with other --kinds or --n; use a new --out"
+    runs = _blocks(rows)
+    sources = [s for s, _ in runs]
+    tail = runs[-1][1] if runs else []
+    whole = len(set(sources)) == len(runs) and all(keys == order for _, keys in runs[:-1])
+    if not whole or tail != order[: len(tail)]:
+        msg = f"{path} has rows one bon run cannot write; repair it or use a new --out"
         raise ValueError(msg)
-    if partial or torn:
-        kept = [r for r in rows if r["source"] in done]
-        path.write_text("".join(json.dumps(r) + "\n" for r in kept), encoding="utf-8")
+    done = set(sources if tail == order else sources[:-1])
+    if torn or len(done) < len(sources):
+        _write_rows(path, [r for r in rows if r["source"] in done])
     return done
+
+
+def _blocks(rows: list[dict[str, Any]]) -> list[tuple[str, list[tuple[str, int]]]]:
+    """Split rows into runs of one source each, with the (kind, n) keys of every run in order."""
+    return [
+        (s, [(r["kind"], r["n"]) for r in run])
+        for s, run in groupby(rows, key=itemgetter("source"))
+    ]
+
+
+def _write_rows(path: Path, rows: list[dict[str, Any]]) -> None:
+    """Replace ``path`` with ``rows`` through a temporary file, so a crash keeps the old file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    tmp.replace(path)
 
 
 def _rows_before_torn_tail(path: Path) -> tuple[list[dict[str, Any]], bool]:
@@ -93,9 +123,15 @@ def bon(args: argparse.Namespace) -> None:
 
     Appends to ``--out`` and skips sources it already holds, so a killed run resumes.
     """
+    if args.n < 1 or args.n & (args.n - 1):
+        raise SystemExit(f"bon: --n must be a power of two, got {args.n}")
     cl = llm.client(args.base_url)
     ns = [2**k for k in range(int(math.log2(args.n)) + 1)]
-    done = finished_sources(args.out, {(k, n) for k in args.kinds for n in ns})
+    check_settings(
+        args.out,
+        {"model": args.model, "kinds": args.kinds, "n": args.n, "temperature": args.temperature},
+    )
+    done = finished_sources(args.out, [(k, n) for k in args.kinds for n in ns])
     with args.out.open("a", encoding="utf-8") as f:
         for source in _sources(args.data, args.limit):
             if source in done:
