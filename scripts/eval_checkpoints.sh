@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Evaluate the saved checkpoints of one GRPO run on development paragraphs: KL to pi_0 and rewrites
+# Evaluate one GRPO run's saved checkpoints on development paragraphs: KL to pi_0 and rewrites
 # ready for `describe` and `judge`.
 #   bash scripts/eval_checkpoints.sh configs/cluster/PROFILE.env RUN_DIR [STEP ...]
-# RUN_DIR is the run's trainer.default_local_dir ($WORK/checkpoints/NAME), holding global_step_N/.
-# Without STEP arguments every saved step is evaluated. Environment, defaults in brackets:
+# RUN_DIR is trainer.default_local_dir ($WORK/checkpoints/NAME), holding global_step_N/.
+# Omit STEP to evaluate every saved step. Environment variables (defaults in brackets):
 #   MODEL [Qwen/Qwen3-1.7B, must match the run]  LORA_RANK [16]  DATA [data]  LIMIT [200]
 #   KL_SAMPLES [4]  PORT [8012]
-# Writes RUN_DIR/eval/stepN/lora_adapter/ per step, RUN_DIR/eval/eval.jsonl (one row per policy and
-# paragraph; policies are "stepN" and the base model under its own name, whose KL should be near 0)
-# and RUN_DIR/eval/kl.jsonl (mean KL per policy).
+# Writes under RUN_DIR/eval/:
+#   stepN/lora_adapter/  LoRA adapter per step
+#   eval.jsonl           one row per policy and paragraph ("stepN" and the base model under its
+#                        own name, whose KL should be near 0)
+#   kl.jsonl             mean KL per policy
 set -euo pipefail
 profile=$1
 run=${2%/}
@@ -37,8 +39,8 @@ modules=()
 for step in "${steps[@]}"; do
     adapter=$out/step$step/lora_adapter
     if [[ ! -f $adapter/adapter_config.json ]]; then
-        # model_merger writes the full merged model next to lora_adapter/; only the adapter is
-        # kept, since a full 1.7B copy per checkpoint would fill the disk.
+        # model_merger writes a full merged model beside lora_adapter/; keep only the adapter so
+        # full 1.7B copies do not fill the disk.
         merged=$out/step$step/merged
         rm -rf "$adapter" "$merged" # left by an interrupted merge; mv would nest into it
         python3 -m verl.model_merger merge --backend fsdp \

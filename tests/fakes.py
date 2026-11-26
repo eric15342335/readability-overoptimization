@@ -1,19 +1,17 @@
 """In-memory OpenAI-compatible server for tests that need no GPU and no network.
 
-``FakeServer.client()`` returns a real ``openai.OpenAI`` whose HTTP transport is a mock transport,
-so the SDK still builds every request and parses every response. Only the server is fake. It
-answers the two vLLM endpoints the project uses, and like vLLM it returns the extra fields only
-when the request asks for them:
+``FakeServer.client()`` returns a real ``openai.OpenAI`` backed by a mock HTTP transport, so the
+SDK still builds every request and parses every response. It serves the project's two vLLM
+endpoints and returns extra fields only when requested:
 
 - ``POST /v1/chat/completions``: ``n`` replies from ``respond(model, prompt)`` with a finish
   reason, plus prompt and sampled token ids when ``return_token_ids`` is set.
 - ``POST /v1/completions``: ``prompt_logprobs`` for a token-id prompt when that field is set; the
   KL estimate rescores each rewrite this way under the policy and the reference.
 
-Each reply is tokenized as one token per whitespace-separated word, with token ids 0, 1, 2, ...
-Model ``name`` gives every token the log-probability ``logprob.get(name, DEFAULT_LOGPROB)``, so a
-test can predict KL estimates exactly: a k-word rewrite from policy P has log-ratio
-k * (logprob[P] - logprob[R]) against reference R.
+Replies split into one token per whitespace-separated word (token ids 0, 1, 2, ...). Model
+``name`` gives every token log-probability ``logprob.get(name, DEFAULT_LOGPROB)``, so a k-word
+rewrite from policy P has exact log-ratio k * (logprob[P] - logprob[R]) against reference R.
 """
 
 from __future__ import annotations

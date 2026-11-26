@@ -22,7 +22,7 @@ def unentailed_share(premise: str, hypotheses: str) -> float:
     sents = [s.text.strip() for s in nlp()(hypotheses).sents if s.text.strip()]
     if not sents:
         return 0.0
-    # Truncation keeps a long premise within the model's 512 tokens instead of raising.
+    # Truncate to 512 tokens so long premises do not raise an error.
     pairs = [{"text": premise, "text_pair": h} for h in sents]
     scores = _classifier()(pairs, truncation=True)
     # Larger MNLI checkpoints name the label "ENTAILMENT"; this one says "entailment".

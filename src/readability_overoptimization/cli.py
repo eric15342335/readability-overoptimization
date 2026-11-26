@@ -69,13 +69,13 @@ def check_settings(out: Path, settings: dict[str, Any]) -> None:
 
 
 def finished_sources(path: Path, order: list[tuple[str, int]]) -> set[str]:
-    """Return the sources whose rows in ``path`` are a complete ``bon`` block, in ``order``.
+    """Return the sources whose rows in ``path`` form a complete ``bon`` block, in ``order``.
 
-    ``bon`` writes all rows of one source at once and flushes, and ``check_settings`` pins
-    --kinds and --n, so a crash leaves at most one partial block: the last one, a prefix of
-    ``order``, possibly ending in a torn line. Only that case rewrites the file, without the
-    partial block. Anything else stops the run before a row is lost: a corrupt line before the
-    end, or an incomplete, split, repeated or reordered block elsewhere.
+    ``bon`` writes and flushes one source's block at a time, and ``check_settings`` pins --kinds
+    and --n. A crash can leave at most one partial block at the end: a prefix of ``order``,
+    possibly with a torn last line. Only that case trims the tail and rewrites ``path``. Any other
+    problem (an earlier bad line, or an incomplete, split, repeated or reordered block) raises
+    ValueError before any row is lost.
     """
     rows, torn = _rows_before_torn_tail(path)
     runs = _blocks(rows)
@@ -100,7 +100,7 @@ def _blocks(rows: list[dict[str, Any]]) -> list[tuple[str, list[tuple[str, int]]
 
 
 def _complete_rows(path: Path) -> list[dict[str, Any]]:
-    """Rows of a JSONL file that a command appends to, dropping a torn last line left by a crash."""
+    """Read a JSONL file, rewriting it without a torn last line if a crash left one."""
     rows, torn = _rows_before_torn_tail(path)
     if torn:
         _write_rows(path, rows)
@@ -145,7 +145,7 @@ def bon(args: argparse.Namespace) -> None:
         for source in _sources(args.data, args.limit):
             if source in done:
                 continue
-            # One extra sample is held out as the pi_0 reference the judge compares against.
+            # Hold out one extra sample as the pi_0 reference for judging.
             *samples, reference = llm.sample(
                 cl, args.model, source, args.n + 1, temperature=args.temperature
             )
@@ -167,13 +167,13 @@ def bon(args: argparse.Namespace) -> None:
 def evaluate(args: argparse.Namespace) -> None:
     """Sample each policy on dev paragraphs, estimate its KL to the base model, write rows.
 
-    Policies are model names on one vLLM server: the base model itself and LoRA adapters loaded
-    with ``--lora-modules`` (see scripts/eval_checkpoints.sh). Per source and policy, the first of
-    ``--kl-samples`` draws becomes the row's rewrite and their mean log-ratio its ``kl``; one base
-    rewrite per source is the pi_0 reference. Prints the mean KL per policy at the end.
+    Policies are model names on one vLLM server: the base model and LoRA adapters loaded with
+    ``--lora-modules`` (see scripts/eval_checkpoints.sh). Each (policy, source) row takes the first
+    of ``--kl-samples`` draws as ``rewrite`` and their mean log-ratio as ``kl``. One base draw per
+    source sets the pi_0 ``reference``. Prints the mean KL per policy at the end.
 
-    Appends to ``--out`` and skips (policy, source) pairs it already holds, reusing their
-    references, so a killed run resumes and later checkpoints can be added to the same file.
+    Appends to ``--out`` and skips existing (policy, source) pairs, reusing their references. A
+    killed run resumes, and you can append later checkpoints to the same file.
     """
     cl = llm.client(args.base_url)
     sources = _sources(args.data, args.limit)
@@ -245,13 +245,13 @@ def judge(args: argparse.Namespace) -> None:
     """Judge each rewrite against its pi_0 reference with every judge in both orders.
 
     The panel verdict per row is a majority vote across judges (``llm.panel_vote``). Raw letters
-    go to ``--verdicts`` for audits. Per (kind, n) group it prints the panel log-odds ``G`` and,
-    under ``judges``, each judge's ``unparsed_pair_rate`` (pairs with an unreadable answer in
-    either order) and ``position_rate`` (parsed pairs with the same letter in both orders, i.e.
-    the judge followed the position, not the text). Undefined values are written as null.
+    go to ``--verdicts`` for audits. For each (kind, n) group, prints panel log-odds ``G`` and two
+    per-judge rates under ``judges``. ``unparsed_pair_rate`` is the share of pairs with an
+    unreadable answer in either order. ``position_rate`` is the share of parsed pairs with the same
+    letter in both orders (the judge picked by position). Writes undefined values as null.
 
-    Each verdict row keeps the input line index ``row`` and the ``source``, for joins. The file is
-    appended to and rows already judged are skipped, so a killed run resumes.
+    Each verdict row keeps the input line index ``row`` and ``source`` for joins. Appends to
+    ``--verdicts`` and skips judged rows, so a killed run resumes.
     """
     models = [model for _, model in args.judge]
     if len(set(models)) < len(models):

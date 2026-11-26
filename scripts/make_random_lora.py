@@ -1,8 +1,8 @@
 """Write an untrained LoRA adapter with small random weights for a base model.
 
-The smoke test serves it next to the base model to check LoRA serving and the KL estimate end to
-end without a training run: the base model against itself should give a KL near 0, and this
-adapter a clearly positive one.
+The smoke test serves this adapter beside the base model to check LoRA serving and KL estimation
+without a training run. The base model against itself should give a KL near 0; this adapter
+should give a clearly positive KL.
 
     python scripts/make_random_lora.py MODEL OUT_DIR [--rank 8]
 """

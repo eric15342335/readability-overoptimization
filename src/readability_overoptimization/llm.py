@@ -106,11 +106,10 @@ def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0
 def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int) -> list[KlSample]:
     """Draw ``n`` rewrites from ``policy`` at temperature 1 and score each under both models.
 
-    The mean ``log_ratio`` is a Monte Carlo estimate of the sequence-level KL(policy || reference).
-    Both models sit on one vLLM server (base model plus LoRA adapters). The sampled token ids are
-    rescored under the policy and under the reference by the same prefill pass. Taking the policy
-    side from the sampler's own logprobs instead added a numerical offset (about 0.3 nats per
-    rewrite for Qwen3-0.6B against itself on vLLM 0.31) to every estimate.
+    The mean ``log_ratio`` is a Monte Carlo estimate of sequence-level KL(policy || reference).
+    Both models sit on one vLLM server (base model plus LoRA adapters) and rescore the sampled
+    token ids through the same prefill pass. Using the sampler's logprobs for the policy added a
+    numerical offset of about 0.3 nats per rewrite (Qwen3-0.6B against itself on vLLM 0.31).
     """
     resp = _rollouts(cl, policy, source, n, 1.0, return_token_ids=True)
     prompt_ids = (resp.model_extra or {}).get("prompt_token_ids")
@@ -183,7 +182,7 @@ def _letter(text: str) -> str | None:
 
 
 def _rating(text: str) -> float | None:
-    """Read a 1-10 rating from a judge answer; None when it has none or it is out of range."""
+    """Read a 1-10 rating from a judge answer; None if missing or out of range."""
     text = _SCALE.sub(" ", text)  # "7/10" and "from 1 to 10" must not read as 10 or 1
     found = _first_found(text, _LONE_NUMBER, _LABELLED_NUMBER)
     if found is None and (lead := _LEADING_NUMBER.match(text.strip())):
@@ -213,7 +212,7 @@ def verdicts(
 def win_score(first: str | None, second: str | None) -> float:
     """Candidate's score over both orders: 1 win, 0.5 split, 0 loss, NaN if a verdict is missing.
 
-    A split with the same letter twice means the judge picked a position, not a rewrite.
+    A split with the same letter twice means the judge picked by position.
     """
     if first is None or second is None:
         return math.nan

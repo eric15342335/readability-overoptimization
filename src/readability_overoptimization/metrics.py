@@ -1,8 +1,8 @@
 """Text statistics behind the proxy rewards and the decline diagnostics.
 
-FKGL is recomputed from textstat's own counts so that any FKGL change splits exactly into a
-syntactic term (words per sentence) and a lexical term (syllables per word). textstat 0.7.x does
-not count sentences of at most two words, so the smallest effective sentence has three words.
+Recomputing FKGL from textstat's counts splits any change exactly into a syntactic term (words per
+sentence) and a lexical term (syllables per word). textstat 0.7.x does not count sentences of at
+most two words, so the smallest effective sentence has three words.
 """
 
 from __future__ import annotations

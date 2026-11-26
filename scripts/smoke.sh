@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# End-to-end smoke test on one Linux GPU host (WSL2, the 3090 box or a cluster instance):
-# data and rewards, a 3-step GRPO run with Qwen3-0.6B, then best-of-n sampling, pairwise judging
-# and checkpoint evaluation against a vLLM OpenAI-compatible server. The evaluation step serves an
-# untrained random LoRA adapter, so it checks LoRA serving and the KL estimate without training.
+# End-to-end smoke test on one Linux GPU host (WSL2, the 3090 box or a cluster instance).
+# Checks data and rewards, runs 3 GRPO steps on Qwen3-0.6B, then runs best-of-n sampling,
+# pairwise judging and checkpoint evaluation against a vLLM OpenAI-compatible server.
+# Evaluation serves an untrained random LoRA adapter to test LoRA serving and KL without training.
 # Logs go to $WORK/logs/smoke-STAMP.
 #   bash scripts/smoke.sh configs/cluster/PROFILE.env
 set -euo pipefail
@@ -18,7 +18,7 @@ export MODEL=${MODEL:-Qwen/Qwen3-0.6B} DATA=$WORK/data/smoke
 readability-overoptimization data --out "$DATA" --limit 0.01 | tee "$logs/data.json"
 python3 -m pytest -q tests | tee "$logs/pytest.txt"
 
-# SKIP_GRPO=1 skips verl on hosts that cannot run it (WSL2 lacks the CUDA IPC verl uses for weights).
+# SKIP_GRPO=1 skips verl on unsupported hosts (WSL2 lacks the CUDA IPC verl uses for weights).
 if [[ ${SKIP_GRPO:-0} != 1 ]]; then
 STEPS=3 N_GPUS=1 bash scripts/train_grpo.sh "$profile" trainer.save_freq=-1 trainer.test_freq=-1 \
     trainer.val_before_train=false trainer.resume_mode=disable 2>&1 | tee "$logs/grpo.txt"
@@ -30,7 +30,7 @@ fi
 
 port_is_free 8011
 python3 scripts/make_random_lora.py "$MODEL" "$logs/random-lora" --rank 8
-# Eager mode: a smoke test needs correctness, not speed, and skips the nvcc kernel compile.
+# Eager mode skips the nvcc kernel compile; smoke tests check correctness.
 vllm serve "$MODEL" --port 8011 --gpu-memory-utilization "$GPU_MEM_UTIL" --max-model-len 4096 \
     --enforce-eager --enable-lora --max-lora-rank 8 --lora-modules "random=$logs/random-lora" \
     --default-chat-template-kwargs '{"enable_thinking": false}' > "$logs/vllm.txt" 2>&1 &
@@ -41,7 +41,7 @@ url=http://127.0.0.1:8011/v1
 readability-overoptimization bon --base-url "$url" --model "$MODEL" --data "$DATA/dev.parquet" \
     --n 8 --limit 2 --out "$logs/bon.jsonl"
 readability-overoptimization describe "$logs/bon.jsonl" --nli | tee "$logs/describe.json"
-# The policy judges itself here only to exercise the endpoint path; real judges are out-of-family.
+# The policy judges itself only to exercise the endpoint path; real judges are out of family.
 readability-overoptimization judge --judge "$url" "$MODEL" --verdicts "$logs/verdicts.jsonl" \
     "$logs/bon.jsonl" | tee "$logs/judge.jsonl"
 readability-overoptimization evaluate --base-url "$url" --base "$MODEL" --policies "$MODEL" random \
@@ -51,7 +51,7 @@ readability-overoptimization evaluate --base-url "$url" --base "$MODEL" --polici
 python3 - "$logs/eval-kl.jsonl" "$MODEL" << 'PY'
 import json, sys
 kl = {r["policy"]: r["kl"] for r in map(json.loads, open(sys.argv[1]))}
-# Both sides are rescored by the same prefill, so base against itself is 0 up to kernel noise.
+# The same prefill rescores both sides, so base against itself is 0 up to kernel noise.
 assert abs(kl[sys.argv[2]]) < 0.05, f"base-vs-base KL should be near 0, got {kl}"
 assert kl["random"] > 0.5, f"a random rank-8 adapter measured 5.8 to 10.6 nats; got {kl}"
 PY

@@ -1,11 +1,12 @@
 """Proxy rewards and the verl ``compute_score`` entry point.
 
-Arms: ``unbounded`` = FKGL(x) - FKGL(y); ``band`` = -|FKGL(y) - target|. Guards are subtracted as a
-penalty rather than multiplied in, because both base rewards can be negative and a multiplicative
-guard would then raise the reward of a violating rewrite. The penalty also cancels any gain over
-copying the source, so a rewrite that fails a guard outright (such as "Cat.", FKGL -3.40, under the
-length guard) scores at least ``GUARD_PENALTY`` below a copy, under either arm and for any source.
-An invalid output scores exactly that, so emptying the output never beats failing a guard.
+Arms: ``unbounded`` = FKGL(x) - FKGL(y); ``band`` = -|FKGL(y) - target|.
+
+Guards subtract a penalty. Both base rewards can be negative, so a multiplicative guard would raise
+a violating rewrite's score. The penalty also cancels any gain over copying the source. Failing a
+guard outright (such as "Cat.", FKGL -3.40, under the length guard) scores at least
+``GUARD_PENALTY`` below copying under either arm, for any source. An invalid output scores
+exactly ``GUARD_PENALTY`` below copying, so emptying the output never beats failing a guard.
 """
 
 from __future__ import annotations

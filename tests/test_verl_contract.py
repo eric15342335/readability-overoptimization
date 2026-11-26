@@ -1,9 +1,9 @@
-"""Contract test: verl 0.9 loads our reward hook the way train_grpo.sh configures it and scores.
+"""Contract test: verl 0.9 loads our reward hook from train_grpo.sh's config and scores rollouts.
 
-It builds the reward manager through verl's own ``load_reward_manager`` from a config with the same
-``reward.*`` keys that scripts/train_grpo.sh passes, then scores tokenized rollouts on CPU. Skipped
-where verl is not installed (the Windows dev venv) or the Qwen3 tokenizer is not cached locally.
-Run it in the WSL or cluster venv: ``python -m pytest tests/test_verl_contract.py``.
+Builds the reward manager via verl's ``load_reward_manager`` using the ``reward.*`` keys from
+scripts/train_grpo.sh, then scores tokenized rollouts on CPU. Skips when verl is absent (the
+Windows dev venv) or the Qwen3 tokenizer is not cached locally. Run in the WSL or cluster venv:
+``python -m pytest tests/test_verl_contract.py``.
 """
 
 # pylint: disable=missing-function-docstring,redefined-outer-name  # pytest fixtures
