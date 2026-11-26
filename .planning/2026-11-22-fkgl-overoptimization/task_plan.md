@@ -10,8 +10,10 @@ unattended and submit the 6-page ACL final report by 2026-12-30.
 
 ## Next Step
 
-Boot one MetaX C550 instance (metax-verl-0.9.0 image) and one PPU-ZW810E judge instance, then send
-their SSH ports so `scripts/cluster/push.sh` and `scripts/smoke.sh` can run there.
+Boot the C550 and run `bash scripts/smoke.sh configs/cluster/<profile>.env` there without
+`SKIP_GRPO`. That is the first real GRPO step (Phase 1). Then run
+`bash scripts/eval_checkpoints.sh configs/cluster/<profile>.env RUN_DIR` on that run's checkpoints;
+it is the first test of `verl.model_merger` on a real FSDP checkpoint.
 
 ## Current Phase
 
@@ -50,8 +52,8 @@ Phase 1
 - [ ] One GRPO run per reward (Qwen3-1.7B, LoRA 16, 1 seed, 50 steps) with checkpoints every 5 steps
 - [ ] Small-judge arm: one 50-step run with a <=8B rubric judge on the PPU
 - [ ] Inspect examples at n = 1, 16, 256, 1024 and at 3 GRPO checkpoints
-- [ ] Build the missing evaluation pieces: 3-judge panel vote in `judge`, a checkpoint-eval command calling `llm.sequence_kl`,
-  truncation logging, baseline s at n = 1 (Gemini review, findings.md)
+- [x] Build the missing evaluation pieces: 3-judge panel vote in `judge`, checkpoint evaluation (`evaluate`), truncation logging (Phase 6)
+- [ ] Baseline syntactic share s at n = 1 (Gemini review, findings.md)
 - [ ] Replace every [PENDING PILOT RUN] in the update with logged numbers; recompile; submit
 - **Status:** pending
 
@@ -63,7 +65,7 @@ unattended multi-day sweep.
 - [ ] Pilot GRPO run finished without OOM or NaN on C550; checkpoint save and resume tested once
 - [ ] Throughput measured: steps per hour per run on 8 C550 cards, judge pairs per hour on PPU
 - [ ] Sweep fits the calendar: (runs x steps / measured rate) + judging <= 2026-12-20, leaving 10 days for writing
-- [ ] Dev-set KL estimator `llm.sequence_kl` (written, never run) validated: BoN at n=1 gives ~0, and it tracks actor/kl_loss on one GRPO run
+- [ ] Dev-set KL estimator `llm.sample_with_kl` validated: base against itself gives ~0 (smoke checks this). On one GRPO run, check by eye that it rises with verl's actor/kl_loss; the two measure different things (sequence KL from samples vs token-mean low_var_kl), so only the trend should agree
 - [ ] NLI omission threshold calibrated on hand-checked pairs (xsmall model over-flags)
 - [ ] All three PPU judges answer in both orders with parseable verdicts on 20 pairs; position-bias rate logged
 - [ ] RAM keeper and SSH port recorded in progress.md; instance auto-restart behaviour known
@@ -99,6 +101,42 @@ unattended multi-day sweep.
 - [ ] 6-page ACL report, Astra review, humanizer pass
 - **Status:** pending
 
+### Phase 6: Offline engineering without the C550
+
+Build and test every missing piece that does not need verl's training loop. Fakes sit at the two
+external boundaries: the OpenAI-compatible HTTP API and verl's reward manager. Order runs from the
+seam everything else uses to the WSL-only checks. Estimates assume no surprises.
+
+- [x] 6.1 Fake server: `tests/fakes.py` is an in-memory vLLM. It answers chat completions (n
+  samples, finish_reason, token ids on request) and completions with prompt_logprobs through the
+  SDK's own mock transport, passed as `OpenAI(http_client=...)`. CLI tests swap `llm.client` for
+  one returning the fake.
+- [x] 6.2 `sample_with_kl` (renamed from `sequence_kl`; returns each draw with its log-ratio):
+  tests check the exact KL from canned logprobs, that both models score the same token ids, and
+  that a server without token ids raises.
+- [x] 6.3 Truncation logging: `bon` and `evaluate` record `truncated` (finish_reason "length");
+  `describe` reports `truncation_rate` over rows that carry the flag.
+- [x] 6.4 BoN restart: `bon` appends, skips finished sources, drops one partial block or torn
+  last line, and refuses a file written with other --kinds or --n.
+- [x] 6.5 Judge panel: `judge --judge URL MODEL` (repeat per judge) asks each judge in both orders,
+  takes the majority (a tie scores 0.5), writes every verdict to `--verdicts`, and prints unparsed
+  and same-position rates per judge.
+- [x] 6.6 Checkpoint evaluation: `evaluate` samples each LoRA policy and the base on dev
+  paragraphs, adds the KL from `sample_with_kl`, and writes the BoN jsonl schema so `describe` and
+  `judge` work unchanged. `scripts/eval_checkpoints.sh` runs `verl.model_merger merge` per
+  `global_step_N`, checks the adapter's rank and alpha, serves the adapters with
+  `vllm serve --enable-lora --lora-modules`, then calls `evaluate`.
+- [x] 6.7 verl reward contract test: `tests/test_verl_contract.py` loads verl 0.9.0's naive reward
+  manager from our config, scores rollouts with our `compute_score`, and checks the score and the
+  extra keys (`d_syntactic`, `d_lexical`, guards). Passes in WSL; skipped where verl is missing.
+- [x] 6.8 Real eval path in WSL: `scripts/smoke.sh` serves a random rank-8 PEFT adapter
+  (`scripts/make_random_lora.py`) on Qwen3-0.6B with vLLM. smoke15: base against base KL 0.0,
+  random adapter 10.6 nats; the gate asserts |base| < 0.05 and random > 0.5.
+- **Status:** complete
+
+Still needs the C550: the GRPO loop itself, verl's weight sync to vLLM, `model_merger` on a real
+FSDP checkpoint, Ray placement and throughput.
+
 ## Key Questions
 
 1. Is one C550 GRPO step fast enough for 4-5 seeds x 4 KL values x 2 rewards by 2026-12-20? (Phase 0)
@@ -133,6 +171,9 @@ unattended multi-day sweep.
 ` | 1 | Used the Edit tool |
 | verl GRPO on WSL2: `CUDA error: invalid resource handle` (no CUDA IPC); shm fallback leaves no KV cache | 3 | Stopped; GRPO smoke moves to the C550; `SKIP_GRPO=1` for WSL |
 | `vllm serve` needs nvcc for compiled kernels | 1 | `--enforce-eager` in smoke.sh |
+| WSL smoke `evaluate`: vLLM engine died, "Could not find nvcc", on the `/v1/completions` rescoring call | 1 | Rescoring sent no sampling settings, so Qwen3's top_k/top_p defaults loaded a JIT sampler; `_rescore` now sends top_k -1, top_p 1 (test asserts it) |
+| Detached `setsid nohup` inside a one-shot `wsl -e bash -lc` died with the call | 1 | Run the `wsl` call itself as the background job |
+| WSL smoke14: base-vs-base KL 0.268, not 0 | 1 | Decode vs prefill logprob mismatch; `sample_with_kl` rescores sampled token ids under both models by prefill (findings.md) |
 
 ## Notes
 
