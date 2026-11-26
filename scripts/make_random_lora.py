@@ -12,12 +12,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM
+
 
 def main() -> None:
     """Parse the arguments and save the adapter (adapter_config.json, adapter_model.safetensors)."""
-    from peft import LoraConfig, get_peft_model
-    from transformers import AutoModelForCausalLM
-
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("model")
     p.add_argument("out", type=Path)
