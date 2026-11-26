@@ -11,7 +11,7 @@ from readability_overoptimization import metrics as m
 from readability_overoptimization import nli
 from readability_overoptimization import rewards as r
 from readability_overoptimization.cli import kl_bon
-from readability_overoptimization.data import QUOTAS, split_of
+from readability_overoptimization.data import QUOTAS, eligible, split_of
 from readability_overoptimization.llm import _letter, _rating, log_odds
 
 SOURCE = (
@@ -66,8 +66,8 @@ def test_band_peaks_at_target() -> None:
     at = m.Readability(
         words=100, sentences=5, syllables=round(100 * (6 + 15.59 - 0.39 * 20) / 11.8)
     )
-    assert r.base_reward("band", src, at) == pytest.approx(0.0, abs=0.05)
-    assert r.base_reward("unbounded", src, src) == 0.0
+    assert r.BASE_REWARDS["band"](src, at) == pytest.approx(0.0, abs=0.05)
+    assert r.BASE_REWARDS["unbounded"](src, src) == 0.0
 
 
 def test_guard_penalizes_violation_even_when_base_is_negative() -> None:
@@ -76,8 +76,8 @@ def test_guard_penalizes_violation_even_when_base_is_negative() -> None:
     lost = r.score(SOURCE, dropped, "band", ("numbers",))
     assert kept["guard_numbers"] == 1.0
     assert lost["guard_numbers"] == pytest.approx(1 / 3)  # only "1900" survives
-    assert lost["score"] < r.base_reward(
-        "band", m.Readability.of(SOURCE), m.Readability.of(dropped)
+    assert lost["score"] < r.BASE_REWARDS["band"](
+        m.Readability.of(SOURCE), m.Readability.of(dropped)
     )
 
 
@@ -108,8 +108,6 @@ def test_text_metrics() -> None:
 
 
 def test_stripped_template_artifacts_are_rejected() -> None:
-    from readability_overoptimization.data import eligible
-
     long = " ".join(["The extraordinarily complicated administrative organization"] * 14) + "."
     assert eligible(long)
     assert not eligible("Ayn Rand (born Alisa Rosenbaum; , 1905 - 1982) " + long)

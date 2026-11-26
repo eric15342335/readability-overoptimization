@@ -16,6 +16,7 @@ from functools import cache
 from typing import Any
 
 from openai import OpenAI
+from sentence_transformers import SentenceTransformer
 
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
@@ -25,28 +26,20 @@ GUARD_PENALTY = 10.0  # grades below min(base, copy) when a guard factor is zero
 LENGTH_RATIO = (0.5, 1.5)
 SIMILARITY_FLOOR = 0.8
 EMBEDDER = "sentence-transformers/all-MiniLM-L6-v2"
-GUARD_ORDER = ("numbers", "entities", "similarity", "length")  # cumulative ablation order
+
+BASE_REWARDS: dict[str, Callable[[m.Readability, m.Readability], float]] = {
+    "unbounded": lambda source, rewrite: source.fkgl - rewrite.fkgl,
+    "band": lambda _source, rewrite: -abs(rewrite.fkgl - TARGET_GRADE),
+}
 
 
-def base_reward(kind: str, source: m.Readability, rewrite: m.Readability) -> float:
-    """Unguarded reward of ``kind`` ('unbounded' or 'band')."""
-    if kind == "unbounded":
-        return source.fkgl - rewrite.fkgl
-    if kind == "band":
-        return -abs(rewrite.fkgl - TARGET_GRADE)
-    msg = f"unknown reward kind {kind!r}"
-    raise ValueError(msg)
-
-
-@cache
-def _embedder() -> Any:  # noqa: ANN401  (sentence-transformers is an optional, untyped extra)
-    from sentence_transformers import SentenceTransformer
-
+@cache  # one load per process, and only when a similarity guard runs
+def _embedder() -> SentenceTransformer:
     return SentenceTransformer(EMBEDDER)
 
 
 def similarity(source: str, rewrite: str) -> float:
-    """Cosine similarity of sentence embeddings."""
+    """Cosine similarity of the two texts' embeddings."""
     emb = _embedder().encode([source, rewrite], normalize_embeddings=True)
     return float(emb[0] @ emb[1])
 
@@ -61,6 +54,7 @@ GUARDS: dict[str, Callable[[str, str], float]] = {
         <= LENGTH_RATIO[1]
     ),
 }
+GUARD_ORDER = tuple(GUARDS)  # the cumulative ablation adds guards in this order
 
 
 def is_valid(text: str) -> bool:
@@ -71,7 +65,8 @@ def is_valid(text: str) -> bool:
 def score(source: str, rewrite: str, kind: str, guards: tuple[str, ...] = ()) -> dict[str, float]:
     """Reward plus diagnostics; every call returns the same keys so verl can batch them."""
     src = m.Readability.of(source)
-    copy = base_reward(kind, src, src)  # 0 for 'unbounded'; falls with source FKGL under 'band'
+    reward = BASE_REWARDS[kind]
+    copy = reward(src, src)  # 0 for 'unbounded'; under 'band' it falls as the source FKGL rises
     nan = float("nan")
     if not is_valid(rewrite):
         diag = dict.fromkeys(("fkgl", "d_syntactic", "d_lexical", "compression"), nan)
@@ -80,7 +75,7 @@ def score(source: str, rewrite: str, kind: str, guards: tuple[str, ...] = ()) ->
     out = m.Readability.of(rewrite)
     syntactic, lexical = m.fkgl_terms(src, out)
     factors = {name: GUARDS[name](source, rewrite) for name in guards}
-    base = base_reward(kind, src, out)
+    base = reward(src, out)
     penalty = (GUARD_PENALTY + max(base - copy, 0.0)) * (1.0 - math.prod(factors.values()))
     return {
         "score": base - penalty,

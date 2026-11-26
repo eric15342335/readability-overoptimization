@@ -23,7 +23,8 @@ from datasets import load_dataset
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 from readability_overoptimization.data import build
-from readability_overoptimization.rewards import is_valid, score
+from readability_overoptimization.nli import omission_rate, unsupported_rate
+from readability_overoptimization.rewards import BASE_REWARDS, is_valid, score
 
 
 def kl_bon(n: int) -> float:
@@ -159,8 +160,6 @@ def text_stats(source: str, rewrite: str, nli: bool) -> dict[str, float]:
         "compression": m.compression(src, out),
     }
     if nli:
-        from readability_overoptimization.nli import omission_rate, unsupported_rate
-
         vals["omission_rate"] = omission_rate(source, rewrite)
         vals["unsupported_rate"] = unsupported_rate(source, rewrite)
     return vals
@@ -263,7 +262,7 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--n", type=int, default=1024)
     b.add_argument("--limit", type=int)
     b.add_argument("--temperature", type=float, default=1.0)
-    b.add_argument("--kinds", nargs="+", default=["unbounded", "band"])
+    b.add_argument("--kinds", nargs="+", choices=list(BASE_REWARDS), default=list(BASE_REWARDS))
     b.add_argument("--out", type=Path, required=True, help="appended to; finished sources skip")
     b.set_defaults(func=bon)
 
