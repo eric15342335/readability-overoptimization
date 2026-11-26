@@ -77,7 +77,7 @@ Smoke observations (2 paragraphs, not results): Qwen3-0.6B at n = 1 did not simp
 - Moved these planning files from the repo root into `.planning/2026-11-22-fkgl-overoptimization/`; `.planning/.active_plan` points here.
 
 ## 2026-11-26: Phase 6, offline engineering (no cluster)
-- Research saved in findings.md ("Offline engineering research"). verl 0.9.0 checkpoints need `verl.model_merger merge` to get a PEFT `lora_adapter/`; no custom converter.
+- Research saved in findings.md ("Offline engineering research"). verl 0.9.0 checkpoints use `verl.model_merger merge` to produce a PEFT `lora_adapter/` without a custom converter.
 - `llm.py`: `sample` returns `Rewrite(text, truncated)`; `sequence_kl` became `sample_with_kl` (per-draw log-ratios); `pairwise` became `verdicts` + `win_score`; new `panel_vote`.
 - `cli.py`: `bon` resumes from a partial file and logs truncation; new `evaluate` (LoRA checkpoints, KL to base); `judge --judge URL MODEL` repeated for a panel, with a `--verdicts` audit file and per-judge unparsed and position rates; `describe` adds `truncation_rate`.
 - Tests: `tests/fakes.py` (fake vLLM server via openai's own httpx2 transport), `tests/test_cli.py` (11 tests), `tests/test_verl_contract.py` (passes in WSL against verl 0.9.0; skipped on Windows).
@@ -86,7 +86,7 @@ Smoke observations (2 paragraphs, not results): Qwen3-0.6B at n = 1 did not simp
 - Error: a `setsid nohup` launch inside a one-shot `wsl -e bash -lc` died when the call returned (empty log). Fix: keep the `wsl` call itself as the background job.
 
 ## 2026-11-26: Phase 6 review and real-GPU check
-- Astra #5 (GPT-6.2 Astra, read-only, report in `.scratch/astra5-report.md`) findings fixed: KL estimate was biased (below), `eval_checkpoints.sh` now rejects an adapter whose `r`/`lora_alpha` differ from `LORA_RANK`/`2*LORA_RANK` or that lacks weights, smoke KL gate tightened, the plan's kl_loss gate reworded as a trend check.
+- Fixed Astra #5 findings (GPT-6.2 Astra, read-only, report in `.scratch/astra5-report.md`): removed the KL bias (below); made `eval_checkpoints.sh` reject adapters lacking weights or whose `r`/`lora_alpha` differ from `LORA_RANK`/`2*LORA_RANK`; tightened the smoke KL gate; reworded the plan's kl_loss gate as a trend check.
 - smoke13 crashed on `/v1/completions` rescoring ("Could not find nvcc"); fixed by sending `top_k -1`, `top_p 1` (findings.md).
 - smoke14 passed but base-vs-base KL was 0.268. Cause: decode logprobs on one side, prefill on the other. `sample_with_kl` now rescores sampled ids under both models.
 - smoke15 (WSL, RTX 5060 8 GB, `SKIP_GRPO=1`): 29 tests passed including the verl contract test; base KL 0.0, random adapter 10.6; SMOKE OK. Log: `~/readability/logs/smoke15.txt`.
@@ -102,3 +102,9 @@ Smoke observations (2 paragraphs, not results): Qwen3-0.6B at n = 1 did not simp
 - `bon`: settings in OUT.settings.json, so a one-source n=1 file reopened with --n 2 is refused instead of trimmed; split, repeated or reordered blocks raise; the trim writes through a temp file; --n must be a power of two and --kinds is checked by argparse.
 - NLI: entailment label matched in any case, inputs truncated. `eval_checkpoints.sh` clears a half-merged adapter; `stage_model.sh` refuses an empty `RAM_DIR`.
 - Gates: ruff, mypy strict, pylint 10.00, pyscn, shellcheck; pytest 51 passed / 1 skipped on Windows, 52 passed in WSL (verl contract included).
+
+## 2026-11-26: Import cleanup, embedder choice, humanize pass
+- Function-local imports moved to module level (`rewards`, `nli`, `cli`, `make_random_lora.py`, tests); `BASE_REWARDS` registry replaces `base_reward`; `GUARD_ORDER` derives from `GUARDS`; `_rollouts` serves both sampling calls.
+- Similarity embedder is now `Alibaba-NLP/gte-modernbert-base` (findings.md, "Similarity embedder"). EmbeddingGemma 2 needs transformers >= 5.19, which no known cluster image has.
+- Committed in 11 conventional commits, 872f763 to dc684f9.
+- Gemini 4 Neon XHigh (`agy --mode accept-edits`) rewrote comments, docstrings and planning prose under the humanizer, anti-defensive-writing and i-have-adhd guides. A check confirmed prose-only changes: Python ASTs match with docstrings blanked, shell code lines match, Markdown headings, status lines, checkboxes, code, numbers and links match. README.md, proposal/papers/*.md were left as they were.

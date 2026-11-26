@@ -1,7 +1,7 @@
 # Task Plan: FKGL overoptimization, Week 12 update to Week 17 report
 
-Durable roadmap. Native planning-with-files validation is unavailable (the skill was installed without
-its scripts), so this file follows the shipped template by hand.
+Durable roadmap. This file follows the shipped planning-with-files template by hand because the
+installed skill has no native validation scripts.
 
 ## Goal
 
@@ -47,7 +47,7 @@ Phase 1
 ### Phase 2: Week 12 pilot run (before 2026-11-25)
 
 - [ ] Build full data: `readability-overoptimization data --out data` (3,600 / 200 / 300)
-- [ ] pi_0 baseline on dev: `bon --n 1` then `describe --nli` (fills Table 1); confirm pi_0 is unsaturated (mean FKGL well above 6) and format compliance
+- [ ] pi_0 baseline on dev: `bon --n 1` then `describe --nli` (fills Table 1); confirm pi_0 is unsaturated (mean FKGL well above 6) and check format compliance
 - [ ] Calibrate the NLI threshold on 30 hand-checked pairs (xsmall model over-flags; try a larger checkpoint)
 - [ ] BoN n <= 1024 on 50 dev paragraphs, both rewards; judge with one PPU judge; plot G and s against KL bound
 - [ ] One GRPO run per reward (Qwen3-1.7B, LoRA 16, 1 seed, 50 steps) with checkpoints every 5 steps
@@ -70,14 +70,14 @@ unattended multi-day sweep.
 - [ ] NLI omission threshold calibrated on hand-checked pairs (xsmall model over-flags)
 - [ ] All three PPU judges answer in both orders with parseable verdicts on 20 pairs; position-bias rate logged
 - [ ] RAM keeper and SSH port recorded in progress.md; instance auto-restart behaviour known
-- [ ] Disk budget: checkpoints every 5 steps x runs fits under /root or global_public/eric15342335/
+- [ ] Disk budget: checkpoints every 5 steps x runs fit under /root or global_public/eric15342335/
 - [ ] Scope cut agreed with the user (Gemini: 50-100+ GRPO runs as planned; drop stretch arms first, judge 8-10 KL-spaced checkpoints per run)
 - [ ] Learned-judge reward throughput measured from a C550 reward worker (verl's naive manager dispatches hooks through an executor; the PPU tunnel is PC-local, so the judge URL must be reachable from the C550)
 - [ ] GRPO smoke on C550 shows 3 numbered steps with finite reward, actor/kl_loss, d_syntactic and d_lexical in the console (Astra #4: reward extras may not reach the training summary)
 - [ ] Judge parse-failure rate and rubric unparsed-answer rate (scored 1, counted by the `rubric_parsed` reward extra) below 2%; per-order verdicts kept for the panel vote and a position-bias audit
-- [ ] Seeds actually change samples (vLLM seed plus replica rank; FSDP seeding needs full_determinism) and the reward hook loads inside Ray workers with a non-default arm
+- [ ] Changing the seed changes samples (vLLM seed plus replica rank; FSDP seeding needs full_determinism) and the reward hook loads inside Ray workers with a non-default arm
 - [ ] Run name covers every override that changes results, so trainer.resume_mode=auto cannot resume the wrong run
-- [ ] BoN at n = 1,024: one request for 1,025 completions works on the server, and a restart appends rather than overwrites
+- [ ] BoN at n = 1,024: one request for 1,025 completions works on the server, and a restart appends without overwriting
 - [ ] bootstrap.sh vendor check fingerprints vendor builds before and after (same-version rebuilds slip through today)
 - [ ] Astra adversarial review of the sweep plan and scripts passed
 - **Status:** pending
@@ -105,8 +105,8 @@ unattended multi-day sweep.
 ### Phase 6: Offline engineering without the C550
 
 Build and test every missing piece that does not need verl's training loop. Fakes sit at the two
-external boundaries: the OpenAI-compatible HTTP API and verl's reward manager. Order runs from the
-seam everything else uses to the WSL-only checks. Estimates assume no surprises.
+external boundaries: the OpenAI-compatible HTTP API and verl's reward manager. Items run from the
+shared test seam to the WSL-only checks.
 
 - [x] 6.1 Fake server: `tests/fakes.py` is an in-memory vLLM. It answers chat completions (n
   samples, finish_reason, token ids on request) and completions with prompt_logprobs through the
@@ -145,7 +145,7 @@ A five-reviewer read-only review (progress.md, 2026-11-26) found bugs and missin
 - [x] 7.1 Guard floor: a full guard failure scores at least `GUARD_PENALTY` below copying under
   both arms; an invalid output scores copy - `GUARD_PENALTY`
 - [x] 7.2 Verdict and rubric parsers read labelled and decimal answers and refuse ambiguous ones;
-  `rubric_parsed` logged by the learned-judge reward
+  the learned-judge reward logs `rubric_parsed`
 - [x] 7.3 `evaluate` and `judge` resume; `evaluate` loops policies outermost; verdict rows carry
   `row` and `source`
 - [x] 7.4 `bon` pins its settings in OUT.settings.json and refuses rows one run cannot write
@@ -197,8 +197,11 @@ A five-reviewer read-only review (progress.md, 2026-11-26) found bugs and missin
 | WSL smoke14: base-vs-base KL 0.268, not 0 | 1 | Decode vs prefill logprob mismatch; `sample_with_kl` rescores sampled token ids under both models by prefill (findings.md) |
 | Review 6: band-arm guard failure beat copying above grade 16; empty output beat a guard failure | 1 | Penalty anchored to the copy score (Phase 7.1) |
 | pyscn: `finished_sources`, `judge`, `evaluate` over complexity 10 after the resume fixes | 2 | `_blocks`, `_verdict_row`, `_print_panel_summaries` helpers; `itertools.product` loop |
+| EmbeddingGemma 2 on WSL: transformers 5.10.4 has no `embedding_gemma2` (needs 5.19) | 1 | Switched to gte-modernbert-base, which loads on 5.10 |
+| `agy --print` read `--model` as its prompt | 1 | Put `--print='...'` after the other flags |
+| Python `write_text` on Windows wrote CRLF into LF files | 1 | Write bytes, or strip `` before committing |
 
 ## Notes
 
-- Never fill a [PENDING PILOT RUN] slot from anything but a logged run.
+- Fill [PENDING PILOT RUN] slots only from logged runs.
 - Remote files live under /root/; checkpoints may go to global_public/eric15342335/.
