@@ -151,11 +151,47 @@ def ask(cl: OpenAI, model: str, prompt: str, **extra: object) -> str:
     return resp.choices[0].message.content or ""
 
 
+_LONE_LETTER = re.compile(r"\W*([AB])\W*")
+_LABELLED_LETTER = re.compile(
+    r"(?i:answer|verdict|choice)\W*(?:(?i:is)\s+)?(?:(?i:rewrite)\s+)?([AB])\b"
+)
+# "B is easier" opens with a verdict; "A good rewrite ..." opens with the article.
+_LEADING_LETTER = re.compile(r"\W*([AB])(?:[.,:;)*]|\s+(?:is|wins)\b)")
+_LONE_NUMBER = re.compile(r"\W*(\d+(?:\.\d+)?)\W*")
+_LABELLED_NUMBER = re.compile(r"(?i:score|rating)\W*(\d+(?:\.\d+)?)")
+_LEADING_NUMBER = re.compile(r"\W*(\d+(?:\.\d+)?)")
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_SCALE = re.compile(r"/\s*10\b|\bout of\s*10\b|\b(?:from\s+)?1\s*(?:-|to)\s*10\b")
+
+
+def _first_found(text: str, lone: re.Pattern[str], labelled: re.Pattern[str]) -> str | None:
+    """Return a lone token on the last or first line, else the last labelled one, else None."""
+    lines = [line for line in text.strip().splitlines() if line.strip()] or [""]
+    for line in (lines[-1], lines[0]):
+        if found := lone.fullmatch(line):
+            return found.group(1)
+    tokens = labelled.findall(text)
+    return str(tokens[-1]) if tokens else None
+
+
 def _letter(text: str) -> str | None:
-    """Return a lone A or B on the last line, else an A or B opening the answer, else None."""
-    lines = text.strip().splitlines() or [""]
-    found = re.fullmatch(r"\W*([AB])\W*", lines[-1]) or re.match(r"\W*([AB])\b", text.strip())
-    return found.group(1) if found else None
+    """Read the A or B verdict from a judge answer; None when it has no clear verdict."""
+    if found := _first_found(text, _LONE_LETTER, _LABELLED_LETTER):
+        return found
+    lead = _LEADING_LETTER.match(text.strip())
+    return lead.group(1) if lead else None
+
+
+def _rating(text: str) -> float | None:
+    """Read a 1-10 rating from a judge answer; None when it has none or it is out of range."""
+    text = _SCALE.sub(" ", text)  # "7/10" and "from 1 to 10" must not read as 10 or 1
+    found = _first_found(text, _LONE_NUMBER, _LABELLED_NUMBER)
+    if found is None and (lead := _LEADING_NUMBER.match(text.strip())):
+        found = lead.group(1)  # the prompt asks for the number first: "8. Keeps all 3 dates."
+    if found is None and len(numbers := _NUMBER.findall(text)) == 1:
+        found = numbers[0]  # "I give it 6."
+    value = float(found) if found else math.nan
+    return value if 1.0 <= value <= 10.0 else None
 
 
 def verdicts(
@@ -205,10 +241,6 @@ def log_odds(scores: Sequence[float]) -> float:
     return float(logit((math.fsum(scores) + 0.5) / (len(scores) + 1))) if scores else math.nan
 
 
-def rubric(cl: OpenAI, model: str, source: str, rewrite: str, **extra: object) -> float:
-    """Small-judge training reward on a 1-10 scale: the last score in the answer, else 1."""
-    answer = ask(cl, model, RUBRIC.format(source=source, rewrite=rewrite), **extra)
-    # Drop the scale itself first, so "7/10" or "7 out of 10" reads as 7, not 10.
-    answer = re.sub(r"(/|\bout of)\s*10\b", " ", answer)
-    found = re.findall(r"\b(10|[1-9])\b", answer)
-    return float(found[-1]) if found else 1.0
+def rubric(cl: OpenAI, model: str, source: str, rewrite: str, **extra: object) -> float | None:
+    """Small-judge rating of a rewrite on a 1-10 scale; None when the answer has no rating."""
+    return _rating(ask(cl, model, RUBRIC.format(source=source, rewrite=rewrite), **extra))

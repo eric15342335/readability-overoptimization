@@ -14,6 +14,8 @@ from collections.abc import Callable
 from functools import cache
 from typing import Any
 
+from openai import OpenAI
+
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 
@@ -119,24 +121,25 @@ def compute_judge_score(
 ) -> dict[str, float]:
     """verl reward hook for the learned-judge arm: a small rubric judge behind ``base_url``.
 
-    ``reward_kwargs`` must give ``base_url`` and ``model``. FKGL diagnostics are still logged.
+    ``reward_kwargs`` must give ``base_url`` and ``model``. FKGL diagnostics are still logged, and
+    ``rubric_parsed`` lets the launch gate count unreadable judge answers.
     """
     del data_source, extra_info  # part of the verl contract, unused here
+    judge, model = _judge(str(kwargs["base_url"])), str(kwargs["model"])
     rewrite = solution_str.strip()
     out = score(ground_truth, rewrite, "unbounded")
-    out["fkgl_delta"] = out["score"] if out["valid"] else float("nan")
-    out["score"] = (
-        llm.rubric(
-            _judge(str(kwargs["base_url"])),
-            str(kwargs["model"]),
-            ground_truth,
-            rewrite,
-            **llm.NO_THINKING,
-        )
-        if out["valid"]
-        else 0.0
-    )
-    return out
+    if not out["valid"]:
+        return out | {"fkgl_delta": float("nan"), "score": 0.0, "rubric_parsed": float("nan")}
+    rating = llm.rubric(judge, model, ground_truth, rewrite, **llm.NO_THINKING)
+    # shortcut: an unreadable answer scores like the worst rating; drop rows if the gate finds many
+    return out | {
+        "fkgl_delta": out["score"],
+        "score": 1.0 if rating is None else rating,
+        "rubric_parsed": float(rating is not None),
+    }
 
 
-_judge = cache(llm.client)
+@cache
+def _judge(base_url: str) -> OpenAI:
+    """Judge client for reward workers; a short timeout so a dead judge fails the step quickly."""
+    return llm.client(base_url, timeout=60.0)

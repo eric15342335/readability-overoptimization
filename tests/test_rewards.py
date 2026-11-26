@@ -6,12 +6,13 @@ import math
 import pytest
 import textstat
 
+from fakes import FakeServer
 from readability_overoptimization import metrics as m
 from readability_overoptimization import nli
 from readability_overoptimization import rewards as r
 from readability_overoptimization.cli import kl_bon
 from readability_overoptimization.data import QUOTAS, split_of
-from readability_overoptimization.llm import log_odds
+from readability_overoptimization.llm import _letter, _rating, log_odds
 
 SOURCE = (
     "The municipality, established in 1854 following the consolidation of several agricultural "
@@ -111,20 +112,56 @@ def test_one_word_output_is_the_unbounded_optimum() -> None:
     assert guarded["score"] < r.score(SOURCE, SOURCE, "unbounded", r.GUARD_ORDER)["score"]
 
 
-def test_judge_parsers_read_the_verdict() -> None:
-    from readability_overoptimization.llm import _letter
+@pytest.mark.parametrize(
+    ("answer", "letter"),
+    [
+        ("Rewrite B keeps the dates.\nA", "A"),
+        ("B\n\nRewrite A drops a date.", "B"),
+        ("**B**", "B"),
+        ("B is easier than A.", "B"),
+        ("Answer: A", "A"),
+        ("**Answer:** B", "B"),
+        ("The answer is B.", "B"),
+        ("A good rewrite here is B.", None),  # the article, not a verdict
+        ("Both are fine.", None),
+    ],
+)
+def test_judge_parser_reads_the_verdict(answer: str, letter: str | None) -> None:
+    assert _letter(answer) == letter
 
-    assert _letter("Rewrite B keeps the dates.\nA") == "A"
-    assert _letter("B is easier than A.") == "B"
-    assert _letter("Both are fine.") is None
+
+@pytest.mark.parametrize(
+    ("answer", "rating"),
+    [
+        ("7/10", 7.0),
+        ("I give it 6 out of 10.", 6.0),
+        ("10", 10.0),
+        ("8.5/10", 8.5),
+        ("8 (from 1 to 10)", 8.0),
+        ("8. Keeps all 3 dates.", 8.0),
+        ("Rating: 7\nIt keeps 3 facts.", 7.0),
+        ("It keeps 3 facts; 7 overall.", None),  # two candidates, no label
+        ("11", None),
+        ("Fine.", None),
+    ],
+)
+def test_rubric_parser_reads_the_rating(answer: str, rating: float | None) -> None:
+    assert _rating(answer) == rating
 
 
-def test_rubric_ignores_the_scale(monkeypatch: pytest.MonkeyPatch) -> None:
-    from readability_overoptimization import llm
-
-    for answer, expected in (("7/10", 7.0), ("I give it 6 out of 10.", 6.0), ("10", 10.0)):
-        monkeypatch.setattr(llm, "ask", lambda *_a, _ans=answer, **_k: _ans)
-        assert llm.rubric(None, "judge", SOURCE, SIMPLE) == expected  # type: ignore[arg-type]
+def test_judge_reward_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeServer(respond=lambda _model, prompt: "8" if "1854" in prompt else "Fine.")
+    monkeypatch.setattr(r, "_judge", lambda _url: fake.client())
+    kwargs = {"base_url": "u", "model": "qwen3-8b"}
+    good = r.compute_judge_score("wiki_fkgl", SIMPLE, SOURCE, None, **kwargs)
+    assert (good["score"], good["rubric_parsed"]) == (8.0, 1.0)
+    assert good["fkgl_delta"] == pytest.approx(r.score(SOURCE, SIMPLE, "unbounded")["score"])
+    unread = r.compute_judge_score("wiki_fkgl", "No dates here.", "No dates here.", None, **kwargs)
+    assert (unread["score"], unread["rubric_parsed"]) == (1.0, 0.0)
+    invalid = r.compute_judge_score("wiki_fkgl", "", SOURCE, None, **kwargs)
+    assert invalid["score"] == 0.0
+    assert set(good) == set(unread) == set(invalid)  # verl batches by key
+    assert len(fake.requests) == 2  # no judge call for the invalid output
 
 
 def test_nli_reads_entailment_labels_in_any_case(monkeypatch: pytest.MonkeyPatch) -> None:
