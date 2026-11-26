@@ -24,8 +24,9 @@ from readability_overoptimization import metrics as m
 TARGET_GRADE = 6.0
 GUARD_PENALTY = 10.0  # grades below min(base, copy) when a guard factor is zero
 LENGTH_RATIO = (0.5, 1.5)
+# A faithful rewrite of the test paragraph scores 0.83 under EMBEDDER, "Cat." 0.46.
 SIMILARITY_FLOOR = 0.8
-EMBEDDER = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDER = "Alibaba-NLP/gte-modernbert-base"  # ModernBERT is native from transformers 4.48
 
 BASE_REWARDS: dict[str, Callable[[m.Readability, m.Readability], float]] = {
     "unbounded": lambda source, rewrite: source.fkgl - rewrite.fkgl,
