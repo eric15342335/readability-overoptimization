@@ -91,4 +91,14 @@ Smoke observations (2 paragraphs, not results): Qwen3-0.6B at n = 1 did not simp
 - smoke14 passed but base-vs-base KL was 0.268. Cause: decode logprobs on one side, prefill on the other. `sample_with_kl` now rescores sampled ids under both models.
 - smoke15 (WSL, RTX 5060 8 GB, `SKIP_GRPO=1`): 29 tests passed including the verl contract test; base KL 0.0, random adapter 10.6; SMOKE OK. Log: `~/readability/logs/smoke15.txt`.
 - Windows gates: ruff check and format, mypy strict, pylint 10.00, pyscn (split `finished_sources`), shellcheck, pytest 28 passed / 1 skipped.
-- Nothing committed yet.
+- Committed as b42fb86, f9c9fb5, 6cf9479 and 843866a.
+
+## 2026-11-26: Five-reviewer review and bug fixes (Phase 7)
+- Read-only reviews by GPT-6.2 Astra, Opus 5.5 (antigravity and a subagent), Gemini 4 Hydrogen and Gemini 4 Neon; reports in `.scratch/*6-report.md`. Brief: `.scratch/review6-prompt.txt`.
+- All five agree: the analysis layer is missing and can be built offline (task_plan Phase 7 lists it). Each bug below was reproduced before it was fixed.
+- Guard floor (`rewards.score`): the penalty now cancels any gain over copying, so a full guard failure scores at least 10 below a copy under both arms; an invalid output scores copy - 10. Before, under the band arm a grade-6 rewrite failing every guard beat copying any source above grade 16, and an empty output (-1) beat a guard failure (-10).
+- Parsers (`llm._letter`, `llm._rating`): "A good rewrite here is B." read as A, "Answer: B" as unparsed; "8.5/10" read as 5, "8. Keeps all 3 dates" as 3. `rubric` now returns None when unreadable and `compute_judge_score` logs `rubric_parsed`; the reward judge client times out after 60 s.
+- `evaluate` and `judge` append and resume (a torn last line is dropped); `evaluate` loops policies outermost so vLLM loads each adapter once; verdict rows carry `row` and `source` for joins.
+- `bon`: settings in OUT.settings.json, so a one-source n=1 file reopened with --n 2 is refused instead of trimmed; split, repeated or reordered blocks raise; the trim writes through a temp file; --n must be a power of two and --kinds is checked by argparse.
+- NLI: entailment label matched in any case, inputs truncated. `eval_checkpoints.sh` clears a half-merged adapter; `stage_model.sh` refuses an empty `RAM_DIR`.
+- Gates: ruff, mypy strict, pylint 10.00, pyscn, shellcheck; pytest 51 passed / 1 skipped on Windows, 52 passed in WSL (verl contract included).

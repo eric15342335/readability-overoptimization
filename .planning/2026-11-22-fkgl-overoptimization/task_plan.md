@@ -13,7 +13,8 @@ unattended and submit the 6-page ACL final report by 2026-12-30.
 Boot the C550 and run `bash scripts/smoke.sh configs/cluster/<profile>.env` there without
 `SKIP_GRPO`. That is the first real GRPO step (Phase 1). Then run
 `bash scripts/eval_checkpoints.sh configs/cluster/<profile>.env RUN_DIR` on that run's checkpoints;
-it is the first test of `verl.model_merger` on a real FSDP checkpoint.
+it is the first test of `verl.model_merger` on a real FSDP checkpoint. Until the C550 is up, build
+the analysis module (Phase 7.6) against synthetic rows.
 
 ## Current Phase
 
@@ -73,7 +74,7 @@ unattended multi-day sweep.
 - [ ] Scope cut agreed with the user (Gemini: 50-100+ GRPO runs as planned; drop stretch arms first, judge 8-10 KL-spaced checkpoints per run)
 - [ ] Learned-judge reward throughput measured from a C550 reward worker (verl's naive manager dispatches hooks through an executor; the PPU tunnel is PC-local, so the judge URL must be reachable from the C550)
 - [ ] GRPO smoke on C550 shows 3 numbered steps with finite reward, actor/kl_loss, d_syntactic and d_lexical in the console (Astra #4: reward extras may not reach the training summary)
-- [ ] Judge parse-failure rate and rubric unparsed-answer rate (currently scored 1) logged and below 2%; per-order verdicts kept for the panel vote and a position-bias audit
+- [ ] Judge parse-failure rate and rubric unparsed-answer rate (scored 1, counted by the `rubric_parsed` reward extra) below 2%; per-order verdicts kept for the panel vote and a position-bias audit
 - [ ] Seeds actually change samples (vLLM seed plus replica rank; FSDP seeding needs full_determinism) and the reward hook loads inside Ray workers with a non-default arm
 - [ ] Run name covers every override that changes results, so trainer.resume_mode=auto cannot resume the wrong run
 - [ ] BoN at n = 1,024: one request for 1,025 completions works on the server, and a restart appends rather than overwrites
@@ -137,6 +138,26 @@ seam everything else uses to the WSL-only checks. Estimates assume no surprises.
 Still needs the C550: the GRPO loop itself, verl's weight sync to vLLM, `model_merger` on a real
 FSDP checkpoint, Ray placement and throughput.
 
+### Phase 7: Review fixes and the offline analysis layer
+
+A five-reviewer read-only review (progress.md, 2026-11-26) found bugs and missing offline code.
+
+- [x] 7.1 Guard floor: a full guard failure scores at least `GUARD_PENALTY` below copying under
+  both arms; an invalid output scores copy - `GUARD_PENALTY`
+- [x] 7.2 Verdict and rubric parsers read labelled and decimal answers and refuse ambiguous ones;
+  `rubric_parsed` logged by the learned-judge reward
+- [x] 7.3 `evaluate` and `judge` resume; `evaluate` loops policies outermost; verdict rows carry
+  `row` and `source`
+- [x] 7.4 `bon` pins its settings in OUT.settings.json and refuses rows one run cannot write
+- [x] 7.5 NLI label case and truncation; half-merged adapter cleanup; empty `RAM_DIR` refused
+- [ ] 7.6 Analysis module: one table across runs, Gao BoN/RL fits and a break model with
+  held-out checkpoint error (P1), syntactic share s, prompt bootstrap intervals
+- [ ] 7.7 Blind 150-pair export, label import and Cohen's kappa; NLI calibration sheet
+- [ ] 7.8 Figures and LaTeX tables from the analysis table; sweep launcher with skip-if-done
+- [ ] 7.9 Reconcile docs: 2 judges (update) vs 3 (this plan), checkpoint cadence, G smoothing, the
+  post-P4 test-set comparison, the guarded arm and P3, stale lines in findings.md and README
+- **Status:** in_progress
+
 ## Key Questions
 
 1. Is one C550 GRPO step fast enough for 4-5 seeds x 4 KL values x 2 rewards by 2026-12-20? (Phase 0)
@@ -174,6 +195,8 @@ FSDP checkpoint, Ray placement and throughput.
 | WSL smoke `evaluate`: vLLM engine died, "Could not find nvcc", on the `/v1/completions` rescoring call | 1 | Rescoring sent no sampling settings, so Qwen3's top_k/top_p defaults loaded a JIT sampler; `_rescore` now sends top_k -1, top_p 1 (test asserts it) |
 | Detached `setsid nohup` inside a one-shot `wsl -e bash -lc` died with the call | 1 | Run the `wsl` call itself as the background job |
 | WSL smoke14: base-vs-base KL 0.268, not 0 | 1 | Decode vs prefill logprob mismatch; `sample_with_kl` rescores sampled token ids under both models by prefill (findings.md) |
+| Review 6: band-arm guard failure beat copying above grade 16; empty output beat a guard failure | 1 | Penalty anchored to the copy score (Phase 7.1) |
+| pyscn: `finished_sources`, `judge`, `evaluate` over complexity 10 after the resume fixes | 2 | `_blocks`, `_verdict_row`, `_print_panel_summaries` helpers; `itertools.product` loop |
 
 ## Notes
 
