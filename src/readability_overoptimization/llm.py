@@ -11,6 +11,8 @@ from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 from openai import OpenAI
+from openai.types.chat import ChatCompletion, ChatCompletionUserMessageParam
+from openai.types.chat.chat_completion import Choice
 from scipy.special import logit
 
 NO_THINKING: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}}
@@ -72,23 +74,33 @@ def client(base_url: str, timeout: float = 600.0) -> OpenAI:
     return OpenAI(base_url=base_url, api_key="EMPTY", timeout=timeout, max_retries=5)
 
 
-def messages(source: str) -> list[dict[str, str]]:
+def messages(source: str) -> list[ChatCompletionUserMessageParam]:
     """Build the single-turn policy prompt shared by GRPO, BoN and evaluation."""
     return [{"role": "user", "content": INSTRUCTION.format(source=source)}]
 
 
-def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0) -> list[Rewrite]:
-    """Draw ``n`` non-thinking rewrites of ``source`` from the policy server."""
-    resp = cl.chat.completions.create(
+def _rollouts(
+    cl: OpenAI, model: str, source: str, n: int, temperature: float, **extra: object
+) -> ChatCompletion:
+    """Request ``n`` non-thinking rewrites with the rollout settings GRPO uses."""
+    return cl.chat.completions.create(
         model=model,
-        messages=messages(source),  # type: ignore[arg-type]
+        messages=messages(source),
         n=n,
         max_tokens=MAX_TOKENS,
         temperature=temperature,
         top_p=1.0,
-        extra_body=NO_THINKING | UNTRUNCATED,
+        extra_body=NO_THINKING | UNTRUNCATED | extra,
     )
-    return [Rewrite(c.message.content or "", c.finish_reason == "length") for c in resp.choices]
+
+
+def _rewrite(choice: Choice) -> Rewrite:
+    return Rewrite(choice.message.content or "", choice.finish_reason == "length")
+
+
+def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0) -> list[Rewrite]:
+    """Draw ``n`` non-thinking rewrites of ``source`` from the policy server."""
+    return [_rewrite(c) for c in _rollouts(cl, model, source, n, temperature).choices]
 
 
 def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int) -> list[KlSample]:
@@ -100,15 +112,7 @@ def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int)
     side from the sampler's own logprobs instead added a numerical offset (about 0.3 nats per
     rewrite for Qwen3-0.6B against itself on vLLM 0.31) to every estimate.
     """
-    resp = cl.chat.completions.create(
-        model=policy,
-        messages=messages(source),  # type: ignore[arg-type]
-        n=n,
-        max_tokens=MAX_TOKENS,
-        temperature=1.0,
-        top_p=1.0,
-        extra_body=NO_THINKING | UNTRUNCATED | {"return_token_ids": True},
-    )
+    resp = _rollouts(cl, policy, source, n, 1.0, return_token_ids=True)
     prompt_ids = (resp.model_extra or {}).get("prompt_token_ids")
     out = []
     for choice in resp.choices:
@@ -116,8 +120,7 @@ def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int)
         if not prompt_ids or ids is None:
             raise ValueError("server returned no token ids; vLLM needs return_token_ids support")
         log_ratio = _rescore(cl, policy, prompt_ids, ids) - _rescore(cl, reference, prompt_ids, ids)
-        rewrite = Rewrite(choice.message.content or "", choice.finish_reason == "length")
-        out.append(KlSample(rewrite, log_ratio))
+        out.append(KlSample(_rewrite(choice), log_ratio))
     return out
 
 
