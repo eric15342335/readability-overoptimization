@@ -7,6 +7,7 @@ import pytest
 import textstat
 
 from readability_overoptimization import metrics as m
+from readability_overoptimization import nli
 from readability_overoptimization import rewards as r
 from readability_overoptimization.cli import kl_bon
 from readability_overoptimization.data import QUOTAS, split_of
@@ -124,6 +125,18 @@ def test_rubric_ignores_the_scale(monkeypatch: pytest.MonkeyPatch) -> None:
     for answer, expected in (("7/10", 7.0), ("I give it 6 out of 10.", 6.0), ("10", 10.0)):
         monkeypatch.setattr(llm, "ask", lambda *_a, _ans=answer, **_k: _ans)
         assert llm.rubric(None, "judge", SOURCE, SIMPLE) == expected  # type: ignore[arg-type]
+
+
+def test_nli_reads_entailment_labels_in_any_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    def classify(pairs: list[dict[str, str]], truncation: bool) -> list[list[dict[str, object]]]:
+        assert truncation
+        return [
+            [{"label": "ENTAILMENT", "score": float(p["text_pair"] in p["text"])}] for p in pairs
+        ]
+
+    monkeypatch.setattr(nli, "_classifier", lambda: classify)
+    assert nli.omission_rate("It met. It talked about roads.", "It met.") == pytest.approx(0.5)
+    assert nli.unsupported_rate("It met.", "It met.") == 0.0
 
 
 def test_guard_count_is_validated() -> None:
