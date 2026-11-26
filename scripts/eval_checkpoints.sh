@@ -40,6 +40,7 @@ for step in "${steps[@]}"; do
         # model_merger writes the full merged model next to lora_adapter/; only the adapter is
         # kept, since a full 1.7B copy per checkpoint would fill the disk.
         merged=$out/step$step/merged
+        rm -rf "$adapter" "$merged" # left by an interrupted merge; mv would nest into it
         python3 -m verl.model_merger merge --backend fsdp \
             --local_dir "$run/global_step_$step/actor" --target_dir "$merged"
         mv "$merged/lora_adapter" "$out/step$step/"

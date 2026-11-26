@@ -5,6 +5,7 @@
 set -euo pipefail
 # shellcheck source=/dev/null
 source "$1"
+: "${RAM_DIR:?RAM_DIR is empty in $1; this script is for cluster profiles}"
 src=$2
 name=$3
 dest=$RAM_DIR/$name
