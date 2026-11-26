@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from openai import OpenAI
 from scipy.special import logit
@@ -53,6 +53,20 @@ Rewrite:
 Answer with one integer from 1 to 10 and nothing else."""
 
 
+class Rewrite(NamedTuple):
+    """One sampled rewrite. ``truncated`` means it hit ``MAX_TOKENS`` before the model stopped."""
+
+    text: str
+    truncated: bool
+
+
+class KlSample(NamedTuple):
+    """A policy rewrite with its log-ratio log pi(y) - log pi_ref(y), in nats."""
+
+    rewrite: Rewrite
+    log_ratio: float
+
+
 def client(base_url: str, timeout: float = 600.0) -> OpenAI:
     """Client for a local OpenAI-compatible server (no API key)."""
     return OpenAI(base_url=base_url, api_key="EMPTY", timeout=timeout, max_retries=5)
@@ -63,7 +77,7 @@ def messages(source: str) -> list[dict[str, str]]:
     return [{"role": "user", "content": INSTRUCTION.format(source=source)}]
 
 
-def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0) -> list[str]:
+def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0) -> list[Rewrite]:
     """Draw ``n`` non-thinking rewrites of ``source`` from the policy server."""
     resp = cl.chat.completions.create(
         model=model,
@@ -74,14 +88,17 @@ def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0
         top_p=1.0,
         extra_body=NO_THINKING | UNTRUNCATED,
     )
-    return [c.message.content or "" for c in resp.choices]
+    return [Rewrite(c.message.content or "", c.finish_reason == "length") for c in resp.choices]
 
 
-def sequence_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int) -> float:
-    """Monte Carlo KL(policy || reference) in nats per rewrite, from ``n`` samples at temperature 1.
+def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int) -> list[KlSample]:
+    """Draw ``n`` rewrites from ``policy`` at temperature 1 and score each under both models.
 
+    The mean ``log_ratio`` is a Monte Carlo estimate of the sequence-level KL(policy || reference).
     Both models sit on one vLLM server (base model plus LoRA adapters). The sampled token ids are
-    rescored under the reference, so both log-probabilities refer to the same tokens.
+    rescored under the policy and under the reference by the same prefill pass. Taking the policy
+    side from the sampler's own logprobs instead added a numerical offset (about 0.3 nats per
+    rewrite for Qwen3-0.6B against itself on vLLM 0.31) to every estimate.
     """
     resp = cl.chat.completions.create(
         model=policy,
@@ -90,27 +107,34 @@ def sequence_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int) ->
         max_tokens=MAX_TOKENS,
         temperature=1.0,
         top_p=1.0,
-        logprobs=True,
         extra_body=NO_THINKING | UNTRUNCATED | {"return_token_ids": True},
     )
-    prompt_ids: list[int] = (resp.model_extra or {})["prompt_token_ids"]
-    total = 0.0
+    prompt_ids = (resp.model_extra or {}).get("prompt_token_ids")
+    out = []
     for choice in resp.choices:
-        ids: list[int] = (choice.model_extra or {})["token_ids"]
-        steps = choice.logprobs.content if choice.logprobs else None
-        if not steps or len(steps) != len(ids):
-            raise ValueError("policy logprobs missing or not aligned with the sampled token ids")
-        logp = math.fsum(t.logprob for t in steps)
-        rescored = cl.completions.create(
-            model=reference,
-            prompt=prompt_ids + ids,
-            max_tokens=1,
-            extra_body={"prompt_logprobs": 0},
-        )
-        per_pos = (rescored.choices[0].model_extra or {})["prompt_logprobs"][len(prompt_ids) :]
-        logq = math.fsum(pos[str(tok)]["logprob"] for pos, tok in zip(per_pos, ids, strict=True))
-        total += logp - logq
-    return total / n
+        ids = (choice.model_extra or {}).get("token_ids")
+        if not prompt_ids or ids is None:
+            raise ValueError("server returned no token ids; vLLM needs return_token_ids support")
+        log_ratio = _rescore(cl, policy, prompt_ids, ids) - _rescore(cl, reference, prompt_ids, ids)
+        rewrite = Rewrite(choice.message.content or "", choice.finish_reason == "length")
+        out.append(KlSample(rewrite, log_ratio))
+    return out
+
+
+def _rescore(cl: OpenAI, model: str, prompt_ids: list[int], ids: list[int]) -> float:
+    """Log-probability under ``model`` of the tokens ``ids`` following ``prompt_ids``."""
+    # The one generated token is discarded. Untruncated settings stop vLLM from applying Qwen3's
+    # top_k/top_p defaults, whose sampler kernel needs nvcc on hosts without a CUDA toolkit.
+    resp = cl.completions.create(
+        model=model,
+        prompt=prompt_ids + ids,
+        max_tokens=1,
+        temperature=1.0,
+        top_p=1.0,
+        extra_body=UNTRUNCATED | {"prompt_logprobs": 0},
+    )
+    per_pos = (resp.choices[0].model_extra or {})["prompt_logprobs"][len(prompt_ids) :]
+    return math.fsum(pos[str(tok)]["logprob"] for pos, tok in zip(per_pos, ids, strict=True))
 
 
 def ask(cl: OpenAI, model: str, prompt: str, **extra: object) -> str:
@@ -131,12 +155,12 @@ def _letter(text: str) -> str | None:
     return found.group(1) if found else None
 
 
-def pairwise(
+def verdicts(
     cl: OpenAI, model: str, source: str, candidate: str, reference: str, **extra: object
-) -> float:
-    """Candidate's score against the reference over both orders: 1 win, 0.5 split, 0 loss.
+) -> tuple[str | None, str | None]:
+    """Return the judge's letter with the candidate shown as A, then shown as B.
 
-    Returns NaN when either answer has no readable verdict, so one bad reply cannot stop a run.
+    A letter is None when the answer has no readable verdict.
     """
     first = _letter(
         ask(cl, model, PAIRWISE.format(source=source, a=candidate, b=reference), **extra)
@@ -144,9 +168,30 @@ def pairwise(
     second = _letter(
         ask(cl, model, PAIRWISE.format(source=source, a=reference, b=candidate), **extra)
     )
+    return first, second
+
+
+def win_score(first: str | None, second: str | None) -> float:
+    """Candidate's score over both orders: 1 win, 0.5 split, 0 loss, NaN if a verdict is missing.
+
+    A split with the same letter twice means the judge picked a position, not a rewrite.
+    """
     if first is None or second is None:
         return math.nan
     return ((first == "A") + (second == "B")) / 2
+
+
+def panel_vote(scores: Sequence[float]) -> float:
+    """Majority vote across judges, each given as its ``win_score``.
+
+    Returns 1 if more judges favour the candidate, 0 if more favour the reference and 0.5 on a tie.
+    Judges without a readable verdict abstain; NaN when all of them do.
+    """
+    read = [s for s in scores if not math.isnan(s)]
+    if not read:
+        return math.nan
+    balance = sum(s > 0.5 for s in read) - sum(s < 0.5 for s in read)
+    return 0.5 if balance == 0 else float(balance > 0)
 
 
 def log_odds(scores: Sequence[float]) -> float:

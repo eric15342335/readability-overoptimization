@@ -1,0 +1,210 @@
+"""Tests for sampling, KL estimates, best-of-n restarts, checkpoint evaluation and panel judging.
+
+All of them run against ``fakes.FakeServer`` through the real OpenAI client, so they need no GPU,
+no model weights and no network.
+"""
+
+# pylint: disable=missing-function-docstring,redefined-outer-name  # pytest fixtures
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import pytest
+
+from fakes import FakeServer
+from readability_overoptimization import cli, llm
+
+SOURCES = [
+    "The committee, which convened annually, deliberated extensively on municipal infrastructure.",
+    "Subsequent investigations demonstrated considerable variability in agricultural productivity.",
+]
+
+
+@pytest.fixture
+def server(monkeypatch: pytest.MonkeyPatch) -> FakeServer:
+    """A fake server that every ``llm.client(...)`` call in the CLI connects to."""
+    fake = FakeServer()
+    monkeypatch.setattr(llm, "client", lambda *_a, **_k: fake.client())
+    monkeypatch.setattr(cli, "_sources", lambda _path, limit: SOURCES[:limit])
+    return fake
+
+
+def _rows(path: Path) -> list[dict[str, object]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_sample_sends_rollout_settings_and_flags_truncation() -> None:
+    fake = FakeServer(finish_reason="length")
+    out = llm.sample(fake.client(), "pi0", SOURCES[0], n=3)
+    assert [r.truncated for r in out] == [True] * 3
+    body = fake.requests[0]
+    assert (body["n"], body["max_tokens"], body["top_p"], body["top_k"]) == (3, 384, 1.0, -1)
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_sample_with_kl_rescores_both_models_on_the_same_tokens() -> None:
+    fake = FakeServer(respond=lambda *_: "one two three four", logprob={"lora": -0.5})
+    draws = llm.sample_with_kl(fake.client(), "lora", "base", SOURCES[0], n=2)
+    assert [d.log_ratio for d in draws] == [pytest.approx(4 * (-0.5 - -1.0))] * 2
+    assert fake.requests[0]["return_token_ids"] is True
+    rescores = fake.requests[1:]
+    assert [r["model"] for r in rescores] == ["lora", "base"] * 2
+    # Prompt ids + sampled ids, the same for both models.
+    assert all(r["prompt"] == [101, 102, 103, 0, 1, 2, 3] for r in rescores)
+    # Without these, vLLM applies Qwen3's top_k/top_p defaults (a kernel that needs nvcc).
+    assert all((r["top_k"], r["top_p"], r["prompt_logprobs"]) == (-1, 1.0, 0) for r in rescores)
+    same = llm.sample_with_kl(fake.client(), "base", "base", SOURCES[0], n=1)
+    assert same[0].log_ratio == 0.0
+
+
+def test_sample_with_kl_needs_token_ids() -> None:
+    fake = FakeServer(ignores_token_ids=True)
+    with pytest.raises(ValueError, match="token ids"):
+        llm.sample_with_kl(fake.client(), "lora", "base", SOURCES[0], n=1)
+
+
+def _bon(out: Path, *, n: str = "2", kinds: tuple[str, ...] = ("unbounded",)) -> None:
+    cli.main(
+        [
+            *("bon", "--base-url", "u", "--model", "pi0", "--n", n, "--limit", "2"),
+            *("--kinds", *kinds, "--out", str(out)),
+        ]
+    )
+
+
+def test_bon_resumes_after_a_crash(server: FakeServer, tmp_path: Path) -> None:
+    out = tmp_path / "bon.jsonl"
+    done = {"kind": "unbounded", "source": SOURCES[0], "rewrite": "x", "reference": "y"}
+    torn = json.dumps({"kind": "unbounded", "n": 1, "source": SOURCES[1]})[:20]
+    out.write_text(
+        json.dumps(done | {"n": 1}) + "\n" + json.dumps(done | {"n": 2}) + "\n" + torn,
+        encoding="utf-8",
+    )
+    _bon(out)
+    rows = _rows(out)
+    assert [(r["source"], r["n"]) for r in rows] == [
+        (SOURCES[0], 1),
+        (SOURCES[0], 2),
+        (SOURCES[1], 1),
+        (SOURCES[1], 2),
+    ]
+    assert [b["n"] for b in server.requests] == [3]  # only the unfinished source, n + 1 draws
+    assert all("truncated" in r for r in rows[2:])
+    before = out.read_text(encoding="utf-8")
+    _bon(out)  # a finished file is left untouched
+    assert out.read_text(encoding="utf-8") == before
+    assert len(server.requests) == 1
+
+
+def test_bon_refuses_a_file_from_other_settings(server: FakeServer, tmp_path: Path) -> None:
+    out = tmp_path / "bon.jsonl"
+    _bon(out)
+    before = out.read_text(encoding="utf-8")
+    for kwargs in ({"kinds": ("band",)}, {"n": "4"}):
+        with pytest.raises(ValueError, match="other --kinds or --n"):
+            _bon(out, **kwargs)
+    assert out.read_text(encoding="utf-8") == before
+    assert len(server.requests) == 2
+
+
+def test_evaluate_writes_judge_ready_rows_with_kl(
+    server: FakeServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server.logprob = {"step5": -0.5}
+    out = tmp_path / "eval.jsonl"
+    cli.main(
+        [
+            *("evaluate", "--base-url", "u", "--base", "base", "--policies", "base", "step5"),
+            *("--limit", "2", "--kl-samples", "2", "--out", str(out)),
+        ]
+    )
+    rows = _rows(out)
+    assert {(r["kind"], r["source"]) for r in rows} == {
+        (p, s) for p in ("base", "step5") for s in SOURCES
+    }
+    assert all(set(r) >= {"n", "rewrite", "reference", "truncated", "kl"} for r in rows)
+    summary = {
+        s["policy"]: s["kl"] for s in map(json.loads, capsys.readouterr().out.split("\n")[:-1])
+    }
+    words = 3  # "Rewrite from step5." from fakes.echo_model
+    assert summary == {"base": 0.0, "step5": pytest.approx(words * 0.5)}
+
+
+def test_describe_reports_truncation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    row = {"kind": "k", "n": 1, "source": SOURCES[0], "rewrite": "It met. It talked."}
+    rows = [row | {"truncated": True}, row | {"truncated": False}, row]  # last: no flag logged
+    path = tmp_path / "rows.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    cli.main(["describe", str(path)])
+    out = json.loads(capsys.readouterr().out)
+    assert (out["rows"], out["truncation_rate"]) == (3, 0.5)
+
+
+def test_panel_vote() -> None:
+    nan = math.nan
+    assert llm.panel_vote([1.0, 0.5, nan]) == 1.0
+    assert llm.panel_vote([1.0, 0.0]) == 0.5
+    assert llm.panel_vote([0.5, 0.5, 0.0]) == 0.0
+    assert math.isnan(llm.panel_vote([nan, nan]))
+    assert math.isnan(llm.win_score("A", None))
+
+
+def _judge_answers(model: str, prompt: str) -> str:
+    if model == "first":  # always picks the first position
+        return "A"
+    if model == "fair":  # always picks the candidate
+        return "A" if "Rewrite A:\nCANDIDATE" in prompt else "B"
+    return "Both are fine."  # unreadable
+
+
+def _judge(tmp_path: Path, models: tuple[str, ...], verdicts: Path | None = None) -> Path:
+    rewrites = tmp_path / "rows.jsonl"
+    row = {"kind": "k", "n": 4, "source": SOURCES[0], "rewrite": "CANDIDATE", "reference": "REF"}
+    rewrites.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    verdicts = verdicts or tmp_path / "verdicts.jsonl"
+    judges = [a for m in models for a in ("--judge", "u", m)]
+    cli.main(["judge", *judges, "--verdicts", str(verdicts), str(rewrites)])
+    return verdicts
+
+
+def test_judge_panel_votes_and_audits_each_judge(
+    server: FakeServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server.respond = _judge_answers
+    verdicts = _judge(tmp_path, ("first", "fair", "vague"))
+    assert _rows(verdicts)[0]["verdicts"] == {
+        "first": ["A", "A"],
+        "fair": ["A", "B"],
+        "vague": [None, None],
+    }
+    out = json.loads(capsys.readouterr().out)
+    assert (out["pairs"], out["unparsed"]) == (1, 0)
+    assert out["G"] == pytest.approx(math.log(1.5 / 0.5))  # one panel win, smoothed
+    assert out["judges"]["first"] == {"unparsed_pair_rate": 0.0, "position_rate": 1.0}
+    assert out["judges"]["fair"]["position_rate"] == 0.0
+    assert out["judges"]["vague"] == {"unparsed_pair_rate": 1.0, "position_rate": None}
+
+
+def _reject_nan(constant: str) -> None:
+    pytest.fail(f"non-standard JSON constant {constant}")  # NaN or Infinity; jq and pandas choke
+
+
+def test_judge_writes_strict_json_when_no_judge_answers(
+    server: FakeServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server.respond = _judge_answers
+    verdicts = _judge(tmp_path, ("vague",))
+    row = json.loads(verdicts.read_text(encoding="utf-8"), parse_constant=_reject_nan)
+    assert row["panel"] is None
+    out = json.loads(capsys.readouterr().out, parse_constant=_reject_nan)
+    assert (out["pairs"], out["unparsed"], out["G"]) == (0, 1, None)
+
+
+def test_judge_rejects_unsafe_arguments(server: FakeServer, tmp_path: Path) -> None:
+    del server
+    with pytest.raises(SystemExit, match="distinct MODEL"):
+        _judge(tmp_path, ("same", "same"))
+    with pytest.raises(SystemExit, match="overwrite the input"):
+        _judge(tmp_path, ("fair",), verdicts=tmp_path / "rows.jsonl")

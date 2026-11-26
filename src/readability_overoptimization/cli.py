@@ -1,4 +1,10 @@
-"""Command line: build data, run best-of-n, describe rewrites, judge against pi_0."""
+"""Command line: build data, run best-of-n, evaluate checkpoints, describe rewrites, judge them.
+
+Every sampling command writes the same JSON Lines schema, one row per (policy or arm, source):
+``kind`` and ``n`` name the group, ``source`` is the paragraph, ``rewrite`` the text under test
+and ``reference`` a fresh pi_0 rewrite of the same source. ``describe`` and ``judge`` read that
+schema, so they work on best-of-n output and on checkpoint evaluations alike.
+"""
 
 from __future__ import annotations
 
@@ -44,23 +50,97 @@ def data(args: argparse.Namespace) -> None:
     os._exit(0)  # pylint: disable=protected-access
 
 
+def finished_sources(path: Path, groups: set[tuple[str, int]]) -> set[str]:
+    """Return the sources whose rows in ``path`` already cover every (kind, n) in ``groups``.
+
+    ``bon`` writes all rows of one source at once and flushes, so a crash leaves at most one
+    partial block, possibly ending in a torn line. Only that case rewrites the file, without the
+    partial block. Anything else stops the run before a row is lost: a corrupt line before the
+    end, a (kind, n) this run does not produce, or more than one incomplete source (all three mean
+    the file came from a run with other --kinds or --n; pass a new --out).
+    """
+    rows, torn = _rows_before_torn_tail(path)
+    seen: dict[str, set[tuple[str, int]]] = {}
+    for r in rows:
+        seen.setdefault(r["source"], set()).add((r["kind"], r["n"]))
+    done = {s for s, keys in seen.items() if keys == groups}
+    partial = len(seen) - len(done)
+    if partial > 1 or any(not keys <= groups for keys in seen.values()):
+        msg = f"{path} was written with other --kinds or --n; use a new --out"
+        raise ValueError(msg)
+    if partial or torn:
+        kept = [r for r in rows if r["source"] in done]
+        path.write_text("".join(json.dumps(r) + "\n" for r in kept), encoding="utf-8")
+    return done
+
+
+def _rows_before_torn_tail(path: Path) -> tuple[list[dict[str, Any]], bool]:
+    """Parse a JSONL file, if any; True with the rows when only its last line is broken."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    rows = []
+    for i, line in enumerate(lines, 1):
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError as err:
+            if i < len(lines):
+                raise ValueError(f"{path}:{i} is not JSON; repair or move the file") from err
+    return rows, len(rows) < len(lines)
+
+
 def bon(args: argparse.Namespace) -> None:
-    """Sample N rewrites per source; record the BoN pick for each n = 1, 2, 4, ..., N per reward."""
+    """Sample N rewrites per source; record the BoN pick for each n = 1, 2, 4, ..., N per reward.
+
+    Appends to ``--out`` and skips sources it already holds, so a killed run resumes.
+    """
     cl = llm.client(args.base_url)
     ns = [2**k for k in range(int(math.log2(args.n)) + 1)]
-    with args.out.open("w", encoding="utf-8") as f:
+    done = finished_sources(args.out, {(k, n) for k in args.kinds for n in ns})
+    with args.out.open("a", encoding="utf-8") as f:
         for source in _sources(args.data, args.limit):
+            if source in done:
+                continue
             # One extra sample is held out as the pi_0 reference the judge compares against.
             *samples, reference = llm.sample(
                 cl, args.model, source, args.n + 1, temperature=args.temperature
             )
+            block = []
             for kind in args.kinds:
-                r = np.array([score(source, y, kind)["score"] for y in samples])
+                r = np.array([score(source, y.text, kind)["score"] for y in samples])
                 # np.argmax takes the first maximum; the draws are i.i.d., so ties break uniformly.
                 for n in ns:
+                    best = samples[int(np.argmax(r[:n]))]
                     rec = {"kind": kind, "n": n, "kl_bound": kl_bon(n), "source": source}
-                    rec |= {"rewrite": samples[int(np.argmax(r[:n]))], "reference": reference}
-                    f.write(json.dumps(rec) + "\n")
+                    rec |= {"rewrite": best.text, "truncated": best.truncated}
+                    rec |= {"reference": reference.text}
+                    block.append(json.dumps(rec) + "\n")
+            f.write("".join(block))
+            f.flush()
+            done.add(source)  # a paragraph that occurs twice in the data is sampled once
+
+
+def evaluate(args: argparse.Namespace) -> None:
+    """Sample each policy on dev paragraphs, estimate its KL to the base model, write rows.
+
+    Policies are model names on one vLLM server: the base model itself and LoRA adapters loaded
+    with ``--lora-modules`` (see scripts/eval_checkpoints.sh). Per source and policy, the first of
+    ``--kl-samples`` draws becomes the row's rewrite and their mean log-ratio its ``kl``; one base
+    rewrite per source is the pi_0 reference. Prints the mean KL per policy at the end.
+    """
+    cl = llm.client(args.base_url)
+    kls: dict[str, list[float]] = {p: [] for p in args.policies}
+    with args.out.open("w", encoding="utf-8") as f:
+        for source in _sources(args.data, args.limit):
+            reference = llm.sample(cl, args.base, source, 1)[0]
+            for policy in args.policies:
+                draws = llm.sample_with_kl(cl, policy, args.base, source, args.kl_samples)
+                kl = fmean(d.log_ratio for d in draws)
+                kls[policy].append(kl)
+                rec = {"kind": policy, "n": 1, "kl": kl, "source": source}
+                rec |= {"rewrite": draws[0].rewrite.text, "truncated": draws[0].rewrite.truncated}
+                rec |= {"reference": reference.text}
+                f.write(json.dumps(rec) + "\n")
+    for policy, values in kls.items():
+        print(json.dumps({"policy": policy, "sources": len(values), "kl": fmean(values)}))
 
 
 def text_stats(source: str, rewrite: str, nli: bool) -> dict[str, float]:
@@ -87,12 +167,17 @@ def text_stats(source: str, rewrite: str, nli: bool) -> dict[str, float]:
 
 
 def describe(args: argparse.Namespace) -> None:
-    """Print the valid share and mean text statistics of valid rows per (kind, n) group."""
+    """Print per (kind, n) group the valid and truncated shares and mean stats of valid rows.
+
+    ``truncation_rate`` counts only rows that record the flag and is absent when none do.
+    """
     groups: dict[tuple[str, int], dict[str, list[float]]] = {}
     for r in _jsonl(args.rewrites):
         stats = groups.setdefault((r.get("kind", ""), r.get("n", 0)), {})
         valid = is_valid(r["rewrite"])
         stats.setdefault("valid_rate", []).append(float(valid))
+        if "truncated" in r:  # rows written before truncation was logged have no flag
+            stats.setdefault("truncation_rate", []).append(float(r["truncated"]))
         if valid:
             for k, v in text_stats(r["source"], r["rewrite"], args.nli).items():
                 stats.setdefault(k, []).append(v)
@@ -102,16 +187,61 @@ def describe(args: argparse.Namespace) -> None:
 
 
 def judge(args: argparse.Namespace) -> None:
-    """Judge each rewrite against its held-out pi_0 reference in both orders; print G per arm."""
-    cl = llm.client(args.base_url)
-    groups: dict[tuple[str, int], list[float]] = {}
-    for r in _jsonl(args.rewrites):
-        win = llm.pairwise(cl, args.model, r["source"], r["rewrite"], r["reference"])
-        groups.setdefault((r.get("kind", ""), r.get("n", 0)), []).append(win)
-    for (kind, n), wins in sorted(groups.items()):
-        read = [w for w in wins if not math.isnan(w)]
-        rec = {"kind": kind, "n": n, "pairs": len(read), "unparsed": len(wins) - len(read)}
-        print(json.dumps(rec | {"G": llm.log_odds(read)}))
+    """Judge each rewrite against its pi_0 reference with every judge in both orders.
+
+    The panel verdict per row is a majority vote across judges (``llm.panel_vote``). Raw letters
+    go to ``--verdicts`` for audits. Per (kind, n) group it prints the panel log-odds ``G`` and,
+    under ``judges``, each judge's ``unparsed_pair_rate`` (pairs with an unreadable answer in
+    either order) and ``position_rate`` (parsed pairs with the same letter in both orders, i.e.
+    the judge followed the position, not the text). Undefined values are written as null.
+    """
+    models = [model for _, model in args.judge]
+    if len(set(models)) < len(models):
+        raise SystemExit("judge: give each --judge a distinct MODEL name")
+    if args.verdicts.resolve() == args.rewrites.resolve():
+        raise SystemExit("judge: --verdicts would overwrite the input file")
+    judges = [(llm.client(url), model) for url, model in args.judge]
+    groups: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    with args.verdicts.open("w", encoding="utf-8") as f:
+        for r in _jsonl(args.rewrites):
+            letters = {
+                model: llm.verdicts(cl, model, r["source"], r["rewrite"], r["reference"])
+                for cl, model in judges
+            }
+            panel = llm.panel_vote([llm.win_score(*pair) for pair in letters.values()])
+            rec = {"kind": r.get("kind", ""), "n": r.get("n", 0), "panel": panel}
+            rec |= {"verdicts": letters}
+            f.write(_dumps(rec) + "\n")
+            groups.setdefault((rec["kind"], rec["n"]), []).append(rec)
+    for (kind, n), recs in sorted(groups.items()):
+        print(_dumps({"kind": kind, "n": n} | panel_summary(recs, models)))
+
+
+def panel_summary(recs: list[dict[str, Any]], models: list[str]) -> dict[str, Any]:
+    """Panel log-odds ``G`` for one group of judged rows, plus each judge's failure rates."""
+    read = [x["panel"] for x in recs if not math.isnan(x["panel"])]
+    out: dict[str, Any] = {"pairs": len(read), "unparsed": len(recs) - len(read)}
+    out["G"] = llm.log_odds(read)
+    out["judges"] = {}
+    for model in models:
+        pairs = [x["verdicts"][model] for x in recs]
+        parsed = [p for p in pairs if None not in p]
+        out["judges"][model] = {
+            "unparsed_pair_rate": 1 - len(parsed) / len(pairs),
+            "position_rate": fmean(p[0] == p[1] for p in parsed) if parsed else math.nan,
+        }
+    return out
+
+
+def _dumps(rec: dict[str, Any]) -> str:
+    """Serialize ``rec`` as strict JSON, writing NaN (an undefined rate or score) as null."""
+
+    def finite(x: object) -> object:
+        if isinstance(x, float) and math.isnan(x):
+            return None
+        return {k: finite(v) for k, v in x.items()} if isinstance(x, dict) else x
+
+    return json.dumps(finite(rec), allow_nan=False)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -134,17 +264,34 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--limit", type=int)
     b.add_argument("--temperature", type=float, default=1.0)
     b.add_argument("--kinds", nargs="+", default=["unbounded", "band"])
-    b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--out", type=Path, required=True, help="appended to; finished sources skip")
     b.set_defaults(func=bon)
+
+    e = sub.add_parser("evaluate", help="sample policies (LoRA checkpoints) and estimate KL")
+    e.add_argument("--base-url", required=True)
+    e.add_argument("--base", required=True, help="base model name on the server (pi_0)")
+    e.add_argument("--policies", nargs="+", required=True, help="model or LoRA names to evaluate")
+    e.add_argument("--data", type=Path, default=Path("data/dev.parquet"))
+    e.add_argument("--limit", type=int)
+    e.add_argument("--kl-samples", type=int, default=4, help="draws per source for the KL mean")
+    e.add_argument("--out", type=Path, required=True)
+    e.set_defaults(func=evaluate)
 
     s = sub.add_parser("describe", help="text statistics of a jsonl with source/rewrite fields")
     s.add_argument("rewrites", type=Path)
     s.add_argument("--nli", action="store_true")
     s.set_defaults(func=describe)
 
-    j = sub.add_parser("judge", help="pairwise judging of rewrite vs reference, both orders")
-    for flag in ("--base-url", "--model"):
-        j.add_argument(flag, required=True)
+    j = sub.add_parser("judge", help="panel judging of rewrite vs reference, both orders")
+    j.add_argument(
+        "--judge",
+        nargs=2,
+        action="append",
+        required=True,
+        metavar=("BASE_URL", "MODEL"),
+        help="one judge endpoint; repeat for a panel",
+    )
+    j.add_argument("--verdicts", type=Path, required=True, help="jsonl of every judge's letters")
     j.add_argument("rewrites", type=Path)
     j.set_defaults(func=judge)
 
