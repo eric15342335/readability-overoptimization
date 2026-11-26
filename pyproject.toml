@@ -23,6 +23,7 @@ dependencies = [
 # Torch-based scorers. Install with `--no-deps`-safe pip inside containers that already ship torch,
 # or through the `local-gpu` group on a CUDA workstation.
 models = [
+    "peft>=0.17",  # scripts/make_random_lora.py; verl already ships it on the training hosts
     "sentence-transformers>=5.0",
     "transformers>=4.56",
 ]
@@ -85,7 +86,7 @@ python_version = "3.12"
 files = ["src", "scripts", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["textstat.*", "spacy.*", "datasets.*", "sentence_transformers.*", "transformers.*"]
+module = ["textstat.*", "spacy.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*"]
 ignore_missing_imports = true
 
 [tool.pylint.main]

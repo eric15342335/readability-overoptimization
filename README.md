@@ -12,11 +12,14 @@ Current plan and status: [task_plan.md](.planning/2026-11-22-fkgl-overoptimizati
 | `proposal/papers/` | Full text of every reference, indexed in its `README.md`; restore with `scripts/fetch_papers.py` |
 | `src/readability_overoptimization/` | `metrics.py` FKGL terms, fragments, copying; `rewards.py` reward arms and verl hooks; `data.py` Wikipedia splits; `llm.py` sampling and judging; `nli.py` omission checks; `cli.py` |
 | `scripts/train_grpo.sh` | One verl 0.9 GRPO run; the arm is chosen by environment variables |
-| `scripts/smoke.sh` | End-to-end Linux GPU smoke test: data, 3 GRPO steps, best-of-n, judging |
+| `scripts/smoke.sh` | End-to-end Linux GPU smoke test: data, 3 GRPO steps, best-of-n, judging, LoRA checkpoint evaluation; `SKIP_GRPO=1` skips training (WSL2) |
+| `scripts/eval_checkpoints.sh` | KL to pi_0 and judge-ready rewrites for every saved checkpoint of one GRPO run |
+| `scripts/lib.sh` | Shared shell helpers (wait for a vLLM server) |
+| `scripts/make_random_lora.py` | Untrained random LoRA adapter, used by the smoke test |
 | `scripts/setup_cuda_host.sh` | verl and vLLM environment for a CUDA host (3090 box or WSL2) |
 | `scripts/cluster/` | Push to an instance, install into a vendor image, stage a checkpoint in RAM |
 | `configs/cluster/` | Profiles: `metax_c550.env` (training), `alibaba_zw810e.env` (judges), `local_3090.env` (development) |
-| `tests/` | Unit tests for metrics, rewards, the data split and judge arithmetic |
+| `tests/` | Unit tests; `fakes.py` is an in-memory OpenAI-compatible server, so sampling, KL, best-of-n, evaluation and judging run without a GPU; `test_verl_contract.py` runs only where verl is installed |
 
 ## Build the PDFs
 
@@ -39,5 +42,6 @@ uv run mypy && uv run pylint src scripts tests && uv run pyscn check src scripts
 3. Install into the image without replacing its torch, vLLM or verl: `bash scripts/cluster/bootstrap.sh configs/cluster/metax_c550.env`.
 4. Smoke test: `bash scripts/smoke.sh configs/cluster/metax_c550.env`.
 5. Training run, for example: `KIND=band GUARDS=2 SEED=3 bash scripts/train_grpo.sh configs/cluster/metax_c550.env`.
+6. Evaluate its checkpoints: `bash scripts/eval_checkpoints.sh configs/cluster/metax_c550.env $WORK/checkpoints/RUN_NAME`, then `readability-overoptimization judge --judge URL MODEL --verdicts verdicts.jsonl RUN_DIR/eval/eval.jsonl` (repeat `--judge` once per panel judge).
 
 The RAM stager and transfer tool come from the cluster toolkit (`zju-connect-windows-amd64/lib/`) and are called in place, not copied into this repository.
