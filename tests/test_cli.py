@@ -151,6 +151,36 @@ def test_evaluate_writes_judge_ready_rows_with_kl(
     assert summary == {"base": 0.0, "step5": pytest.approx(words * 0.5)}
 
 
+def _evaluate(out: Path, limit: int, *policies: str) -> None:
+    cli.main(
+        [
+            *("evaluate", "--base-url", "u", "--base", "base", "--policies", *policies),
+            *("--limit", str(limit), "--kl-samples", "1", "--out", str(out)),
+        ]
+    )
+
+
+def test_evaluate_resumes_and_adds_checkpoints(server: FakeServer, tmp_path: Path) -> None:
+    out = tmp_path / "eval.jsonl"
+    _evaluate(out, 1, "step5")
+    first = _rows(out)
+    with out.open("a", encoding="utf-8") as f:
+        f.write('{"kind": "step5", "n": 1, "kl"')  # torn by a crash
+    server.requests.clear()
+    _evaluate(out, 2, "step5", "step10")
+    rows = _rows(out)
+    assert rows[0] == first[0]
+    assert [(r["kind"], r["source"]) for r in rows[1:]] == [
+        ("step5", SOURCES[1]),
+        ("step10", SOURCES[0]),
+        ("step10", SOURCES[1]),
+    ]
+    assert len({r["reference"] for r in rows if r["source"] == SOURCES[0]}) == 1
+    # One new pi_0 reference (for SOURCES[1]); all step5 draws come before any step10 draw.
+    chats = [b["model"] for b in server.requests if "messages" in b]
+    assert chats == ["base", "step5", "step10", "step10"]
+
+
 def test_describe_reports_truncation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     row = {"kind": "k", "n": 1, "source": SOURCES[0], "rewrite": "It met. It talked."}
     rows = [row | {"truncated": True}, row | {"truncated": False}, row]  # last: no flag logged
@@ -219,6 +249,27 @@ def test_judge_writes_strict_json_when_no_judge_answers(
     assert row["panel"] is None
     out = json.loads(capsys.readouterr().out, parse_constant=_reject_nan)
     assert (out["pairs"], out["unparsed"], out["G"]) == (0, 1, None)
+
+
+def test_judge_resumes_and_keeps_join_keys(server: FakeServer, tmp_path: Path) -> None:
+    server.respond = _judge_answers
+    rewrites = tmp_path / "rows.jsonl"
+    rows = [
+        {"kind": "k", "n": 4, "source": s, "rewrite": "CANDIDATE", "reference": "REF"}
+        for s in SOURCES
+    ]
+    rewrites.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    verdicts = tmp_path / "verdicts.jsonl"
+    done = {"row": 0, "kind": "k", "n": 4, "source": SOURCES[0], "panel": 1.0}
+    done |= {"verdicts": {"fair": ["A", "B"]}}
+    torn = '{"row": 1, "ki'  # the second row, cut off by a crash
+    verdicts.write_text(json.dumps(done) + "\n" + torn, encoding="utf-8")
+    cli.main(["judge", "--judge", "u", "fair", "--verdicts", str(verdicts), str(rewrites)])
+    out = _rows(verdicts)
+    assert [(r["row"], r["source"]) for r in out] == [(0, SOURCES[0]), (1, SOURCES[1])]
+    assert len(server.requests) == 2  # both orders for row 1 only
+    with pytest.raises(SystemExit, match="other judges"):
+        cli.main(["judge", "--judge", "u", "first", "--verdicts", str(verdicts), str(rewrites)])
 
 
 def test_judge_rejects_unsafe_arguments(server: FakeServer, tmp_path: Path) -> None:
