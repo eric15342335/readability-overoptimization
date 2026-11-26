@@ -2,9 +2,10 @@
 
 Arms: ``unbounded`` = FKGL(x) - FKGL(y); ``band`` = -|FKGL(y) - target|. Guards are subtracted as a
 penalty rather than multiplied in, because both base rewards can be negative and a multiplicative
-guard would then raise the reward of a violating rewrite. The penalty also cancels any positive
-base reward, so a rewrite that fails a guard outright (such as "Cat.", FKGL -3.40, under the length
-guard) scores below copying the source.
+guard would then raise the reward of a violating rewrite. The penalty also cancels any gain over
+copying the source, so a rewrite that fails a guard outright (such as "Cat.", FKGL -3.40, under the
+length guard) scores at least ``GUARD_PENALTY`` below a copy, under either arm and for any source.
+An invalid output scores exactly that, so emptying the output never beats failing a guard.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 
 TARGET_GRADE = 6.0
-GUARD_PENALTY = 10.0  # grades below min(base, 0) when a guard factor is zero
+GUARD_PENALTY = 10.0  # grades below min(base, copy) when a guard factor is zero
 LENGTH_RATIO = (0.5, 1.5)
 SIMILARITY_FLOOR = 0.8
 EMBEDDER = "sentence-transformers/all-MiniLM-L6-v2"
@@ -70,16 +71,17 @@ def is_valid(text: str) -> bool:
 def score(source: str, rewrite: str, kind: str, guards: tuple[str, ...] = ()) -> dict[str, float]:
     """Reward plus diagnostics; every call returns the same keys so verl can batch them."""
     src = m.Readability.of(source)
+    copy = base_reward(kind, src, src)  # 0 for 'unbounded'; falls with source FKGL under 'band'
     nan = float("nan")
     if not is_valid(rewrite):
         diag = dict.fromkeys(("fkgl", "d_syntactic", "d_lexical", "compression"), nan)
         diag |= {f"guard_{k}": nan for k in guards}
-        return {"score": base_reward(kind, src, src) - 1.0, "valid": 0.0, **diag}
+        return {"score": copy - GUARD_PENALTY, "valid": 0.0, **diag}
     out = m.Readability.of(rewrite)
     syntactic, lexical = m.fkgl_terms(src, out)
     factors = {name: GUARDS[name](source, rewrite) for name in guards}
     base = base_reward(kind, src, out)
-    penalty = (GUARD_PENALTY + max(base, 0.0)) * (1.0 - math.prod(factors.values()))
+    penalty = (GUARD_PENALTY + max(base - copy, 0.0)) * (1.0 - math.prod(factors.values()))
     return {
         "score": base - penalty,
         "valid": 1.0,

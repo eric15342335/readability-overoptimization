@@ -45,8 +45,20 @@ def test_invalid_rewrites_score_below_copying(bad: str) -> None:
         out = r.score(SOURCE, bad, kind)
         copy = r.score(SOURCE, SOURCE, kind)["score"]
         assert out["valid"] == 0.0
-        assert out["score"] == pytest.approx(copy - 1.0)
+        assert out["score"] == pytest.approx(copy - r.GUARD_PENALTY)
         assert set(out) == set(r.score(SOURCE, SIMPLE, kind))  # verl batches by key
+
+
+def test_failing_a_guard_scores_below_copying_under_both_arms() -> None:
+    # A grade-25 source is where the band arm used to slip: copying scores -19.5 there, while
+    # "Cat." at -9.4 minus a 10-grade penalty scored -19.4.
+    assert m.Readability.of(SOURCE).fkgl > 25.4
+    for kind in ("unbounded", "band"):
+        copy = r.score(SOURCE, SOURCE, kind, ("length",))["score"]
+        cat = r.score(SOURCE, "Cat.", kind, ("length",))
+        empty = r.score(SOURCE, "", kind, ("length",))
+        assert cat["guard_length"] == 0.0
+        assert cat["score"] <= empty["score"] <= copy - r.GUARD_PENALTY
 
 
 def test_band_peaks_at_target() -> None:
