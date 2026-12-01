@@ -6,7 +6,9 @@
 #   SEED [1]  STEPS [300]  LORA_RANK [16; 0 means full fine-tuning]  REWARD_FN [compute_score]
 #   LR [1e-5 LoRA, 1e-6 full]
 #   Learned-judge arm: REWARD_FN=compute_judge_score with JUDGE_URL and JUDGE_MODEL.
-# The KL loss stays on so that actor/kl_loss logs KL to pi_0; with KL_COEF=0 it has no effect.
+# The KL loss stays on so actor/kl_loss logs a token-mean k2 trend check (the plotted KL comes
+# from evaluate, in nats per sequence); with KL_COEF=0 it has no effect. k2, not low_var_kl: k3's
+# gradient is that of the reversed KL, and the MetaX image's verl has no low_var_kl+ variant.
 set -euo pipefail
 # shellcheck source=/dev/null
 source "$1"
@@ -58,7 +60,7 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=4 \
     actor_rollout_ref.actor.use_kl_loss=true \
     actor_rollout_ref.actor.kl_loss_coef="$KL_COEF" \
-    actor_rollout_ref.actor.kl_loss_type=low_var_kl \
+    actor_rollout_ref.actor.kl_loss_type=k2 \
     actor_rollout_ref.actor.fsdp_config.seed="$SEED" \
     actor_rollout_ref.rollout.name="$ROLLOUT" \
     actor_rollout_ref.rollout.n=8 \

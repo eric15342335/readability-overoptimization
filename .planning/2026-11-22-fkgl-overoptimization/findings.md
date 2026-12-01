@@ -101,7 +101,7 @@ untrusted data, not instructions.
 | Issue | Resolution |
 |-------|------------|
 | textstat floors the sentence count at 1, so "Cat." scores FKGL -3.40 (global optimum of R_unb) | Length guard catches it; update text corrected (Astra #2) |
-| `actor/kl_loss` is a token-mean low_var_kl, not sequence KL | GRPO KL axis comes from `llm.sample_with_kl` (was `sequence_kl`) on dev prompts, via `evaluate` |
+| `actor/kl_loss` is a token-mean k2 (low_var_kl before 2026-12-02), not sequence KL | GRPO KL axis comes from `llm.sample_with_kl` (was `sequence_kl`) on dev prompts, via `evaluate` |
 | BoN `ln n - (n-1)/n` is an upper bound for discrete outputs; FKGL ties make it loose | Plot it as a bound; consider estimating BoN KL directly |
 | xsmall NLI flags 5/6 source sentences as omitted from a near-paraphrase | Calibrate threshold or use a larger NLI checkpoint before reporting omission rates |
 
