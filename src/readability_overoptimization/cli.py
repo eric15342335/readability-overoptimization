@@ -233,11 +233,12 @@ def describe(args: argparse.Namespace) -> None:
     """Print per (kind, n) group the valid and truncated shares and mean stats of valid rows.
 
     ``truncation_rate`` counts only rows that record the flag and is absent when none do.
+    Truncated rows count as invalid.
     """
     groups: dict[tuple[str, int], dict[str, list[float]]] = {}
     for r in _jsonl(args.rewrites):
         stats = groups.setdefault((r.get("kind", ""), r.get("n", 0)), {})
-        valid = is_valid(r["rewrite"])
+        valid = is_valid(r["rewrite"]) and not r.get("truncated", False)
         stats.setdefault("valid_rate", []).append(float(valid))
         if "truncated" in r:  # rows written before truncation was logged have no flag
             stats.setdefault("truncation_rate", []).append(float(r["truncated"]))

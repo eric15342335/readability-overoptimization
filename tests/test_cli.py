@@ -15,6 +15,7 @@ import pytest
 
 from fakes import FakeServer
 from readability_overoptimization import cli, llm
+from readability_overoptimization import metrics as m
 
 SOURCES = [
     "The committee, which convened annually, deliberated extensively on municipal infrastructure.",
@@ -216,6 +217,21 @@ def test_describe_reports_truncation(tmp_path: Path, capsys: pytest.CaptureFixtu
     cli.main(["describe", str(path)])
     out = json.loads(capsys.readouterr().out)
     assert (out["rows"], out["truncation_rate"]) == (3, 0.5)
+
+
+def test_describe_leaves_truncated_rows_out_of_means(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    row = {"kind": "k", "n": 1, "source": SOURCES[0]}
+    rows = [row | {"rewrite": "Cat.", "truncated": True}, row | {"rewrite": "It met. It talked."}]
+    path = tmp_path / "rows.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    cli.main(["describe", str(path)])
+    out = json.loads(capsys.readouterr().out)
+    assert (out["valid_rate"], out["truncation_rate"]) == (0.5, 1.0)
+    assert out["fkgl_rewrite"] == pytest.approx(
+        m.Readability.of("It met. It talked.").fkgl, abs=1e-4
+    )
 
 
 def test_panel_vote() -> None:
