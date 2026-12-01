@@ -15,7 +15,9 @@ logs=$WORK/logs/smoke-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$logs"
 export MODEL=${MODEL:-Qwen/Qwen3-0.6B} DATA=$WORK/data/smoke
 
-readability-overoptimization data --out "$DATA" --limit 0.01 | tee "$logs/data.json"
+if [[ ! -f "$DATA/rl.parquet" || ! -f "$DATA/dev.parquet" ]]; then
+    readability-overoptimization data --out "$DATA" --limit 0.01 | tee "$logs/data.json"
+fi
 python3 -m pytest -q tests | tee "$logs/pytest.txt"
 
 # SKIP_GRPO=1 skips verl on unsupported hosts (WSL2 lacks the CUDA IPC verl uses for weights).
