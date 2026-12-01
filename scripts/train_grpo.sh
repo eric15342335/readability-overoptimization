@@ -69,6 +69,8 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     actor_rollout_ref.rollout.max_model_len=896 \
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=8 \
+    actor_rollout_ref.rollout.val_kwargs.temperature=1.0 \
+    actor_rollout_ref.rollout.val_kwargs.do_sample=True \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=8 \
     reward.reward_manager.source=importlib \
     reward.reward_manager.module.path="$reward_manager_py" \

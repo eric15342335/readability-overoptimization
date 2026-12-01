@@ -65,5 +65,6 @@ means a spin, CPU that stands still means a real deadlock.
 
 verl resumes from the last checkpoint in `trainer.default_local_dir`, and `train_grpo.sh` derives
 that path from the arm settings alone. So rerunning an arm whose checkpoints already reach `STEPS`
-exits at once with `Training Progress: 100%|3/3 [00:00<?, ?it/s]`, logs not one metric, and reports
-success. Before trusting a sweep run, check that the step numbers in its log are new.
+can show `Training Progress: 100%|3/3 [00:00<?, ?it/s]`, log validation metrics at the restored
+step, run no actor update, and report success. Before trusting a sweep run, check that its log has
+new step numbers for actor updates, not just any metrics.
