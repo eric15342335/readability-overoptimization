@@ -14,7 +14,8 @@ cd "$(dirname "$0")/../.."
 # shellcheck source=/dev/null
 source "$profile"
 : "${MODEL_STORE:?MODEL_STORE is unset; the profile must point at the tenant drive}"
-PAYLOAD=${PAYLOAD:-$MODEL_STORE/payload}
+: "${PROJECT_STORE:?PROJECT_STORE is unset; the profile must set it under MODEL_STORE}"
+PAYLOAD=${PAYLOAD:-$PROJECT_STORE/payload}
 marks=$WORK/.provision
 mkdir -p "$marks" "$WORK/logs"
 
@@ -180,8 +181,8 @@ STAGE_MODELS=(Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B)
 log=$WORK/logs/provision-$(date +%Y%m%d-%H%M%S).txt
 # Copy the log even when a step fails: that is when it is worth reading, and $WORK dies with the node.
 save_log() {
-    mkdir -p "$MODEL_STORE/provision-logs" || return 0
-    cp "$log" "$MODEL_STORE/provision-logs/$(hostname)-${log##*/}" || true
+    mkdir -p "$PROJECT_STORE/provision-logs" || return 0
+    cp "$log" "$PROJECT_STORE/provision-logs/$(hostname)-${log##*/}" || true
 }
 trap save_log EXIT
 {
