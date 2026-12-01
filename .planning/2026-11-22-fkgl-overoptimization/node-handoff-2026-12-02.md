@@ -110,3 +110,43 @@ arguments each one came from.
 Windows OpenSSH opens the agent socket as an ordinary file, writes the agent request into it, and
 every client afterwards fails with `Bad file descriptor` — which cost three agents today. The fix
 lives in the separate toolkit repo, not here.
+
+## Read before launching anything: four findings about the uncommitted truncation work
+
+A batch of changes arrived in the working tree late in the session — truncated responses scoring as
+invalid in `rewards.py`, best-of-n refusing to pick a truncated sample, a new
+`EosNaiveRewardManager`, a learning rate split by LoRA rank, `SAVE_FREQ=10`, and
+`save_contents=[model,extra]`. **All 56 tests pass on the node.** They cannot be run on the laptop:
+NLTK's path guard rejects `C:\Users\<user>\AppData\Roaming\nltk_data` and 12 of them already failed
+that way before these edits, so a laptop test run proves nothing either way.
+
+Four things in that batch need a decision before a sweep is launched from it:
+
+1. **`actor.kl_loss_type=low_var_kl+` will crash every run.** verl accepts `kl`, `k1`, `abs`, `mse`,
+   `k2`, `low_var_kl`, `k3` and `full`; the dispatch in `verl/trainer/ppo/core_algos.py` ends in
+   `raise NotImplementedError`, and `low_var_kl+` appears nowhere in verl. With `use_kl_loss=true`
+   this is hit every step. The band seed 1 arm restarted at 05:16 is unaffected only because it
+   launched before this file reached the node.
+2. **The experiment name now contains `-lr${LR}`, so no existing checkpoint will be found.** The
+   three arms on the drive are named `...-r0-data-compute_score`; the new script derives
+   `...-r0-lr1e-6-data-compute_score`. `trainer.default_local_dir` is built from that name, so a
+   relaunch starts from step 0 and the 90 to 192 steps already on the drive are orphaned rather than
+   resumed. Either rename the checkpoint directories or keep the old name format for these arms.
+3. **`eval_checkpoints.sh` now refuses full fine-tuning runs**, and every arm so far is
+   `LORA_RANK=0`. The new guard exits when the merged checkpoint has no `lora_adapter/`, with the
+   reason that `evaluate` needs the policy and pi_0 served together, which a full model cannot do.
+   Nothing can currently evaluate the checkpoints we have. Resolve this before more full
+   fine-tuning: either the sweep moves to LoRA, or evaluation gets a path that serves two full
+   models.
+4. **`save_contents=[model,extra]` drops optimizer state, so a resumed run restarts Adam from
+   zero.** The comment in `train_grpo.sh` says so plainly. It makes each save 6.8 GB instead of 21,
+   which is what makes `SAVE_FREQ=10` affordable, but on an instance that dies as often as this one
+   the moment estimates get reset repeatedly mid-trajectory. That belongs in the methods section if
+   it stays.
+
+Also note `trainer.val_before_train=False` was removed from the profile, so validation now runs
+before training on every launch, including every resume.
+
+`SAVE_FREQ=10` with three concurrent arms writes about 6.8 GB every 210 s each, roughly 100 MB/s of
+the drive's ~500 MB/s. That is comfortable, but it was 21 GB per save before `save_contents` changed;
+the two edits only work together.
