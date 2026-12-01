@@ -11,13 +11,11 @@ Run the pilot, pass the launch gate, run the full sweeps unattended by 2026-12-2
 
 ## Next Step
 
-1. Commit the cluster work that is still uncommitted (profile, `bootstrap.sh`, `provision.sh`,
-   `up.sh`, `lib.sh`, `smoke.sh`, `train_grpo.sh`, AGENTS.md).
-2. Boot a C550 instance and run `PORT=<port> scripts/cluster/up.sh` from Git Bash on the PC.
-3. Run the full smoke (`bash scripts/smoke.sh configs/cluster/metax_c550.env`) and keep its log on
+1. Boot a C550 instance and run `PORT=<port> scripts/cluster/up.sh` from Git Bash on the PC.
+2. Run the full smoke (`bash scripts/smoke.sh configs/cluster/metax_c550.env`) and keep its log on
    the tenant drive. It checks that each training metric reaches the log and that
    `eval_checkpoints.sh` works.
-4. Time one 30-step Qwen3-1.7B run on 4 cards with a saved checkpoint, then evaluate that checkpoint.
+3. Time one 30-step Qwen3-1.7B run on 4 cards with a saved checkpoint, then evaluate that checkpoint.
    That gives the throughput the sweep calendar depends on (Phase 3).
 
 While no instance is up, build the analysis module (7.6) against synthetic rows.

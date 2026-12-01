@@ -6,7 +6,7 @@ Newest session first. Older entries are condensed; git history has the full text
 
 | Question | Answer |
 |----------|--------|
-| Where am I? | Phase 2 (pilot). GRPO runs on the C550; the cluster work is not committed yet |
+| Where am I? | Phase 2 (pilot). GRPO runs on the C550; the cluster work is committed |
 | Where am I going? | Pilot runs, then the Phase 3 /goal gate, then unattended sweeps by 2026-12-20 |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
