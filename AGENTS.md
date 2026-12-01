@@ -47,9 +47,11 @@ thread burns 100% CPU with the GPU at 0% and nothing is ever logged. The MetaX p
 
 Also required, all now in the profile: the `verl-metax` plugin package and its `verl-metax-ppo`
 entry point (`provision.sh` installs it, pinned to one commit), `VERL_USE_EXTERNAL_PLUGINS=metax`,
-and the FSDP offload flags in `VERL_EXTRA`. Ruled out along the way, so do not spend time there:
-dirty GPU state, cudagraph modes, eager mode, the compile cache, flashinfer metadata, the proxy,
-NCCL transports, GPU count, sleep mode either way, and sglang as an alternative engine.
+and the padding and checkpointing flags in `VERL_EXTRA` (the FSDP offload flags are gone since the
+rollout reserves 0.3 of the card; the profile says how to add them back). Ruled out along the way,
+so do not spend time there: dirty GPU state, cudagraph modes, eager mode, the compile cache,
+flashinfer metadata, the proxy, NCCL transports, GPU count, sleep mode either way, and sglang as an
+alternative engine.
 
 vLLM itself is fine: `python3 -m vllm.entrypoints.openai.api_server` on one card serves in about 40
 seconds and generates. The fault is verl's async launcher, not the engine or the driver.

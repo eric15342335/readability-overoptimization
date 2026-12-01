@@ -127,7 +127,7 @@ def test_stripped_template_artifacts_are_rejected() -> None:
     assert not eligible("Ayn Rand (born Alisa Rosenbaum; , 1905 - 1982) " + long)
 
 
-def test_one_word_output_is_the_unbounded_optimum() -> None:
+def test_one_word_output_is_valid_but_fails_the_length_guard() -> None:
     # textstat floors the sentence count at one, so "Cat." scores FKGL -3.40 (W/S = Syl/W = 1).
     assert m.Readability.of("Cat.").fkgl == pytest.approx(-3.40)
     assert r.score(SOURCE, "Cat.", "unbounded")["valid"] == 1.0

@@ -6,9 +6,13 @@ Guards subtract a penalty. Both base rewards can be negative, so a multiplicativ
 a violating rewrite's score. The penalty also cancels any gain over copying the source. Failing a
 guard outright (such as "Cat.", FKGL -3.40, under the length guard) scores at least
 ``GUARD_PENALTY`` below copying under either arm, for any source. An invalid output scores
-exactly ``GUARD_PENALTY`` below copying, so emptying the output never beats failing a guard.
+exactly ``GUARD_PENALTY`` below copying.
 A response cut off at the length cap (``extra_info["truncated"]``) scores as invalid but keeps
 its diagnostics.
+
+"Cat." is the ``unbounded`` floor only among ordinary words: CMUdict gives some words zero
+syllables (shh, mmmm), so "Shh." scores -15.20 on this module's FKGL (``metrics.Readability.fkgl``;
+``textstat.flesch_kincaid_grade`` returns 0.0 for it).
 """
 
 from __future__ import annotations

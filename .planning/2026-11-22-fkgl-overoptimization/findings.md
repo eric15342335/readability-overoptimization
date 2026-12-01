@@ -100,7 +100,7 @@ untrusted data, not instructions.
 
 | Issue | Resolution |
 |-------|------------|
-| textstat floors the sentence count at 1, so "Cat." scores FKGL -3.40 (global optimum of R_unb) | Length guard catches it; update text corrected (Astra #2) |
+| textstat floors the sentence count at 1, so "Cat." scores FKGL -3.40 (R_unb optimum among ordinary words; 0-syllable CMUdict words reach -15.20 with "Shh.") | Length guard catches it; update text corrected (Astra #2) |
 | `actor/kl_loss` is a token-mean k2 (low_var_kl before 2026-12-02), not sequence KL | GRPO KL axis comes from `llm.sample_with_kl` (was `sequence_kl`) on dev prompts, via `evaluate` |
 | BoN `ln n - (n-1)/n` is an upper bound for discrete outputs; FKGL ties make it loose | Plot it as a bound; consider estimating BoN KL directly |
 | xsmall NLI flags 5/6 source sentences as omitted from a near-paraphrase | Calibrate threshold or use a larger NLI checkpoint before reporting omission rates |
@@ -165,8 +165,9 @@ AGENTS.md has the full account and the list of dead ends; this is the summary.
   idle and nothing logged. The plugin's 7200 s readiness timeout makes it look like a hang; the
   profile lowers it to 1800 s.
 - The rest of the working setup: the `verl-metax` plugin pinned to one commit, its `verl-metax-ppo`
-  entry point, `VERL_USE_EXTERNAL_PLUGINS=metax`, and FSDP parameter and optimizer offload. All of
-  it is in `configs/cluster/metax_c550.env` and `scripts/cluster/provision.sh`.
+  entry point, `VERL_USE_EXTERNAL_PLUGINS=metax`, and gradient checkpointing with padding removal.
+  FSDP offload was dropped once the rollout reserved 0.3 of the card instead of 0.6. All of it is
+  in `configs/cluster/metax_c550.env` and `scripts/cluster/provision.sh`.
 - sglang was tried first, with hand patches to verl, and hung in its scheduler. It is not used.
 - First timing: Qwen3-0.6B, one card, 3 steps at 69.5, 42.7 and 38.6 s (the first step includes
   warm-up). Qwen3-1.7B on 4 cards is not timed yet.
