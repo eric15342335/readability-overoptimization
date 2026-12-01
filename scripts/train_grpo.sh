@@ -25,6 +25,7 @@ LORA_RANK=${LORA_RANK:-16}
 REWARD_FN=${REWARD_FN:-compute_score}
 name=${KIND}-g${GUARDS}-kl${KL_COEF}-s${SEED}-$(basename "$MODEL")-r${LORA_RANK}-$(basename "$DATA")-${REWARD_FN}
 reward_py=$(python3 -c "import importlib.util; s = importlib.util.find_spec('readability_overoptimization.rewards'); assert s and s.origin; print(s.origin)")
+reward_manager_py=$(dirname "$reward_py")/reward_manager.py
 judge=()
 if [[ $REWARD_FN == compute_judge_score ]]; then
     judge=("+reward.custom_reward_function.reward_kwargs.base_url=$JUDGE_URL"
@@ -65,7 +66,9 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=8 \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=8 \
-    reward.reward_manager.name=naive \
+    reward.reward_manager.source=importlib \
+    reward.reward_manager.module.path="$reward_manager_py" \
+    reward.reward_manager.name=EosNaiveRewardManager \
     reward.custom_reward_function.path="$reward_py" \
     reward.custom_reward_function.name="$REWARD_FN" \
     "+reward.custom_reward_function.reward_kwargs.kind=$KIND" \

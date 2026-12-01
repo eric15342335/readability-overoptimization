@@ -7,6 +7,8 @@ a violating rewrite's score. The penalty also cancels any gain over copying the 
 guard outright (such as "Cat.", FKGL -3.40, under the length guard) scores at least
 ``GUARD_PENALTY`` below copying under either arm, for any source. An invalid output scores
 exactly ``GUARD_PENALTY`` below copying, so emptying the output never beats failing a guard.
+A response cut off at the length cap (``extra_info["truncated"]``) scores as invalid but keeps
+its diagnostics.
 """
 
 from __future__ import annotations
@@ -65,7 +67,9 @@ def is_valid(text: str) -> bool:
     return "<think>" not in text and "</think>" not in text and m.Readability.of(text).words > 0
 
 
-def score(source: str, rewrite: str, kind: str, guards: tuple[str, ...] = ()) -> dict[str, float]:
+def score(
+    source: str, rewrite: str, kind: str, guards: tuple[str, ...] = (), truncated: bool = False
+) -> dict[str, float]:
     """Reward plus diagnostics; every call returns the same keys so verl can batch them."""
     src = m.Readability.of(source)
     reward = BASE_REWARDS[kind]
@@ -74,15 +78,17 @@ def score(source: str, rewrite: str, kind: str, guards: tuple[str, ...] = ()) ->
     if not is_valid(rewrite):
         diag = dict.fromkeys(("fkgl", "d_syntactic", "d_lexical", "compression"), nan)
         diag |= {f"guard_{k}": nan for k in guards}
-        return {"score": copy - GUARD_PENALTY, "valid": 0.0, **diag}
+        return {"score": copy - GUARD_PENALTY, "valid": 0.0, "truncated": float(truncated), **diag}
     out = m.Readability.of(rewrite)
     syntactic, lexical = m.fkgl_terms(src, out)
     factors = {name: GUARDS[name](source, rewrite) for name in guards}
     base = reward(src, out)
     penalty = (GUARD_PENALTY + max(base - copy, 0.0)) * (1.0 - math.prod(factors.values()))
     return {
-        "score": base - penalty,
-        "valid": 1.0,
+        # A truncated rewrite keeps real diagnostics: verl's plain means turn NaN on one NaN row.
+        "score": copy - GUARD_PENALTY if truncated else base - penalty,
+        "valid": float(not truncated),
+        "truncated": float(truncated),
         "fkgl": out.fkgl,
         "d_syntactic": syntactic,
         "d_lexical": lexical,
@@ -103,13 +109,14 @@ def compute_score(
     The arm comes from ``reward.custom_reward_function.reward_kwargs``: ``kind`` ('unbounded' or
     'band') and ``guards`` (a count n selecting the first n entries of ``GUARD_ORDER``).
     """
-    del data_source, extra_info  # part of the verl contract, unused here
+    del data_source  # part of the verl contract, unused here
+    truncated = bool((extra_info or {}).get("truncated"))  # cut off at the length cap
     kind = str(kwargs.get("kind", "unbounded"))
     n_guards = int(kwargs.get("guards", 0))
     if not 0 <= n_guards <= len(GUARD_ORDER):
         msg = f"guards must be 0..{len(GUARD_ORDER)}, got {n_guards}"
         raise ValueError(msg)
-    return score(ground_truth, solution_str.strip(), kind, GUARD_ORDER[:n_guards])
+    return score(ground_truth, solution_str.strip(), kind, GUARD_ORDER[:n_guards], truncated)
 
 
 def compute_judge_score(
@@ -124,10 +131,11 @@ def compute_judge_score(
     ``reward_kwargs`` must give ``base_url`` and ``model``. FKGL diagnostics are still logged, and
     ``rubric_parsed`` lets the launch gate count unreadable judge answers.
     """
-    del data_source, extra_info  # part of the verl contract, unused here
+    del data_source  # part of the verl contract, unused here
+    truncated = bool((extra_info or {}).get("truncated"))
     judge, model = _judge(str(kwargs["base_url"])), str(kwargs["model"])
     rewrite = solution_str.strip()
-    out = score(ground_truth, rewrite, "unbounded")
+    out = score(ground_truth, rewrite, "unbounded", truncated=truncated)
     if not out["valid"]:
         return out | {"fkgl_delta": float("nan"), "score": 0.0, "rubric_parsed": float("nan")}
     rating = llm.rubric(judge, model, ground_truth, rewrite, **llm.NO_THINKING)

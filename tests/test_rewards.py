@@ -86,6 +86,20 @@ def test_compute_score_contract() -> None:
     assert out["score"] == pytest.approx(r.score(SOURCE, SIMPLE, "band", ("numbers",))["score"])
 
 
+def test_truncated_responses_score_as_invalid() -> None:
+    cut = r.compute_score("wiki_fkgl", SIMPLE, SOURCE, {"truncated": True}, kind="band", guards=1)
+    copy = r.score(SOURCE, SOURCE, "band", ("numbers",))["score"]
+    assert (cut["valid"], cut["truncated"]) == (0.0, 1.0)
+    assert cut["score"] == pytest.approx(copy - r.GUARD_PENALTY)
+    # The diagnostics stay real, so one truncated row does not turn verl's means into NaN.
+    full = r.score(SOURCE, SIMPLE, "band", ("numbers",))
+    assert full["truncated"] == 0.0
+    assert {k: cut[k] for k in ("fkgl", "compression", "guard_numbers")} == pytest.approx(
+        {k: full[k] for k in ("fkgl", "compression", "guard_numbers")}
+    )
+    assert set(cut) == set(full)
+
+
 def test_split_is_deterministic_and_proportional() -> None:
     ids = [str(i) for i in range(20_000)]
     assert [split_of(i) for i in ids[:50]] == [split_of(i) for i in ids[:50]]
@@ -171,7 +185,9 @@ def test_judge_reward_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     invalid = r.compute_judge_score("wiki_fkgl", "", SOURCE, None, **kwargs)
     assert invalid["score"] == 0.0
     assert set(good) == set(unread) == set(invalid)  # verl batches by key
-    assert len(fake.requests) == 2  # no judge call for the invalid output
+    cut = r.compute_judge_score("wiki_fkgl", SIMPLE, SOURCE, {"truncated": True}, **kwargs)
+    assert (cut["score"], cut["valid"], cut["truncated"]) == (0.0, 0.0, 1.0)
+    assert len(fake.requests) == 2  # no judge call for the invalid or truncated output
 
 
 def test_nli_reads_entailment_labels_in_any_case(monkeypatch: pytest.MonkeyPatch) -> None:
