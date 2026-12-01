@@ -37,11 +37,14 @@ uv run mypy && uv run pylint src scripts tests && uv run pyscn check src scripts
 
 ## Run on a cluster instance
 
-1. On the PC, in Git Bash: `PORT=<ssh-port> scripts/cluster/push.sh`.
+1. On the PC, in Git Bash: `PORT=<ssh-port> scripts/cluster/push.sh` (if using Git's ssh-agent, pass `SSH=/usr/bin/ssh`).
 2. On the server: `cd /root/readability && tar -xzf readability.tar.gz`.
 3. Install into the image without replacing its torch, vLLM or verl: `bash scripts/cluster/bootstrap.sh configs/cluster/metax_c550.env`.
-4. Smoke test: `bash scripts/smoke.sh configs/cluster/metax_c550.env`.
-5. Training run, for example: `KIND=band GUARDS=2 SEED=3 bash scripts/train_grpo.sh configs/cluster/metax_c550.env`.
+   - On the MetaX C550 image, if `apt` proposes minor `systemd`/`libx11` dependency upgrades, re-run with `ALLOW_DEPENDENCY_UPGRADES=1` after checking the list.
+   - If `github.com` or `huggingface.co` is unreachable from the node: push `en_core_web_sm-3.8.0-py3-none-any.whl` and prebuilt `data/` via `xfer.sh`, install `spacy>=3.8 textstat>=0.7.10 sentence-transformers>=5.0` under `/tmp/vendor-constraints.txt` + `pip install --no-deps -e .` (avoids the image's pre-existing `datasets 5.0.1`/`fsspec 2026.9.0` conflict), and upgrade `torchao>=0.16.0` with `--no-deps` (fixes `peft 0.21.0` vs `torchao 0.9.0`).
+   - Pre-cached models (`Qwen/Qwen3-0.6B`, `Alibaba-NLP/gte-modernbert-base`, `MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary`) are also saved under `MODEL_STORE` on the tenant network drive; copy or symlink them into `/root/models/` and `/root/.cache/huggingface/hub/` and run with `HF_HUB_OFFLINE=1`.
+4. Smoke test: `MODEL=/root/models/Qwen/Qwen3-0.6B HF_HUB_OFFLINE=1 bash scripts/smoke.sh configs/cluster/metax_c550.env`.
+5. Training run, for example: `MODEL=/root/models/Qwen/Qwen3-1.7B HF_HUB_OFFLINE=1 KIND=band GUARDS=2 SEED=3 bash scripts/train_grpo.sh configs/cluster/metax_c550.env`.
 6. Evaluate its checkpoints: `bash scripts/eval_checkpoints.sh configs/cluster/metax_c550.env $WORK/checkpoints/RUN_NAME`, then `readability-overoptimization judge --judge URL MODEL --verdicts verdicts.jsonl RUN_DIR/eval/eval.jsonl` (repeat `--judge` once per panel judge).
 
 The RAM stager and transfer tool come from the cluster toolkit (`zju-connect-windows-amd64/lib/`) and are called in place, not copied into this repository.
