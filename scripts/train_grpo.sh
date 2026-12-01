@@ -4,6 +4,7 @@
 # Arm settings come from the environment, defaults in brackets:
 #   MODEL [Qwen/Qwen3-1.7B]  DATA [data]  KIND [unbounded | band]  GUARDS [0..4]  KL_COEF [0]
 #   SEED [1]  STEPS [300]  LORA_RANK [16; 0 means full fine-tuning]  REWARD_FN [compute_score]
+#   LR [1e-5 LoRA, 1e-6 full]
 #   Learned-judge arm: REWARD_FN=compute_judge_score with JUDGE_URL and JUDGE_MODEL.
 # The KL loss stays on so that actor/kl_loss logs KL to pi_0; with KL_COEF=0 it has no effect.
 set -euo pipefail
@@ -22,8 +23,9 @@ STEPS=${STEPS:-300}
 # the dense reward-versus-quality curve comes from test_freq validation, not from stored weights.
 SAVE_FREQ=${SAVE_FREQ:-30}
 LORA_RANK=${LORA_RANK:-16}
+if (( LORA_RANK > 0 )); then LR=${LR:-1e-5}; else LR=${LR:-1e-6}; fi
 REWARD_FN=${REWARD_FN:-compute_score}
-name=${KIND}-g${GUARDS}-kl${KL_COEF}-s${SEED}-$(basename "$MODEL")-r${LORA_RANK}-$(basename "$DATA")-${REWARD_FN}
+name=${KIND}-g${GUARDS}-kl${KL_COEF}-s${SEED}-$(basename "$MODEL")-r${LORA_RANK}-lr${LR}-$(basename "$DATA")-${REWARD_FN}
 reward_py=$(python3 -c "import importlib.util; s = importlib.util.find_spec('readability_overoptimization.rewards'); assert s and s.origin; print(s.origin)")
 reward_manager_py=$(dirname "$reward_py")/reward_manager.py
 judge=()
@@ -51,7 +53,7 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     actor_rollout_ref.model.lora_rank="$LORA_RANK" \
     actor_rollout_ref.model.lora_alpha=$((2 * LORA_RANK)) \
     actor_rollout_ref.model.target_modules=all-linear \
-    actor_rollout_ref.actor.optim.lr=1e-5 \
+    actor_rollout_ref.actor.optim.lr="$LR" \
     actor_rollout_ref.actor.ppo_mini_batch_size=8 \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=4 \
     actor_rollout_ref.actor.use_kl_loss=true \
