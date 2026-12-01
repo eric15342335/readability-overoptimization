@@ -37,7 +37,8 @@ BASE_REWARDS: dict[str, Callable[[m.Readability, m.Readability], float]] = {
 
 @cache  # one load per process, and only when a similarity guard runs
 def _embedder() -> SentenceTransformer:
-    return SentenceTransformer(EMBEDDER)
+    # Ray leaves CUDA_VISIBLE_DEVICES unset for verl's zero-GPU reward workers, so they see GPU 0.
+    return SentenceTransformer(EMBEDDER, device="cpu")
 
 
 def similarity(source: str, rewrite: str) -> float:

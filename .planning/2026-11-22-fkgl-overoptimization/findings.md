@@ -167,3 +167,4 @@ Cosine similarity to the test paragraph in `tests/test_rewards.py` (`.scratch/si
 - EmbeddingGemma 2 loads only on transformers >= 5.19 (the C550 vLLM image has 5.17, PPU 5.12.1, WSL 5.10.4) and pulls torchvision and Pillow through `AutoProcessor`.
 - Cost: about 90 ms per pair on CPU in fp32. The floor rests on one paragraph; calibrate it with the NLI threshold (Phase 7.7).
 - The embedder is not staged on the clusters yet; reward workers need it in the HF cache or `HF_HUB_OFFLINE` off.
+- The embedder runs on CPU. verl 0.9 starts reward workers with `ray.remote(RewardLoopWorker)` and no GPUs, and Ray 2.60 leaves `CUDA_VISIBLE_DEVICES` unset for zero-GPU actors, so without `device="cpu"` each worker would load a copy onto GPU 0 beside vLLM and FSDP. Ray also sets `OMP_NUM_THREADS=1` per worker, so the 90 ms per pair above is a lower bound; time it in the first C550 step.
