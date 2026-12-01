@@ -138,7 +138,13 @@ def bon(args: argparse.Namespace) -> None:
     ns = [2**k for k in range(int(math.log2(args.n)) + 1)]
     check_settings(
         args.out,
-        {"model": args.model, "kinds": args.kinds, "n": args.n, "temperature": args.temperature},
+        {
+            "model": args.model,
+            "kinds": args.kinds,
+            "n": args.n,
+            "temperature": args.temperature,
+            "selection": "finished-first",  # files from the old pick rule are refused
+        },
     )
     done = finished_sources(args.out, [(k, n) for k in args.kinds for n in ns])
     with args.out.open("a", encoding="utf-8") as f:
@@ -152,6 +158,8 @@ def bon(args: argparse.Namespace) -> None:
             block = []
             for kind in args.kinds:
                 r = np.array([score(source, y.text, kind)["score"] for y in samples])
+                # Even as invalid, a truncated draw can outscore a finished one, so rank it last.
+                r[[y.truncated for y in samples]] = -np.inf
                 # np.argmax takes the first maximum; the draws are i.i.d., so ties break uniformly.
                 for n in ns:
                     best = samples[int(np.argmax(r[:n]))]

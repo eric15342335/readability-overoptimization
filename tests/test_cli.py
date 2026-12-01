@@ -74,7 +74,13 @@ def _bon(out: Path, *, n: str = "2", kinds: tuple[str, ...] = ("unbounded",)) ->
     )
 
 
-BON_SETTINGS = {"model": "pi0", "kinds": ["unbounded"], "n": 2, "temperature": 1.0}
+BON_SETTINGS = {
+    "model": "pi0",
+    "kinds": ["unbounded"],
+    "n": 2,
+    "temperature": 1.0,
+    "selection": "finished-first",
+}
 
 
 def test_bon_resumes_after_a_crash(server: FakeServer, tmp_path: Path) -> None:
@@ -111,6 +117,11 @@ def test_bon_refuses_a_file_from_other_settings(server: FakeServer, tmp_path: Pa
             _bon(out, n=n, kinds=kinds)
     assert out.read_text(encoding="utf-8") == before
     assert len(server.requests) == 2
+    # A file from before truncated draws ranked last records no selection rule.
+    old = {k: v for k, v in BON_SETTINGS.items() if k != "selection"} | {"n": 1}
+    out.with_name(out.name + ".settings.json").write_text(json.dumps(old), encoding="utf-8")
+    with pytest.raises(ValueError, match="other settings"):
+        _bon(out, n="1")
     with pytest.raises(SystemExit, match="power of two"):
         _bon(tmp_path / "other.jsonl", n="3")
 
@@ -126,6 +137,22 @@ def test_bon_refuses_rows_it_cannot_have_written(server: FakeServer, tmp_path: P
         _bon(out)
     assert len(_rows(out)) == 3
     assert not server.requests
+
+
+@pytest.mark.usefixtures("server")
+def test_bon_picks_a_truncated_sample_only_when_all_are(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    long = "electroencephalographically."
+    # Scored as invalid, a truncated draw would still beat this finished one (FKGL 67.4).
+    cut = llm.Rewrite("Cat.", True)
+    draws = [cut, cut, llm.Rewrite(long, False), cut, llm.Rewrite("y", False)]
+    monkeypatch.setattr(llm, "sample", lambda *_a, **_k: draws)
+    out = tmp_path / "bon.jsonl"
+    _bon(out, n="4")
+    # n = 1 and 2 see only truncated draws and keep the first; n = 4 takes the finished one.
+    picks = [(r["n"], r["rewrite"], r["truncated"]) for r in _rows(out)]
+    assert picks == [(1, "Cat.", True), (2, "Cat.", True), (4, long, False)] * 2
 
 
 def test_evaluate_writes_judge_ready_rows_with_kl(
