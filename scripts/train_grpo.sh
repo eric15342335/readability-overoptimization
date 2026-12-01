@@ -17,10 +17,14 @@ GUARDS=${GUARDS:-0}
 KL_COEF=${KL_COEF:-0}
 SEED=${SEED:-1}
 STEPS=${STEPS:-300}
+# A checkpoint is 21 GB for this policy. Four parallel runs saving every 5 steps would spend most of
+# each interval writing, so save ten per run: the judge panel scores 8-10 checkpoints per run, and
+# the dense reward-versus-quality curve comes from test_freq validation, not from stored weights.
+SAVE_FREQ=${SAVE_FREQ:-30}
 LORA_RANK=${LORA_RANK:-16}
 REWARD_FN=${REWARD_FN:-compute_score}
 name=${KIND}-g${GUARDS}-kl${KL_COEF}-s${SEED}-$(basename "$MODEL")-r${LORA_RANK}-$(basename "$DATA")-${REWARD_FN}
-reward_py=$(python3 -c "import readability_overoptimization.rewards as r; print(r.__file__)")
+reward_py=$(python3 -c "import importlib.util; s = importlib.util.find_spec('readability_overoptimization.rewards'); assert s and s.origin; print(s.origin)")
 judge=()
 if [[ $REWARD_FN == compute_judge_score ]]; then
     judge=("+reward.custom_reward_function.reward_kwargs.base_url=$JUDGE_URL"
@@ -29,7 +33,10 @@ if [[ $REWARD_FN == compute_judge_score ]]; then
 fi
 # Profile-specific overrides, such as SDPA attention on hosts without flash-attn; split on spaces.
 read -r -a extra <<< "${VERL_EXTRA:-}"
-python3 -m verl.trainer.main_ppo \
+# MetaX ships its verl fixes as a plugin with its own entry point, which registers the platform
+# before verl imports; VERL_LAUNCHER lets the profile select it.
+read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
+"${launcher[@]}" \
     algorithm.adv_estimator=grpo \
     algorithm.use_kl_in_reward=false \
     data.train_files="$DATA/rl.parquet" \
@@ -67,11 +74,11 @@ python3 -m verl.trainer.main_ppo \
     trainer.n_gpus_per_node="$N_GPUS" \
     trainer.nnodes=1 \
     trainer.total_training_steps="$STEPS" \
-    trainer.save_freq=5 \
+    trainer.save_freq="$SAVE_FREQ" \
     trainer.test_freq=5 \
     trainer.project_name=readability-overoptimization \
     trainer.experiment_name="$name" \
-    trainer.default_local_dir="$WORK/checkpoints/$name" \
+    trainer.default_local_dir="${CKPT_DIR:-$WORK/checkpoints}/$name" \
     "trainer.logger=[console]" \
     "${extra[@]}" \
     "$@"
