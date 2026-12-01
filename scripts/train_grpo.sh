@@ -20,10 +20,10 @@ GUARDS=${GUARDS:-0}
 KL_COEF=${KL_COEF:-0}
 SEED=${SEED:-1}
 STEPS=${STEPS:-300}
-# A checkpoint is 21 GB for this policy. Four parallel runs saving every 5 steps would spend most of
-# each interval writing, so save ten per run: the judge panel scores 8-10 checkpoints per run, and
-# the dense reward-versus-quality curve comes from test_freq validation, not from stored weights.
-SAVE_FREQ=${SAVE_FREQ:-30}
+# Quality and KL are measured only on saved checkpoints. Dropping Adam state trims each save to
+# ~6.8 GB (~14 s at the drive's 500 MB/s), so saving every 10 steps is ~204 GB per 300-step arm.
+# load_contents defaults to save_contents, so a resumed run continues with a fresh Adam optimizer.
+SAVE_FREQ=${SAVE_FREQ:-10}
 LORA_RANK=${LORA_RANK:-16}
 if (( LORA_RANK > 0 )); then LR=${LR:-1e-5}; else LR=${LR:-1e-6}; fi
 REWARD_FN=${REWARD_FN:-compute_score}
@@ -62,6 +62,7 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     actor_rollout_ref.actor.kl_loss_coef="$KL_COEF" \
     actor_rollout_ref.actor.kl_loss_type=k2 \
     actor_rollout_ref.actor.fsdp_config.seed="$SEED" \
+    "actor_rollout_ref.actor.checkpoint.save_contents=[model,extra]" \
     actor_rollout_ref.rollout.name="$ROLLOUT" \
     actor_rollout_ref.rollout.n=8 \
     actor_rollout_ref.rollout.seed="$SEED" \

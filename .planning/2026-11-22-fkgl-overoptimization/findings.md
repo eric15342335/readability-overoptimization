@@ -170,5 +170,6 @@ AGENTS.md has the full account and the list of dead ends; this is the summary.
 - sglang was tried first, with hand patches to verl, and hung in its scheduler. It is not used.
 - First timing: Qwen3-0.6B, one card, 3 steps at 69.5, 42.7 and 38.6 s (the first step includes
   warm-up). Qwen3-1.7B on 4 cards is not timed yet.
-- One checkpoint is 21 GB, so runs save every 30 steps to the tenant drive (`CKPT_DIR`), which takes
-  writes at about 500 MB/s. `/root` dies with the instance.
+- A full checkpoint was 21 GB, so runs first saved every 30 steps. They now save only the model and
+  extra state (no Adam moments), about 6.8 GB, every 10 steps to the tenant drive (`CKPT_DIR`),
+  which takes writes at about 500 MB/s. `/root` dies with the instance.

@@ -27,7 +27,7 @@ source "$profile"
 export MACA_VISIBLE_DEVICES=$device CUDA_VISIBLE_DEVICES=$device
 export MODEL=${MODEL:-$RAM_DIR/Qwen3-1.7B} DATA=${DATA:-data}
 export KIND=$kind SEED=$seed
-export STEPS=${STEPS:-300} SAVE_FREQ=${SAVE_FREQ:-30}
+export STEPS=${STEPS:-300} SAVE_FREQ=${SAVE_FREQ:-10}
 export GUARDS=${GUARDS:-0} KL_COEF=${KL_COEF:-0}
 export N_GPUS=1 LORA_RANK=${LORA_RANK:-0}
 exec bash scripts/train_grpo.sh "$profile"
