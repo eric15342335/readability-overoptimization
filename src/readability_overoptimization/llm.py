@@ -103,14 +103,18 @@ def sample(cl: OpenAI, model: str, source: str, n: int, temperature: float = 1.0
     return [_rewrite(c) for c in _rollouts(cl, model, source, n, temperature).choices]
 
 
-def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int) -> list[KlSample]:
+def sample_with_kl(
+    cl: OpenAI, policy: str, reference: str, source: str, n: int, ref_cl: OpenAI | None = None
+) -> list[KlSample]:
     """Draw ``n`` rewrites from ``policy`` at temperature 1 and score each under both models.
 
     The mean ``log_ratio`` is a Monte Carlo estimate of sequence-level KL(policy || reference).
     Both models sit on one vLLM server (base model plus LoRA adapters) and rescore the sampled
     token ids through the same prefill pass. Using the sampler's logprobs for the policy added a
     numerical offset of about 0.3 nats per rewrite (Qwen3-0.6B against itself on vLLM 0.31).
+    A full fine-tune needs a server of its own; then ``ref_cl`` rescores the reference.
     """
+    ref_cl = ref_cl or cl
     resp = _rollouts(cl, policy, source, n, 1.0, return_token_ids=True)
     prompt_ids = (resp.model_extra or {}).get("prompt_token_ids")
     out = []
@@ -118,7 +122,8 @@ def sample_with_kl(cl: OpenAI, policy: str, reference: str, source: str, n: int)
         ids = (choice.model_extra or {}).get("token_ids")
         if not prompt_ids or ids is None:
             raise ValueError("server returned no token ids; vLLM needs return_token_ids support")
-        log_ratio = _rescore(cl, policy, prompt_ids, ids) - _rescore(cl, reference, prompt_ids, ids)
+        log_ratio = _rescore(cl, policy, prompt_ids, ids)
+        log_ratio -= _rescore(ref_cl, reference, prompt_ids, ids)
         out.append(KlSample(_rewrite(choice), log_ratio))
     return out
 

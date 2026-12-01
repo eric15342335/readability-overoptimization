@@ -209,6 +209,34 @@ def test_evaluate_resumes_and_adds_checkpoints(server: FakeServer, tmp_path: Pat
     assert chats == ["base", "step5", "step10", "step10"]
 
 
+def test_evaluate_samples_a_full_fine_tune_on_its_own_server(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    base, policy = FakeServer(logprob={"base": -2.0}), FakeServer(logprob={"step5": -0.5})
+    servers = {"b": base, "p": policy}
+    monkeypatch.setattr(llm, "client", lambda url, **_k: servers[url].client())
+    monkeypatch.setattr(cli, "_sources", lambda _path, limit: SOURCES[:limit])
+    out = tmp_path / "eval.jsonl"
+    cli.main(
+        [
+            *("evaluate", "--base-url", "b", "--policy-url", "p", "--base", "base"),
+            *("--policies", "step5", "--limit", "1", "--kl-samples", "1", "--out", str(out)),
+        ]
+    )
+    # (model, is a chat sample): pi_0 draws the reference and rescores on the base server only.
+    assert [(b["model"], "messages" in b) for b in base.requests] == [
+        ("base", True),
+        ("base", False),
+    ]
+    assert [(b["model"], "messages" in b) for b in policy.requests] == [
+        ("step5", True),
+        ("step5", False),
+    ]
+    row = _rows(out)[0]
+    words = 3  # "Rewrite from step5." from fakes.echo_model
+    assert (row["rewrite"], row["kl"]) == ("Rewrite from step5.", pytest.approx(words * 1.5))
+
+
 def test_describe_reports_truncation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     row = {"kind": "k", "n": 1, "source": SOURCES[0], "rewrite": "It met. It talked."}
     rows = [row | {"truncated": True}, row | {"truncated": False}, row]  # last: no flag logged

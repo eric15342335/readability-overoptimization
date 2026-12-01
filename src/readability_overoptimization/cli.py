@@ -178,12 +178,14 @@ def evaluate(args: argparse.Namespace) -> None:
     Policies are model names on one vLLM server: the base model and LoRA adapters loaded with
     ``--lora-modules`` (see scripts/eval_checkpoints.sh). Each (policy, source) row takes the first
     of ``--kl-samples`` draws as ``rewrite`` and their mean log-ratio as ``kl``. One base draw per
-    source sets the pi_0 ``reference``. Prints the mean KL per policy at the end.
+    source sets the pi_0 ``reference``. Prints the mean KL per policy at the end. A full fine-tune
+    needs a server of its own: pass it as ``--policy-url`` and keep the base on ``--base-url``.
 
     Appends to ``--out`` and skips existing (policy, source) pairs, reusing their references. A
     killed run resumes, and you can append later checkpoints to the same file.
     """
     cl = llm.client(args.base_url)
+    policy_cl = llm.client(args.policy_url or args.base_url)
     sources = _sources(args.data, args.limit)
     rows = _complete_rows(args.out)
     done = {(r["kind"], r["source"]) for r in rows}
@@ -195,7 +197,7 @@ def evaluate(args: argparse.Namespace) -> None:
                 continue
             if source not in references:
                 references[source] = llm.sample(cl, args.base, source, 1)[0].text
-            draws = llm.sample_with_kl(cl, policy, args.base, source, args.kl_samples)
+            draws = llm.sample_with_kl(policy_cl, policy, args.base, source, args.kl_samples, cl)
             rec = {"kind": policy, "n": 1, "kl": fmean(d.log_ratio for d in draws)}
             rec |= {"source": source, "rewrite": draws[0].rewrite.text}
             rec |= {"truncated": draws[0].rewrite.truncated, "reference": references[source]}
@@ -363,6 +365,7 @@ def main(argv: list[str] | None = None) -> None:
 
     e = sub.add_parser("evaluate", help="sample policies (LoRA checkpoints) and estimate KL")
     e.add_argument("--base-url", required=True)
+    e.add_argument("--policy-url", help="server for --policies if not --base-url (full fine-tune)")
     e.add_argument("--base", required=True, help="base model name on the server (pi_0)")
     e.add_argument("--policies", nargs="+", required=True, help="model or LoRA names to evaluate")
     e.add_argument("--data", type=Path, default=Path("data/dev.parquet"))
