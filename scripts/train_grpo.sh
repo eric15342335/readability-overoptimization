@@ -28,14 +28,18 @@ LORA_RANK=${LORA_RANK:-16}
 if (( LORA_RANK > 0 )); then LR=${LR:-1e-5}; else LR=${LR:-1e-6}; fi
 REWARD_FN=${REWARD_FN:-compute_score}
 name=${KIND}-g${GUARDS}-kl${KL_COEF}-s${SEED}-$(basename "$MODEL")-r${LORA_RANK}-lr${LR}-$(basename "$DATA")-${REWARD_FN}
-reward_py=$(python3 -c "import importlib.util; s = importlib.util.find_spec('readability_overoptimization.rewards'); assert s and s.origin; print(s.origin)")
-reward_manager_py=$(dirname "$reward_py")/reward_manager.py
 judge=()
 if [[ $REWARD_FN == compute_judge_score ]]; then
     judge=("+reward.custom_reward_function.reward_kwargs.base_url=$JUDGE_URL"
            "+reward.custom_reward_function.reward_kwargs.model=$JUDGE_MODEL")
     name=$name-$(basename "$JUDGE_MODEL")
 fi
+# verl resumes from this directory. PRINT_CKPT_DIR=1 prints it and exits, which is how
+# scripts/cluster/sweep_queue.py learns a job's run name without a second copy of the formula.
+ckpt=${CKPT_DIR:-$WORK/checkpoints}/$name
+if [[ ${PRINT_CKPT_DIR:-} == 1 ]]; then echo "$ckpt"; exit 0; fi
+reward_py=$(python3 -c "import importlib.util; s = importlib.util.find_spec('readability_overoptimization.rewards'); assert s and s.origin; print(s.origin)")
+reward_manager_py=$(dirname "$reward_py")/reward_manager.py
 # Profile-specific overrides, such as SDPA attention on hosts without flash-attn; split on spaces.
 read -r -a extra <<< "${VERL_EXTRA:-}"
 # MetaX ships its verl fixes as a plugin with its own entry point, which registers the platform
@@ -88,7 +92,7 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     trainer.test_freq=5 \
     trainer.project_name=readability-overoptimization \
     trainer.experiment_name="$name" \
-    trainer.default_local_dir="${CKPT_DIR:-$WORK/checkpoints}/$name" \
+    trainer.default_local_dir="$ckpt" \
     "trainer.logger=[console]" \
     "${extra[@]}" \
     "$@"
