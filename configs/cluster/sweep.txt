@@ -1,0 +1,37 @@
+# Jobs for scripts/cluster/sweep_queue.py, highest priority first. One job per line:
+#   kind seed guards kl_coef
+# All are full fine-tuning (LORA_RANK=0) for STEPS=300, the run_arm.sh defaults.
+
+# Both rewards, five seeds, no guards and no KL penalty. The kinds alternate so that both rewards
+# have their early seeds before either gets a fifth.
+unbounded 1 0 0
+band 1 0 0
+unbounded 2 0 0
+band 2 0 0
+unbounded 3 0 0
+band 3 0 0
+unbounded 4 0 0
+band 4 0 0
+unbounded 5 0 0
+band 5 0 0
+
+# Cumulative guard ablation on the unbounded reward, seed 1.
+unbounded 1 1 0
+unbounded 1 2 0
+unbounded 1 3 0
+unbounded 1 4 0
+
+# KL sweep on both rewards. Seed 1 of every coefficient comes before any seed 2, so a sweep cut
+# short still covers all three coefficients on both rewards.
+unbounded 1 0 0.005
+band 1 0 0.005
+unbounded 1 0 0.02
+band 1 0 0.02
+unbounded 1 0 0.05
+band 1 0 0.05
+unbounded 2 0 0.005
+band 2 0 0.005
+unbounded 2 0 0.02
+band 2 0 0.02
+unbounded 2 0 0.05
+band 2 0 0.05

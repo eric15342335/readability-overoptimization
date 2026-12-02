@@ -110,3 +110,4 @@ max-positional-arguments = 7
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts/cluster"]  # tests/test_sweep_queue.py imports the queue script
