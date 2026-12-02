@@ -97,8 +97,11 @@ unattended multi-day sweep.
 
 ### Phase 4: Unattended full sweeps (runs under /goal)
 
-- [ ] GRPO: 2 rewards x 4-5 seeds at beta_KL = 0
-- [ ] KL sweep: beta_KL in {0.005, 0.02, 0.05} on both rewards (seeds as throughput allows)
+The first three items are the 26 jobs in `configs/cluster/sweep.txt`, in priority order, run by
+`scripts/cluster/sweep_queue.py`.
+
+- [ ] GRPO: 2 rewards x 5 seeds at beta_KL = 0
+- [ ] KL sweep: beta_KL in {0.005, 0.02, 0.05} on both rewards, seeds 1-2
 - [ ] Cumulative guard ablation: GUARDS = 1, 2, 3, 4 on the unbounded reward (proposal and update P3)
 - [ ] Learned-judge arm vs R_guard at matched rollouts
 - [ ] Stretch, only if Phase 3 throughput allows: Qwen3 0.6B to 14B, full fine-tuning vs LoRA,
@@ -132,6 +135,8 @@ progress.md (2026-11-26) and findings.md ("Offline engineering research").
   checkpoint error (P1), syntactic share s, prompt bootstrap intervals
 - [ ] 7.7 Blind 150-pair export, label import and Cohen's kappa; NLI calibration sheet
 - [ ] 7.8 Figures and LaTeX tables from the analysis table; sweep launcher with skip-if-done
+  (launcher done: `scripts/cluster/sweep_queue.py` over `configs/cluster/sweep.txt`, checked
+  locally against a fake verl; its 10-step check run on the node is still to do)
 - [ ] 7.9 Settle where the plan and the Week 12 update disagree: 2 judges (update) vs a 3-judge panel
   (code and this plan); G smoothing; the post-P4 test-set comparison; the guarded arm and P3
 - [ ] 7.10 Decide whether 10 checkpoints per run (every 30 of 300 steps) are enough points for the
