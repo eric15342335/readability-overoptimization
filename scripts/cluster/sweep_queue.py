@@ -247,8 +247,8 @@ def launch(run: Run, profile: str, device: int, log: Path, steps: int) -> subpro
         f.write(f"\n=== sweep_queue: launch on device {device} at {datetime.now()} ===\n".encode())
         f.flush()
         run.offset = f.tell()
-        # start_new_session makes the job the leader of a new process group, so a stall can be
-        # killed with killpg without touching the other jobs.
+        # start_new_session makes the job the leader of a new session, so a stall can be killed
+        # by session (kill_group) without touching the other jobs.
         proc = subprocess.Popen(
             arm_command(profile, device, run.job),
             env=job_env(run.job, steps),
@@ -274,34 +274,47 @@ def new_steps(run: Run, log: Path) -> list[int]:
     return training_steps(chunk[:end])
 
 
-def kill_group(proc: subprocess.Popen[bytes]) -> bool:
-    """Kill a job's whole process group and wait for it to empty; return whether it did.
+def session_pids(sid: int) -> list[int]:
+    """Return the live processes of a session; zombies are left out, since they hold nothing."""
+    pids = []
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        with contextlib.suppress(OSError, ValueError, IndexError):
+            # After the command name in parentheses: state, ppid, pgrp, session.
+            fields = stat.read_text().rsplit(")", 1)[1].split()
+            if int(fields[3]) == sid and fields[0] != "Z":
+                pids.append(int(stat.parent.name))
+    return pids
 
-    Each verl run starts its own local Ray cluster. Whether Ray's gcs_server, raylet and workers
-    stay in the job's process group is unverified on the node. Ray fate-shares them with the
-    driver, so they should die with it either way; check once with
-    `ps -eo pid,pgid,sid,cmd | grep -e ray -e verl` while a sweep runs: every process of a job
-    should share its run_arm.sh PID as PGID.
+
+def kill_group(proc: subprocess.Popen[bytes]) -> bool:
+    """Kill every process of a job's session and wait for it to empty; return whether it did.
+
+    Each verl run starts its own local Ray cluster. Ray moves its workers (ray::TaskRunnerV1.run,
+    ray::IDLE and others) into process groups of their own, so killing the job's process group
+    missed them: in the stall test of 2026-12-05 the trainer's workers survived the kill, and one
+    kept training and saved a checkpoint into the folder that the relaunched job resumed from. They
+    stay in the job's session, so the whole session is killed instead.
     """
     if sys.platform == "win32":  # lets mypy on Windows skip the POSIX-only calls below
         raise SystemExit("sweep_queue.py runs on the Linux node only")
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, sig)
         for _ in range(30):
             proc.poll()  # reap the leader, or its zombie keeps the group alive
-            try:
-                os.killpg(proc.pid, 0)
-            except ProcessLookupError:
+            pids = session_pids(proc.pid)
+            if not pids:
                 return True
+            for pid in pids:  # every round, so a process started meanwhile is caught too
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, sig)
             time.sleep(2)
     return False
 
 
-def survivors(pgid: int) -> str:
-    """List the processes still in a process group."""
+def survivors(sid: int) -> str:
+    """List the processes still in a session."""
+    pids = ",".join(map(str, session_pids(sid))) or "0"
     out = subprocess.run(
-        ["pgrep", "-g", str(pgid), "-a"], capture_output=True, text=True, check=False
+        ["ps", "-o", "pid=,stat=,args=", "-p", pids], capture_output=True, text=True, check=False
     )
     return out.stdout.strip().replace("\n", "; ")
 
