@@ -439,6 +439,39 @@ def _dumps(rec: dict[str, Any]) -> str:
     return json.dumps(finite(rec), allow_nan=False)
 
 
+def analyze(args: argparse.Namespace) -> None:
+    """Write the one-row-per-group analysis table; see ``analysis.analyze``."""
+    # pylint: disable-next=import-outside-toplevel
+    from readability_overoptimization import analysis  # noqa: PLC0415
+
+    analysis.analyze(args)
+
+
+def fit(args: argparse.Namespace) -> None:
+    """Fit G against d for every arm; see ``analysis.fit``."""
+    # pylint: disable-next=import-outside-toplevel
+    from readability_overoptimization import analysis  # noqa: PLC0415
+
+    analysis.fit(args)
+
+
+def _add_analysis_parsers(sub: Any) -> None:  # noqa: ANN401
+    """Add the offline ``analyze`` and ``fit`` subcommands."""
+    a = sub.add_parser("analyze", help="one summary row per run, checkpoint and best-of-n group")
+    a.add_argument("--rewrites", type=Path, nargs="+", required=True, help="eval or bon files")
+    a.add_argument("--out", type=Path, required=True, help="CSV file to write")
+    a.add_argument(
+        "--no-guard-proxy", action="store_true", help="skip guards (the similarity guard is slow)"
+    )
+    a.set_defaults(func=analyze)
+
+    f = sub.add_parser("fit", help="fit G against d and locate the peak, per arm and seed")
+    f.add_argument("--rewrites", type=Path, nargs="+", required=True, help="eval or bon files")
+    f.add_argument("--held-out", nargs="+", metavar="RUN:STEP", help="points to predict, not fit")
+    f.add_argument("--bootstrap", type=int, default=0, help="source resampling draws (0: none)")
+    f.set_defaults(func=fit)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Parse the command line and run the chosen subcommand."""
     p = argparse.ArgumentParser(prog="readability-overoptimization")
@@ -522,6 +555,8 @@ def main(argv: list[str] | None = None) -> None:
     j.add_argument("--limit-per-group", type=int, help="judge only the first N rows per (kind, n)")
     j.add_argument("rewrites", type=Path)
     j.set_defaults(func=judge)
+
+    _add_analysis_parsers(sub)
 
     args = p.parse_args(argv)
     args.func(args)
