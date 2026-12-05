@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import json
 import math
+import threading
+from collections.abc import Mapping, Sequence
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from fakes import FakeServer
-from readability_overoptimization import cli, llm
+from fakes import FakeNli, FakeServer
+from readability_overoptimization import cli, llm, nli
 from readability_overoptimization import metrics as m
 
 SOURCES = [
@@ -32,7 +36,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> FakeServer:
     return fake
 
 
-def _rows(path: Path) -> list[dict[str, object]]:
+def _rows(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -179,13 +183,19 @@ def test_evaluate_writes_judge_ready_rows_with_kl(
     assert summary == {"base": 0.0, "step5": pytest.approx(words * 0.5)}
 
 
-def _evaluate(out: Path, limit: int, *policies: str) -> None:
+def _evaluate(out: Path, limit: int, *policies: str, references: Path | None = None) -> None:
     cli.main(
         [
             *("evaluate", "--base-url", "u", "--base", "base", "--policies", *policies),
             *("--limit", str(limit), "--kl-samples", "1", "--out", str(out)),
+            *(("--references", str(references)) if references else ()),
         ]
     )
+
+
+def _write_jsonl(path: Path, rows: Sequence[Mapping[str, object]]) -> Path:
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return path
 
 
 def test_evaluate_resumes_and_adds_checkpoints(server: FakeServer, tmp_path: Path) -> None:
@@ -207,6 +217,47 @@ def test_evaluate_resumes_and_adds_checkpoints(server: FakeServer, tmp_path: Pat
     # One new pi_0 reference (for SOURCES[1]); all step5 draws come before any step10 draw.
     chats = [b["model"] for b in server.requests if "messages" in b]
     assert chats == ["base", "step5", "step10", "step10"]
+
+
+def test_evaluate_compares_every_checkpoint_with_fixed_references(
+    server: FakeServer, tmp_path: Path
+) -> None:
+    # A bon --n 1 file has one row per reward kind, and both rows hold the same rewrite.
+    fixed = [
+        {"kind": kind, "n": 1, "source": s, "rewrite": f"Fixed rewrite {i}."}
+        for i, s in enumerate(SOURCES)
+        for kind in ("unbounded", "band")
+    ]
+    references = _write_jsonl(tmp_path / "pi0.jsonl", fixed)
+    out = tmp_path / "eval.jsonl"
+    _evaluate(out, 1, "step5", references=references)
+    _evaluate(out, 2, "step5", "step10", references=references)  # resumes and adds a checkpoint
+    rows = _rows(out)
+    assert [(r["kind"], r["source"], r["reference"]) for r in rows] == [
+        ("step5", SOURCES[0], "Fixed rewrite 0."),
+        ("step5", SOURCES[1], "Fixed rewrite 1."),
+        ("step10", SOURCES[0], "Fixed rewrite 0."),
+        ("step10", SOURCES[1], "Fixed rewrite 1."),
+    ]
+    # No chat request samples a pi_0 reference; only the policies are sampled.
+    assert "base" not in [b["model"] for b in server.requests if "messages" in b]
+
+
+def test_evaluate_refuses_references_that_do_not_fit(server: FakeServer, tmp_path: Path) -> None:
+    row = {"kind": "unbounded", "n": 1, "source": SOURCES[0], "rewrite": "Fixed."}
+    short = _write_jsonl(tmp_path / "short.jsonl", [row])
+    with pytest.raises(SystemExit, match="no rewrite of 1 sources"):
+        _evaluate(tmp_path / "eval.jsonl", 2, "step5", references=short)
+    twice = _write_jsonl(tmp_path / "twice.jsonl", [row, row | {"rewrite": "Other."}])
+    with pytest.raises(SystemExit, match="two different rewrites"):
+        _evaluate(tmp_path / "eval.jsonl", 1, "step5", references=twice)
+    # A file whose rows hold sampled references must not be continued against fixed ones.
+    sampled = tmp_path / "sampled.jsonl"
+    _evaluate(sampled, 1, "step5")
+    with pytest.raises(SystemExit, match="other references"):
+        _evaluate(sampled, 1, "step10", references=short)
+    assert len(_rows(sampled)) == 1
+    assert [b["model"] for b in server.requests if "messages" in b] == ["base", "step5"]
 
 
 def test_evaluate_samples_a_full_fine_tune_on_its_own_server(
@@ -260,6 +311,31 @@ def test_describe_leaves_truncated_rows_out_of_means(
     assert out["fkgl_rewrite"] == pytest.approx(
         m.Readability.of("It met. It talked.").fkgl, abs=1e-4
     )
+
+
+def test_describe_runs_nli_with_the_given_settings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loads: list[dict[str, object]] = []
+
+    def load(_task: str, **kwargs: object) -> FakeNli:
+        loads.append(kwargs)
+        return FakeNli({0: "entailment", 1: "neutral", 2: "contradiction"}, entail=0.9)
+
+    monkeypatch.setattr(nli, "pipeline", load)
+    # A fresh cache, so no model loaded by another test is reused; monkeypatch restores the old one.
+    monkeypatch.setattr(nli, "_classifier", cache(nli._classifier.__wrapped__))
+    row = {"kind": "k", "n": 1, "source": "It met. It talked.", "rewrite": "It met."}
+    path = _write_jsonl(tmp_path / "rows.jsonl", [row])
+    nli_args = ("--nli-model", "/models/nli", "--nli-device", "cpu", "--nli-batch-size", "4")
+    cli.main(["describe", str(path), "--nli", *nli_args])
+    out = json.loads(capsys.readouterr().out)
+    # The rewrite drops "It talked."; at the default threshold 0.5 the entailment score 0.9 passes.
+    assert (out["omission_rate"], out["unsupported_rate"]) == (0.5, 0.0)
+    cli.main(["describe", str(path), "--nli", *nli_args, "--nli-threshold", "0.95"])
+    out = json.loads(capsys.readouterr().out)
+    assert (out["omission_rate"], out["unsupported_rate"]) == (1.0, 1.0)
+    assert loads == [{"model": "/models/nli", "top_k": None, "device": "cpu", "batch_size": 4}]
 
 
 def test_panel_vote() -> None:

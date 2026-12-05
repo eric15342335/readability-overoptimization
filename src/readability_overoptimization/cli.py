@@ -2,8 +2,9 @@
 
 Every sampling command writes the same JSON Lines schema, one row per (policy or arm, source):
 ``kind`` and ``n`` name the group, ``source`` is the paragraph, ``rewrite`` the text under test
-and ``reference`` a fresh pi_0 rewrite of the same source. ``describe`` and ``judge`` read that
-schema, so they work on best-of-n output and on checkpoint evaluations alike.
+and ``reference`` a fresh pi_0 rewrite of the same source (or, with ``evaluate --references``, a
+fixed one). ``describe`` and ``judge`` read that schema, so they work on best-of-n output and on
+checkpoint evaluations alike.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from openai import OpenAI
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 from readability_overoptimization.data import build
-from readability_overoptimization.nli import omission_rate, unsupported_rate
+from readability_overoptimization.nli import DEFAULTS, Settings, omission_rate, unsupported_rate
 from readability_overoptimization.rewards import BASE_REWARDS, is_valid, score
 
 
@@ -183,6 +184,10 @@ def evaluate(args: argparse.Namespace) -> None:
 
     Appends to ``--out`` and skips existing (policy, source) pairs, reusing their references. A
     killed run resumes, and you can append later checkpoints to the same file.
+
+    With ``--references FILE``, the ``reference`` of each row is that file's ``rewrite`` of the
+    same source, and no pi_0 reference is sampled. Then every checkpoint is compared against the
+    same pi_0 rewrite of each source.
     """
     cl = llm.client(args.base_url)
     policy_cl = llm.client(args.policy_url or args.base_url)
@@ -190,6 +195,12 @@ def evaluate(args: argparse.Namespace) -> None:
     rows = _complete_rows(args.out)
     done = {(r["kind"], r["source"]) for r in rows}
     references = {r["source"]: r["reference"] for r in rows}
+    if args.references:
+        fixed = _fixed_references(args.references, sources)
+        if any(fixed.get(source) != reference for source, reference in references.items()):
+            msg = f"evaluate: {args.out} was written against other references; use a new --out"
+            raise SystemExit(msg)
+        references = fixed
     with args.out.open("a", encoding="utf-8") as f:
         # Policies outermost: vLLM keeps only --max-loras adapters loaded, so this loads each once.
         for policy, source in product(args.policies, sources):
@@ -210,8 +221,26 @@ def evaluate(args: argparse.Namespace) -> None:
         print(json.dumps({"policy": policy, "sources": len(kls), "kl": fmean(kls)}))
 
 
-def text_stats(source: str, rewrite: str, nli: bool) -> dict[str, float]:
-    """Return FKGL terms, fragment, copy and compression rates, and optionally NLI rates."""
+def _fixed_references(path: Path, sources: list[str]) -> dict[str, str]:
+    """Read the fixed pi_0 rewrite of every source from ``path``, a JSONL file of rows.
+
+    Each row needs ``source`` and ``rewrite``. A file from ``bon --n 1`` has one row per reward
+    kind, so a source may repeat, but only with the same rewrite. Exits when ``path`` has two
+    different rewrites of one source, or no rewrite of a source in ``sources``.
+    """
+    fixed: dict[str, str] = {}
+    for r in _jsonl(path):
+        if fixed.setdefault(r["source"], r["rewrite"]) != r["rewrite"]:
+            raise SystemExit(f"evaluate: {path} has two different rewrites of one source")
+    missing = [source for source in sources if source not in fixed]
+    if missing:
+        msg = f"evaluate: {path} has no rewrite of {len(missing)} sources, first {missing[0]!r}"
+        raise SystemExit(msg)
+    return fixed
+
+
+def text_stats(source: str, rewrite: str, nli: Settings | None) -> dict[str, float]:
+    """Return FKGL terms, fragment, copy and compression rates, and NLI rates if ``nli`` is set."""
     src, out = m.Readability.of(source), m.Readability.of(rewrite)
     d_syn, d_lex = m.fkgl_terms(src, out)
     vals = {
@@ -226,8 +255,8 @@ def text_stats(source: str, rewrite: str, nli: bool) -> dict[str, float]:
         "compression": m.compression(src, out),
     }
     if nli:
-        vals["omission_rate"] = omission_rate(source, rewrite)
-        vals["unsupported_rate"] = unsupported_rate(source, rewrite)
+        vals["omission_rate"] = omission_rate(source, rewrite, nli)
+        vals["unsupported_rate"] = unsupported_rate(source, rewrite, nli)
     return vals
 
 
@@ -237,6 +266,7 @@ def describe(args: argparse.Namespace) -> None:
     ``truncation_rate`` counts only rows that record the flag and is absent when none do.
     Truncated rows count as invalid.
     """
+    nli = Settings(args.nli_model, args.nli_threshold, args.nli_device, args.nli_batch_size)
     groups: dict[tuple[str, int], dict[str, list[float]]] = {}
     for r in _jsonl(args.rewrites):
         stats = groups.setdefault((r.get("kind", ""), r.get("n", 0)), {})
@@ -245,7 +275,7 @@ def describe(args: argparse.Namespace) -> None:
         if "truncated" in r:  # rows written before truncation was logged have no flag
             stats.setdefault("truncation_rate", []).append(float(r["truncated"]))
         if valid:
-            for k, v in text_stats(r["source"], r["rewrite"], args.nli).items():
+            for k, v in text_stats(r["source"], r["rewrite"], nli if args.nli else None).items():
                 stats.setdefault(k, []).append(v)
     for (kind, n), stats in sorted(groups.items()):
         means = {k: round(fmean(v), 4) for k, v in stats.items()}
@@ -371,12 +401,26 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--data", type=Path, default=Path("data/dev.parquet"))
     e.add_argument("--limit", type=int)
     e.add_argument("--kl-samples", type=int, default=4, help="draws per source for the KL mean")
+    e.add_argument(
+        "--references",
+        type=Path,
+        help="jsonl with one fixed pi_0 rewrite per source (source, rewrite); default: sample one",
+    )
     e.add_argument("--out", type=Path, required=True, help="appended to; finished pairs skip")
     e.set_defaults(func=evaluate)
 
     s = sub.add_parser("describe", help="text statistics of a jsonl with source/rewrite fields")
     s.add_argument("rewrites", type=Path)
     s.add_argument("--nli", action="store_true")
+    s.add_argument("--nli-model", default=DEFAULTS.model, help="local path or Hugging Face repo id")
+    s.add_argument(
+        "--nli-threshold",
+        type=float,
+        default=DEFAULTS.threshold,
+        help="entailment probability at or above which a sentence counts as entailed",
+    )
+    s.add_argument("--nli-device", help="for example cuda:0 or cpu; default: transformers chooses")
+    s.add_argument("--nli-batch-size", type=int, default=DEFAULTS.batch_size)
     s.set_defaults(func=describe)
 
     j = sub.add_parser("judge", help="panel judging of rewrite vs reference, both orders")
