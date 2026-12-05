@@ -93,6 +93,8 @@ read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
     trainer.project_name=readability-overoptimization \
     trainer.experiment_name="$name" \
     trainer.default_local_dir="$ckpt" \
+    trainer.rollout_data_dir="$ckpt/rollouts" \
+    trainer.validation_data_dir="$ckpt/validation" \
     "trainer.logger=[console]" \
     "${extra[@]}" \
     "$@"
