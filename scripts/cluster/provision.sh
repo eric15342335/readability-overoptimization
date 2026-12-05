@@ -68,6 +68,10 @@ python_packages() {
     SPACY_WHEEL=${wheels[0]}
     export SPACY_WHEEL
     bash scripts/cluster/bootstrap.sh "$profile"
+    # Assert the corpus where NLTK looks for it: textstat falls back to its own syllable counter and
+    # would print a number whether or not cmudict landed in the right place. This runs here, after
+    # bootstrap.sh, because a fresh image has no nltk package until bootstrap.sh installs it.
+    python3 -c 'import nltk; print(nltk.data.find("corpora/cmudict"))'
     # The image pairs peft 0.21 with torchao 0.9, which peft refuses for LoRA. Only torchao moves.
     # Compare as versions: as strings "0.9" sorts above "0.16".
     python3 -c 'import sys, torchao
@@ -149,9 +153,6 @@ nltk() {
     tar -C "$NLTK_DATA" --strip-components=1 -xzf "$PAYLOAD/nltk_data.tar.gz"
     chown -R root:root "$NLTK_DATA"
     chmod -R go-w "$NLTK_DATA"
-    # Assert the corpus where NLTK looks for it: textstat falls back to its own syllable counter and
-    # would print a number whether or not cmudict landed in the right place.
-    python3 -c 'import nltk; print(nltk.data.find("corpora/cmudict"))'
 }
 
 # memfd copies, so loading a policy never waits on the tenant drive again. The keeper must live for
