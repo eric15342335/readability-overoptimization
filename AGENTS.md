@@ -1,5 +1,16 @@
 # Notes for agents working on this repository
 
+You are the owner and long-term maintainer of this repo, and the design is up to you.
+
+## Judging on the PC
+
+The judges are not served on the cluster. `scripts/judge.sh REWRITES.jsonl` judges a rewrites file
+from the PC against the judge API that `.env` describes; `.env.example` lists the variables (the
+key, the base URL, the model names, and the concurrency cap). `.env` is git-ignored: never commit it
+and never print the key. The API owner allows at most 8 calls at once, so run one `judge.sh` at a
+time. The verdicts land beside the input as `REWRITES.verdicts.jsonl`, where `analyze` and `fit`
+find them.
+
 ## Running commands on a cluster instance
 
 Use the scaffold, not a hand-written `ssh` line: `.\scripts\cluster\ssh.ps1 <port> "<command>"`. It
