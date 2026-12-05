@@ -9,6 +9,9 @@ endpoints and returns extra fields only when requested:
 - ``POST /v1/completions``: ``prompt_logprobs`` for a token-id prompt when that field is set; the
   KL estimate rescores each rewrite this way under the policy and the reference.
 
+``FakeNli`` stands in for the transformers pipeline that ``nli.py`` loads, so NLI tests need no
+model weights either.
+
 Replies split into one token per whitespace-separated word (token ids 0, 1, 2, ...). Model
 ``name`` gives every token log-probability ``logprob.get(name, DEFAULT_LOGPROB)``, so a k-word
 rewrite from policy P has exact log-ratio k * (logprob[P] - logprob[R]) against reference R.
@@ -21,6 +24,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
+from types import SimpleNamespace
 from typing import Any
 
 import openai
@@ -107,3 +111,32 @@ class FakeServer:
             "model": body["model"],
             "choices": [choice],
         }
+
+
+class FakeNli:
+    """Fake of a transformers text-classification pipeline that runs an NLI model.
+
+    ``model.config.id2label`` holds the given label names, as a real model config does. A pair
+    whose premise ``text`` contains the hypothesis ``text_pair`` gets probability ``entail`` on
+    the entailment label; any other pair gets 0 there. The rest of the probability is split
+    evenly over the other labels, as a softmax over all labels would be.
+    """
+
+    def __init__(self, id2label: dict[int, str], entail: float = 0.9) -> None:
+        self.model = SimpleNamespace(config=SimpleNamespace(id2label=id2label))
+        self.entail = entail
+
+    def __call__(self, pairs: list[dict[str, str]], truncation: bool) -> list[list[dict[str, Any]]]:
+        assert truncation
+        labels = list(self.model.config.id2label.values())
+        out = []
+        for pair in pairs:
+            p = self.entail if pair["text_pair"] in pair["text"] else 0.0
+            rest = (1 - p) / (len(labels) - 1)
+            out.append(
+                [
+                    {"label": n, "score": p if n.lower().startswith("entail") else rest}
+                    for n in labels
+                ]
+            )
+        return out

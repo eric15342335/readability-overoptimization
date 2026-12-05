@@ -2,11 +2,12 @@
 
 # pylint: disable=missing-function-docstring
 import math
+from collections.abc import Iterator
 
 import pytest
 import textstat
 
-from fakes import FakeServer
+from fakes import FakeNli, FakeServer
 from readability_overoptimization import metrics as m
 from readability_overoptimization import nli
 from readability_overoptimization import rewards as r
@@ -190,16 +191,62 @@ def test_judge_reward_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(fake.requests) == 2  # no judge call for the invalid or truncated output
 
 
-def test_nli_reads_entailment_labels_in_any_case(monkeypatch: pytest.MonkeyPatch) -> None:
-    def classify(pairs: list[dict[str, str]], truncation: bool) -> list[list[dict[str, object]]]:
-        assert truncation
-        return [
-            [{"label": "ENTAILMENT", "score": float(p["text_pair"] in p["text"])}] for p in pairs
-        ]
+@pytest.fixture
+def fresh_nli() -> Iterator[None]:
+    """Forget any NLI pipeline loaded by an earlier test, before and after the test."""
+    nli._classifier.cache_clear()  # pylint: disable=protected-access
+    yield
+    nli._classifier.cache_clear()  # pylint: disable=protected-access
 
-    monkeypatch.setattr(nli, "_classifier", lambda: classify)
+
+@pytest.mark.usefixtures("fresh_nli")
+@pytest.mark.parametrize(
+    "id2label",
+    [
+        {0: "entailment", 1: "not_entailment"},  # the binary xsmall model
+        {0: "entailment", 1: "neutral", 2: "contradiction"},  # the 3-class large model
+        {0: "CONTRADICTION", 1: "NEUTRAL", 2: "ENTAILMENT"},  # another order, in capitals
+    ],
+)
+def test_nli_finds_the_entailment_label_in_the_model_config(
+    monkeypatch: pytest.MonkeyPatch, id2label: dict[int, str]
+) -> None:
+    monkeypatch.setattr(nli, "pipeline", lambda *_a, **_k: FakeNli(id2label))
     assert nli.omission_rate("It met. It talked about roads.", "It met.") == pytest.approx(0.5)
     assert nli.unsupported_rate("It met.", "It met.") == 0.0
+
+
+@pytest.mark.usefixtures("fresh_nli")
+def test_nli_passes_its_settings_to_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    loads: list[dict[str, object]] = []
+
+    def load(task: str, **kwargs: object) -> FakeNli:
+        loads.append({"task": task} | kwargs)
+        return FakeNli({0: "entailment", 1: "neutral", 2: "contradiction"}, entail=0.9)
+
+    monkeypatch.setattr(nli, "pipeline", load)
+    strict = nli.Settings("/models/nli", threshold=0.95, device="cuda:0", batch_size=16)
+    # The model gives the entailment label 0.9, which is below the threshold of 0.95.
+    assert nli.unsupported_rate("It met.", "It met.", strict) == 1.0
+    assert nli.unsupported_rate("It met.", "It met.", strict._replace(threshold=0.5)) == 0.0
+    assert loads == [
+        {
+            "task": "text-classification",
+            "model": "/models/nli",
+            "top_k": None,
+            "device": "cuda:0",
+            "batch_size": 16,
+        }
+    ]  # one load: the threshold is not part of the loaded model
+
+
+@pytest.mark.usefixtures("fresh_nli")
+def test_nli_refuses_a_model_without_one_entailment_label(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(nli, "pipeline", lambda *_a, **_k: FakeNli({0: "LABEL_0", 1: "LABEL_1"}))
+    with pytest.raises(ValueError, match="no single entailment label"):
+        nli.unsupported_rate("It met.", "It met.")
 
 
 def test_guard_count_is_validated() -> None:

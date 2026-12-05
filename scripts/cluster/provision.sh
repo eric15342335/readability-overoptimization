@@ -202,7 +202,8 @@ tests() {
 }
 
 REPOS=(Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B Alibaba-NLP/gte-modernbert-base
-    MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary)
+    MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary
+    MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli)
 STAGE_MODELS=(Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B)
 : "${N_GPUS:?}" "${ROLLOUT:?}" "${RAM_DIR:?}" "${HF_HOME:?}" "${NLTK_DATA:?}"
 
