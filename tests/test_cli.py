@@ -398,25 +398,120 @@ def test_judge_writes_strict_json_when_no_judge_answers(
     assert (out["pairs"], out["unparsed"], out["G"]) == (0, 1, None)
 
 
-def test_judge_resumes_and_keeps_join_keys(server: FakeServer, tmp_path: Path) -> None:
-    server.respond = _judge_answers
-    rewrites = tmp_path / "rows.jsonl"
+def _judge_input(tmp_path: Path, sources: list[str]) -> Path:
     rows = [
         {"kind": "k", "n": 4, "source": s, "rewrite": "CANDIDATE", "reference": "REF"}
-        for s in SOURCES
+        for s in sources
     ]
-    rewrites.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return _write_jsonl(tmp_path / "rows.jsonl", rows)
+
+
+def test_judge_resumes_rows_written_out_of_order(server: FakeServer, tmp_path: Path) -> None:
+    server.respond = _judge_answers
+    rewrites = _judge_input(tmp_path, SOURCES)
     verdicts = tmp_path / "verdicts.jsonl"
-    done = {"row": 0, "kind": "k", "n": 4, "source": SOURCES[0], "panel": 1.0}
-    done |= {"verdicts": {"fair": ["A", "B"]}}
-    torn = '{"row": 1, "ki'  # the second row, cut off by a crash
-    verdicts.write_text(json.dumps(done) + "\n" + torn, encoding="utf-8")
-    cli.main(["judge", "--judge", "u", "fair", "--verdicts", str(verdicts), str(rewrites)])
+    args = ["judge", "--judge", "u", "fair", "--verdicts", str(verdicts), str(rewrites)]
+    cli.main(args)
+    second = next(
+        line for line in verdicts.read_text(encoding="utf-8").splitlines() if '"row": 1' in line
+    )
+    # Workers can finish row 1 first; then a crash cuts off the line of row 0.
+    torn = '{"row": 0, "ki'
+    verdicts.write_text(second + "\n" + torn, encoding="utf-8")
+    server.requests.clear()
+    cli.main(args)
     out = _rows(verdicts)
-    assert [(r["row"], r["source"]) for r in out] == [(0, SOURCES[0]), (1, SOURCES[1])]
-    assert len(server.requests) == 2  # both orders for row 1 only
-    with pytest.raises(SystemExit, match="other judges"):
-        cli.main(["judge", "--judge", "u", "first", "--verdicts", str(verdicts), str(rewrites)])
+    assert [(r["row"], r["source"]) for r in out] == [(1, SOURCES[1]), (0, SOURCES[0])]
+    assert len(server.requests) == 2  # both orders for row 0 only
+
+
+def test_judge_refuses_to_resume_with_other_input_or_judges(
+    server: FakeServer, tmp_path: Path
+) -> None:
+    server.respond = _judge_answers
+    rewrites = _judge_input(tmp_path, SOURCES)
+    verdicts = tmp_path / "verdicts.jsonl"
+    args = ["--verdicts", str(verdicts), str(rewrites)]
+    cli.main(["judge", "--judge", "u", "fair", *args])
+    before = verdicts.read_text(encoding="utf-8")
+    server.requests.clear()
+    with pytest.raises(ValueError, match="other settings"):
+        cli.main(["judge", "--judge", "u", "first", *args])
+    with pytest.raises(ValueError, match="other settings"):
+        cli.main(["judge", "--judge", "u", "fair", "--max-tokens", "64", *args])
+    # The same sources with changed rewrites: only the SHA-256 of the file tells them apart.
+    text = rewrites.read_text(encoding="utf-8")
+    rewrites.write_text(text.replace("CANDIDATE", "CHANGED"), encoding="utf-8")
+    with pytest.raises(ValueError, match="other settings"):
+        cli.main(["judge", "--judge", "u", "fair", *args])
+    assert verdicts.read_text(encoding="utf-8") == before
+    assert not server.requests
+
+
+def test_judge_sends_max_tokens_and_each_judges_extra_body(
+    server: FakeServer, tmp_path: Path
+) -> None:
+    server.respond = _judge_answers
+    rewrites = _judge_input(tmp_path, SOURCES[:1])
+    no_thinking = '{"chat_template_kwargs": {"enable_thinking": false}}'
+    cli.main(
+        [
+            *("judge", "--judge", "u", "fair", "--judge", "u", "first"),
+            *("--judge-extra-body", "fair", no_thinking, "--max-tokens", "64"),
+            *("--verdicts", str(tmp_path / "verdicts.jsonl"), str(rewrites)),
+        ]
+    )
+    bodies = {b["model"]: b for b in server.requests}
+    assert bodies["fair"]["max_tokens"] == bodies["first"]["max_tokens"] == 64
+    assert bodies["fair"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "chat_template_kwargs" not in bodies["first"]
+    server.requests.clear()
+    _judge(tmp_path, ("fair",), verdicts=tmp_path / "default.jsonl")
+    assert [b["max_tokens"] for b in server.requests] == [1024, 1024]
+
+
+def test_judge_runs_rows_and_judges_at_the_same_time(server: FakeServer, tmp_path: Path) -> None:
+    # Each call waits until a second call arrives, so the run fails unless two calls overlap.
+    both = threading.Barrier(2, timeout=10)
+
+    def answer_in_pairs(model: str, prompt: str) -> str:
+        both.wait()
+        return _judge_answers(model, prompt)
+
+    server.respond = answer_in_pairs
+    rewrites = _judge_input(tmp_path, SOURCES)
+    across_rows = tmp_path / "rows-verdicts.jsonl"
+    workers = ("--workers", "2")
+    cli.main(
+        ["judge", "--judge", "u", "fair", *workers, "--verdicts", str(across_rows), str(rewrites)]
+    )
+    assert sorted(r["row"] for r in _rows(across_rows)) == [0, 1]
+    one_row = _judge_input(tmp_path, SOURCES[:1])
+    across_judges = tmp_path / "judges-verdicts.jsonl"
+    judges = ("--judge", "u", "fair", "--judge", "u", "first")
+    cli.main(["judge", *judges, *workers, "--verdicts", str(across_judges), str(one_row)])
+    assert _rows(across_judges)[0]["verdicts"] == {"fair": ["A", "B"], "first": ["A", "A"]}
+
+
+def test_judge_limits_each_group_to_its_first_sources(server: FakeServer, tmp_path: Path) -> None:
+    server.respond = _judge_answers
+    row: dict[str, object] = {"rewrite": "CANDIDATE", "reference": "REF"}
+    rows = [
+        row | {"kind": "k", "n": n, "source": f"Source {i}."}
+        for i in range(3)
+        for n in (1, 2)
+        if (n, i) != (2, 2)
+    ]  # group (k, 1) has sources 0, 1, 2 and group (k, 2) has sources 0, 1, interleaved
+    rewrites = _write_jsonl(tmp_path / "rows.jsonl", rows)
+    verdicts = tmp_path / "verdicts.jsonl"
+    args = ["judge", "--judge", "u", "fair", "--verdicts", str(verdicts), str(rewrites)]
+    cli.main([*args, "--limit-per-group", "1"])
+    assert sorted((r["n"], r["source"]) for r in _rows(verdicts)) == [
+        (1, "Source 0."),
+        (2, "Source 0."),
+    ]
+    cli.main([*args, "--limit-per-group", "2"])  # a larger limit resumes and adds sources
+    assert sorted(r["row"] for r in _rows(verdicts)) == [0, 1, 2, 3]
 
 
 def test_judge_rejects_unsafe_arguments(server: FakeServer, tmp_path: Path) -> None:
@@ -425,3 +520,12 @@ def test_judge_rejects_unsafe_arguments(server: FakeServer, tmp_path: Path) -> N
         _judge(tmp_path, ("same", "same"))
     with pytest.raises(SystemExit, match="overwrite the input"):
         _judge(tmp_path, ("fair",), verdicts=tmp_path / "rows.jsonl")
+    rewrites = _judge_input(tmp_path, SOURCES)
+    for model, body, error in (("other", "{}", "no --judge names"), ("fair", "[1]", "JSON object")):
+        with pytest.raises(SystemExit, match=error):
+            cli.main(
+                [
+                    *("judge", "--judge", "u", "fair", "--judge-extra-body", model, body),
+                    *("--verdicts", str(tmp_path / "v.jsonl"), str(rewrites)),
+                ]
+            )

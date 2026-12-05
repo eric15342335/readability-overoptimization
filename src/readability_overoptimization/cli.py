@@ -10,10 +10,12 @@ checkpoint evaluations alike.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import groupby, product
 from operator import itemgetter
 from pathlib import Path
@@ -64,7 +66,7 @@ def check_settings(out: Path, settings: dict[str, Any]) -> None:
     side = out.with_name(out.name + ".settings.json")
     old = json.loads(side.read_text(encoding="utf-8")) if side.exists() else None
     if out.exists() and out.stat().st_size and old != settings:
-        msg = f"{out} was written with other settings ({old}, now {settings}); use a new --out"
+        msg = f"{out} was written with other settings ({old}, now {settings}); use a new file"
         raise ValueError(msg)
     side.write_text(json.dumps(settings) + "\n", encoding="utf-8")
 
@@ -292,25 +294,94 @@ def judge(args: argparse.Namespace) -> None:
     letter in both orders (the judge picked by position). Writes undefined values as null.
 
     Each verdict row keeps the input line index ``row`` and ``source`` for joins. Appends to
-    ``--verdicts`` and skips judged rows, so a killed run resumes.
+    ``--verdicts`` and skips judged rows, so a killed run resumes. Up to ``--workers`` judge calls
+    run at the same time, so rows can land in the file out of input order. The settings file next
+    to ``--verdicts`` holds the SHA-256 of the input file, the judges and their request settings,
+    and a run with any of them changed refuses to resume.
+
+    With ``--limit-per-group N``, only the first N rows of each (kind, n) group in the input file
+    are judged. Every source appears once in a group, so these are its first N sources.
     """
     models = [model for _, model in args.judge]
     if len(set(models)) < len(models):
         raise SystemExit("judge: give each --judge a distinct MODEL name")
     if args.verdicts.resolve() == args.rewrites.resolve():
         raise SystemExit("judge: --verdicts would overwrite the input file")
+    bodies = _extra_bodies(args.judge_extra_body or [], models)
+    check_settings(
+        args.verdicts,
+        {
+            "rewrites_sha256": hashlib.sha256(args.rewrites.read_bytes()).hexdigest(),
+            "judges": models,
+            "max_tokens": args.max_tokens,
+            "extra_body": bodies,
+        },
+    )
     judges = [(llm.client(url), model) for url, model in args.judge]
+    extra = {model: {"max_tokens": args.max_tokens} | bodies.get(model, {}) for model in models}
     recs = _judged_rows(args.verdicts, models)
     done = {rec["row"]: rec["source"] for rec in recs}
+    todo: dict[int, dict[str, Any]] = {}
+    seen: dict[tuple[str, int], int] = {}  # rows read so far in each (kind, n) group
+    for i, r in enumerate(_jsonl(args.rewrites)):
+        if done.get(i, r["source"]) != r["source"]:
+            raise SystemExit(f"judge: {args.verdicts} judged another input; use a new file")
+        group = (r.get("kind", ""), r.get("n", 0))
+        seen[group] = seen.get(group, 0) + 1
+        if i not in done and (args.limit_per_group is None or seen[group] <= args.limit_per_group):
+            todo[i] = r
     with args.verdicts.open("a", encoding="utf-8") as f:
-        for i, r in enumerate(_jsonl(args.rewrites)):
-            if done.get(i, r["source"]) != r["source"]:
-                raise SystemExit(f"judge: {args.verdicts} judged another input; use a new file")
-            if i not in done:
-                recs.append(_verdict_row(judges, i, r))
-                f.write(_dumps(recs[-1]) + "\n")
-                f.flush()
+        for rec in _verdict_rows(judges, todo, extra, args.workers):
+            recs.append(rec)
+            f.write(_dumps(recs[-1]) + "\n")
+            f.flush()
     _print_panel_summaries(recs, models)
+
+
+def _extra_bodies(pairs: list[list[str]], models: list[str]) -> dict[str, dict[str, Any]]:
+    """Read each ``--judge-extra-body MODEL JSON`` pair as a JSON object for that judge."""
+    bodies = {}
+    for model, text in pairs:
+        if model not in models:
+            raise SystemExit(f"judge: --judge-extra-body names {model}, which no --judge names")
+        body = json.loads(text)
+        if not isinstance(body, dict):
+            raise SystemExit(f"judge: the --judge-extra-body of {model} is not a JSON object")
+        bodies[model] = body
+    return bodies
+
+
+def _verdict_rows(
+    judges: list[tuple[OpenAI, str]],
+    todo: dict[int, dict[str, Any]],
+    extra: dict[str, dict[str, Any]],
+    workers: int,
+) -> Iterator[dict[str, Any]]:
+    """Judge every row in ``todo`` with every judge, running ``workers`` judge tasks at a time.
+
+    One task asks one judge about one row, in both orders. ``extra`` holds the request settings
+    of each judge. Yields the verdict row of an input row as soon as all its judges have answered,
+    so the rows can come out of input order. If a task fails, the tasks that have not started are
+    cancelled, and the error goes to the caller.
+    """
+    letters: dict[int, dict[str, tuple[str | None, str | None]]] = {}
+    with ThreadPoolExecutor(workers) as pool:
+        tasks = {
+            pool.submit(
+                llm.verdicts, cl, model, r["source"], r["rewrite"], r["reference"], **extra[model]
+            ): (i, model)
+            for i, r in todo.items()
+            for cl, model in judges
+        }
+        try:
+            for task in as_completed(tasks):
+                i, model = tasks[task]
+                letters.setdefault(i, {})[model] = task.result()
+                if len(letters[i]) == len(judges):
+                    answers = letters.pop(i)
+                    yield _verdict_row(i, todo[i], {m: answers[m] for _, m in judges})
+        finally:
+            pool.shutdown(cancel_futures=True)
 
 
 def _print_panel_summaries(recs: list[dict[str, Any]], models: list[str]) -> None:
@@ -322,12 +393,10 @@ def _print_panel_summaries(recs: list[dict[str, Any]], models: list[str]) -> Non
         print(_dumps({"kind": kind, "n": n} | panel_summary(group, models)))
 
 
-def _verdict_row(judges: list[tuple[OpenAI, str]], i: int, r: dict[str, Any]) -> dict[str, Any]:
-    """Judge input row ``i`` with every judge in both orders and take the panel vote."""
-    letters = {
-        model: llm.verdicts(cl, model, r["source"], r["rewrite"], r["reference"])
-        for cl, model in judges
-    }
+def _verdict_row(
+    i: int, r: dict[str, Any], letters: dict[str, tuple[str | None, str | None]]
+) -> dict[str, Any]:
+    """Build the verdict row of input row ``i`` from every judge's letters and the panel vote."""
     panel = llm.panel_vote([llm.win_score(*pair) for pair in letters.values()])
     rec = {"row": i, "kind": r.get("kind", ""), "n": r.get("n", 0), "source": r["source"]}
     return rec | {"panel": panel, "verdicts": letters}
@@ -435,6 +504,22 @@ def main(argv: list[str] | None = None) -> None:
     j.add_argument(
         "--verdicts", type=Path, required=True, help="jsonl of every judge's letters; resumed"
     )
+    j.add_argument(
+        "--judge-extra-body",
+        nargs=2,
+        action="append",
+        metavar=("MODEL", "JSON"),
+        help="JSON object merged into every request to judge MODEL, for example "
+        '{"chat_template_kwargs": {"enable_thinking": false}}; repeat per judge',
+    )
+    j.add_argument(
+        "--max-tokens",
+        type=int,
+        default=1024,
+        help="answer length cap per judge call; thinking tokens count toward it",
+    )
+    j.add_argument("--workers", type=int, default=8, help="judge calls that run at the same time")
+    j.add_argument("--limit-per-group", type=int, help="judge only the first N rows per (kind, n)")
     j.add_argument("rewrites", type=Path)
     j.set_defaults(func=judge)
 
