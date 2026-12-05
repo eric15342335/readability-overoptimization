@@ -6,8 +6,8 @@ Newest session first. Older entries are condensed; git history has the full text
 
 | Question | Answer |
 |----------|--------|
-| Where am I? | run_plan.md Phase 2 (check runs) on the C550 at SSH port <port-5>; Phase 3 code landed |
-| Where am I going? | Steps 2.4 and 2.7, then Stage A (6 arms) and its gate, then Stage B (20 arms) |
+| Where am I? | run_plan.md Stage A (4.1 to 4.3) running on the C550 at SSH port <port-5> |
+| Where am I going? | Stage A gate, then Stage B (18 arms) and the evaluation lanes |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
 | What have I done? | Below |
@@ -58,6 +58,28 @@ Newest session first. Older entries are condensed; git history has the full text
   command that contains that text blocks the queue from starting (it matched itself once).
 - Phase 3 evaluation code is committed and copied to the node: `eval_checkpoints.sh`,
   `eval_queue.sh`, `sample_pi0.sh`, `evaluate --references`, concurrent `judge`, NLI options.
+- Stall kill (step 2.4): the first test froze the trainer driver with `kill -STOP`. The queue logged
+  the stall after 3 minutes and relaunched, but 5 `ray::TaskRunnerV1.run` workers survived the kill
+  and the queue's own stop: Ray had moved them into their own process groups. Before the kill, the
+  trainer actor had kept training and saved `global_step_10`, which the relaunch resumed from. Fixed
+  in ea3c004: the queue kills the job's whole session. The repeat test left none of the run's 201
+  processes alive, and card 0 went back to its idle 879 MB.
+- Eval check (step 2.7, card 7, 20 dev sources, check run `unbounded` seed 1): 537 s for pi_0 plus
+  steps 10 and 20, merges and server starts included. KL to pi_0: step 10 5.08 nats (SE 0.40),
+  step 20 36.8 nats (SE 2.55); pi_0 against itself 0.0; the cross-server null (base weights on both
+  ports) exactly 0.0 on all 20 rows. Mean FKGL of the rewrites: pi_0 9.79, step 10 8.81, step 20 7.24
+  (sources 14.36); length ratio 0.93 to 0.98; step-20 text still reads as a faithful simplification.
+  One evaluation lane peaks at 48.9 GB of host memory, so 4 arms and 2 lanes need about 1,014 GB,
+  under the 1,051 GB rule.
+- The large 3-class NLI model has its hub-cache shim (added by hand with `models`' commands, since
+  `provision.sh` would also restage the policy weights in use).
+- Step 5.1: the existing `results/pi0-dev-n1.jsonl` (2026-12-02) serves as the fixed pi_0 reference
+  file: one rewrite per dev source, 200 sources, none truncated.
+- Stage A launched at 19:08 under `checkpoints/sweep-v1` with `MANIFEST.txt` (commit ea3c004; node
+  files checked equal to it by SHA-256): the first 8 jobs of `sweep.txt`, not 6, so both waves of 4
+  are full. The gate evaluation runs the two seed-1 arms at steps 10, 20, 30, 60, 90, 180 and 300
+  (LIMIT 200) on cards 6 and 7 into `checkpoints-check/stageA-eval/`; the early steps were added
+  because KL already reaches 37 nats at step 20. pi_0 itself goes to `results/pi0-eval/`.
 
 ## 2026-12-02: Plan cleanup
 
