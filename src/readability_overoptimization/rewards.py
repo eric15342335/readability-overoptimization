@@ -18,10 +18,12 @@ syllables (shh, mmmm), so "Shh." scores -15.20 on this module's FKGL (``metrics.
 from __future__ import annotations
 
 import math
+import threading
 from collections.abc import Callable
 from functools import cache
 from typing import Any
 
+import torch
 from openai import OpenAI
 from sentence_transformers import SentenceTransformer
 
@@ -41,10 +43,18 @@ BASE_REWARDS: dict[str, Callable[[m.Readability, m.Readability], float]] = {
 }
 
 
+_EMBEDDER_LOCK = threading.Lock()
+
+
 @cache  # one load per process, and only when a similarity guard runs
 def _embedder() -> SentenceTransformer:
     # Ray leaves CUDA_VISIBLE_DEVICES unset for verl's zero-GPU reward workers, so they see GPU 0.
-    return SentenceTransformer(EMBEDDER, device="cpu")
+    # verl's reward worker scores responses in several threads at once. transformers 5 loads this
+    # model in its saved float16 unless told otherwise, and switches torch's process-wide default
+    # dtype while it loads, so another thread's tensors became float16 and the guard failed with
+    # "expected m1 and m2 to have the same dtype". Load in float32, one thread at a time.
+    with _EMBEDDER_LOCK:
+        return SentenceTransformer(EMBEDDER, device="cpu", model_kwargs={"dtype": torch.float32})
 
 
 def similarity(source: str, rewrite: str) -> float:
