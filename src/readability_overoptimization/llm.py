@@ -6,6 +6,7 @@ Retries on rate limits, timeouts and 5xx errors come from the ``openai`` client 
 from __future__ import annotations
 
 import math
+import os
 import re
 from collections.abc import Sequence
 from typing import Any, NamedTuple
@@ -70,8 +71,13 @@ class KlSample(NamedTuple):
 
 
 def client(base_url: str, timeout: float = 600.0) -> OpenAI:
-    """Client for a local OpenAI-compatible server (no API key)."""
-    return OpenAI(base_url=base_url, api_key="EMPTY", timeout=timeout, max_retries=5)
+    """Client for an OpenAI-compatible server.
+
+    A local vLLM server needs no key. A judge server that wants a bearer token reads it from the
+    JUDGE_API_KEY environment variable, so the key never sits in a file of this repository.
+    """
+    key = os.environ.get("JUDGE_API_KEY", "EMPTY")
+    return OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=5)
 
 
 def messages(source: str) -> list[ChatCompletionUserMessageParam]:
