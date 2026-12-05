@@ -40,3 +40,4 @@ Thumbs.db
 # Reference papers: re-download with `uv run python scripts/fetch_papers.py`
 proposal/papers/*.pdf
 proposal/papers/*.html
+.env
