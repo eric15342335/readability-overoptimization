@@ -63,6 +63,20 @@ Diagnosis notes for next time: the container has no `CAP_SYS_PTRACE`, so py-spy 
 a stack. Use `/proc/<pid>/stat` fields 14 and 15 twice a few seconds apart instead: CPU that climbs
 means a spin, CPU that stands still means a real deadlock.
 
+## Arms on one node must not share a weight-sync socket
+
+verl passes new weights from the trainer to vLLM through a ZeroMQ socket named
+`/tmp/rl-colocate-zmq-<Ray job id>-replica-0-rank-0.sock`. Every arm starts its own Ray cluster, and
+the first job of a fresh Ray cluster always gets the job id `01000000`, so all arms on a node used
+the same path. On 2026-12-05, with four arms running, one crashed in `rebuild_ipc` with
+`TypeError: 'str' object is not callable`. The quieter failure is worse: an arm can receive
+another arm's weights and generate from the wrong policy without any error. Any results from arms
+that ran side by side before this fix, including the 2026-12-01 pilot sweep, may be mixed this way.
+
+The fix: `provision.sh`'s `zmq_tag` step patches verl to append `$VERL_ZMQ_TAG` to the job id on
+both sides, and `run_arm.sh` sets `VERL_ZMQ_TAG=-card<device>`. To check it on a running node,
+`ls /tmp/rl-colocate-zmq-*` during a weight sync should show one path per card.
+
 ## Relaunching a run does nothing if its checkpoints are still there
 
 verl resumes from the last checkpoint in `trainer.default_local_dir`, and `train_grpo.sh` derives

@@ -101,6 +101,33 @@ verl_metax() {
     command -v verl-metax-ppo
 }
 
+# verl names the socket that carries new weights from the trainer to vLLM after the Ray job id. Each
+# arm starts its own Ray cluster, and the first job of a fresh cluster always gets id 01000000, so
+# arms running side by side on one node share one socket path. On 2026-12-05 one arm crashed with
+# "'str' object is not callable" in rebuild_ipc; worse, an arm can load another arm's weights and
+# raise no error at all. run_arm.sh sets VERL_ZMQ_TAG to the arm's card, and this patch appends it
+# to the job id on both the sending and the receiving side.
+zmq_tag() {
+    python3 - << 'EOF'
+import pathlib
+
+import verl
+
+root = pathlib.Path(verl.__file__).parent / "workers/rollout/vllm_rollout"
+for name, old in {
+    "vllm_rollout.py": "job_id = ray.get_runtime_context().get_job_id()",
+    "vllm_async_server.py": 'os.environ["VERL_RAY_JOB_ID"] = ray.get_runtime_context().get_job_id()',
+}.items():
+    new = old + ' + os.environ.get("VERL_ZMQ_TAG", "")'
+    path = root / name
+    text = path.read_text()
+    if new not in text:
+        assert text.count(old) == 1, f"{name}: expected one '{old}', found {text.count(old)}"
+        path.write_text(text.replace(old, new))
+    print("zmq tag patched:", path)
+EOF
+}
+
 # sglang asks for the distribution "flashinfer_python"; the image installs the same wheel under the
 # name "flashinfer". Only the metadata name differs, so record the installed version under the name
 # sglang looks up rather than installing a second copy.
@@ -193,6 +220,7 @@ trap save_log EXIT
     step nltk nltk
     step python_packages python_packages
     step verl_metax verl_metax
+    step zmq_tag zmq_tag
     step flashinfer_name flashinfer_name
     step models models
     step datasets datasets

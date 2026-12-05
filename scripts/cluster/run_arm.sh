@@ -25,6 +25,8 @@ cd "$(dirname "$0")/../.."
 source "$profile"
 # MACA_VISIBLE_DEVICES as well as CUDA_VISIBLE_DEVICES: the MetaX runtime reads its own name first.
 export MACA_VISIBLE_DEVICES=$device CUDA_VISIBLE_DEVICES=$device
+# Gives this arm its own weight-sync socket; provision.sh's zmq_tag step explains why.
+export VERL_ZMQ_TAG=-card$device
 export MODEL=${MODEL:-$RAM_DIR/Qwen3-1.7B} DATA=${DATA:-data}
 export KIND=$kind SEED=$seed
 export STEPS=${STEPS:-300} SAVE_FREQ=${SAVE_FREQ:-10}
