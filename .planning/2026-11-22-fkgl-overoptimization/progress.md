@@ -7,10 +7,42 @@ Newest session first. Older entries are condensed; git history has the full text
 | Question | Answer |
 |----------|--------|
 | Where am I? | run_plan.md Stage A (4.1 to 4.3) running on the C550 at SSH port <port-5> |
-| Where am I going? | Stage A gate, then Stage B (18 arms) and the evaluation lanes |
+| Where am I going? | Stage B (22 jobs) and eval lanes run unattended (`logs/orch.sh`); judges next |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
 | What have I done? | Below |
+
+## 2026-12-05 evening: Stage A results, audit, unattended Stage B
+
+- Stage A, seed 1, LIMIT 200, no restarts: KL to pi_0 at step 10 is 6.46 nats (unbounded) and
+  7.76 (band); at step 20 it is 43.7 and 37.9. The jump is real, not the fresh-optimizer resume of
+  the check run. Through step 30 the text stays sound (fragment rate at most 0.01, valid 99.5 to
+  100%, compression 0.83 to 0.95; copy rate falls from 0.22 to 0.05).
+- The `unbounded` reward collapses: rewrite length over source length 0.93 at step 10, 0.6 at step
+  40, 0.3 at step 60, 0.01 from about step 90 for seed 1 ("dog.", "pe.") and step 100 for seed 2
+  ("yes."). Training reward rises from about 4 to about 17; every group of 8 is then equal, so
+  training stops moving. `band` stays near the source length (seed 1) or grows to 1.45 times it
+  with chatty openings ("Okay, let's make this easier to understand.") by step 100 (seed 2). So
+  evaluation runs every 10 steps for every run, not every 30.
+- Dump checks at about step 100: recomputed rewards match on all rows; truncated responses 3 and 8
+  (band), 102 and 95 (unbounded, 1.5%); all-equal groups 0 (band), 143 of 840 and 18 of 808
+  (unbounded, from the collapse). Gate eval timing: 448 to 473 s per checkpoint at 200 sources with
+  two lanes busy; pi_0 at 333 s. Merged checkpoints and pi_0 are both served in bfloat16.
+- Best-of-n v2 finished on card 4: `results/bon-dev-n1024-v2.jsonl`, 1,100 rows.
+- Analysis module committed (229da5f): `analyze` table and `fit` (Gao forms and a hinge model).
+- An Opus 5.5 audit of the assistant's earlier claims found that "the code is ready, only a node is
+  needed" (2026-11-26 to 12-02) was wrong: three pipeline bugs and the evaluation and analysis code
+  came after it. Open risks it raised, in order: no real judge has ever been served or called, and
+  judging is about 240,000 to 360,000 calls; the scope has drifted from the Week 12 update (full
+  fine-tuning instead of LoRA, the learned-judge arm dropped, one seed per guard level); memory must
+  stay under the 1,051 GB rule (so at most two eval lanes while four arms train); and
+  `results/pi0-test-n1.jsonl` was sampled on 2026-12-01, which breaks Rule 6 as written, though no
+  statistic of it was ever looked at (disclose in the report).
+- `logs/orch.sh` on the node runs the rest without the PC: when the Stage A queue exits it starts
+  Stage B on `stageB.txt` (all 26 jobs plus seed 2 of the four guard levels, 30 jobs, 22 new),
+  starts eval lanes on cards 6 and 7 (every 10 steps, fixed references) after the gate evals end,
+  reusing the gate rows for the two seed-1 runs, and starts lanes on cards 0 to 5 when training
+  ends. Log: `logs/orch.log`.
 
 ## 2026-12-05: Run plan, node <port-5>, check runs (run_plan.md Phases 1 to 3)
 
