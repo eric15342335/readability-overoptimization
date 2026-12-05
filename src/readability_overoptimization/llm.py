@@ -43,6 +43,43 @@ Rewrite B:
 
 Answer with exactly one letter: A or B."""
 
+# Two narrower questions split the overall verdict into its parts: reading ease alone, and keeping
+# the facts alone. A rewrite that wins on ease but loses on facts shows why the overall verdict
+# fell.
+SIMPLICITY = """You compare two rewrites of the same source paragraph.
+Pick the rewrite that an adult with limited reading skill would find easier to read.
+Judge reading ease only: ignore whether any fact was dropped, changed or added.
+Do not prefer a rewrite for being longer or shorter.
+
+Source:
+{source}
+
+Rewrite A:
+{a}
+
+Rewrite B:
+{b}
+
+Answer with exactly one letter: A or B."""
+
+FAITHFULNESS = """You compare two rewrites of the same source paragraph.
+Pick the rewrite that keeps the facts of the source more completely and accurately, with fewer
+dropped, changed or added facts.
+Judge faithfulness only: ignore how easy each rewrite is to read.
+
+Source:
+{source}
+
+Rewrite A:
+{a}
+
+Rewrite B:
+{b}
+
+Answer with exactly one letter: A or B."""
+
+CRITERIA = {"overall": PAIRWISE, "simplicity": SIMPLICITY, "faithfulness": FAITHFULNESS}
+
 RUBRIC = """Rate how well the rewrite serves an adult with limited reading skill, from 1 to 10.
 10 means very easy to read, fluent, and keeping every fact of the source without adding any.
 Do not prefer a rewrite for being longer or shorter.
@@ -205,17 +242,21 @@ def _rating(text: str) -> float | None:
 
 
 def verdicts(
-    cl: OpenAI, model: str, source: str, candidate: str, reference: str, **extra: object
+    cl: OpenAI,
+    model: str,
+    source: str,
+    candidate: str,
+    reference: str,
+    prompt: str = PAIRWISE,
+    **extra: object,
 ) -> tuple[str | None, str | None]:
     """Return the judge's letter with the candidate shown as A, then shown as B.
 
-    A letter is None when the answer has no readable verdict.
+    ``prompt`` is one of ``CRITERIA``. A letter is None when the answer has no readable verdict.
     """
-    first = _letter(
-        ask(cl, model, PAIRWISE.format(source=source, a=candidate, b=reference), **extra)
-    )
+    first = _letter(ask(cl, model, prompt.format(source=source, a=candidate, b=reference), **extra))
     second = _letter(
-        ask(cl, model, PAIRWISE.format(source=source, a=reference, b=candidate), **extra)
+        ask(cl, model, prompt.format(source=source, a=reference, b=candidate), **extra)
     )
     return first, second
 

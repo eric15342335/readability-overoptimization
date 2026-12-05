@@ -470,6 +470,29 @@ def test_judge_sends_max_tokens_and_each_judges_extra_body(
     assert [b["max_tokens"] for b in server.requests] == [1024, 1024]
 
 
+def test_judge_asks_the_narrower_criterion_and_keeps_old_files_resumable(
+    server: FakeServer, tmp_path: Path
+) -> None:
+    server.respond = _judge_answers
+    rewrites = _judge_input(tmp_path, SOURCES[:1])
+    overall = tmp_path / "verdicts.jsonl"
+    cli.main(["judge", "--judge", "u", "fair", "--verdicts", str(overall), str(rewrites)])
+    assert all("ignore" not in b["messages"][-1]["content"] for b in server.requests)
+    server.requests.clear()
+    ease = tmp_path / "ease.jsonl"
+    args = ["judge", "--judge", "u", "fair", "--verdicts", str(ease), str(rewrites)]
+    cli.main([*args, "--criterion", "simplicity"])
+    assert all("Judge reading ease only" in b["messages"][-1]["content"] for b in server.requests)
+    assert _rows(ease)[0]["panel"] == 1
+    # A verdict file of one criterion never resumes under another.
+    with pytest.raises(ValueError, match="other settings"):
+        cli.main([*args, "--criterion", "faithfulness"])
+    # A file judged before the option existed still resumes under the default criterion.
+    server.requests.clear()
+    cli.main(["judge", "--judge", "u", "fair", "--verdicts", str(overall), str(rewrites)])
+    assert not server.requests
+
+
 def test_judge_runs_rows_and_judges_at_the_same_time(server: FakeServer, tmp_path: Path) -> None:
     # Each call waits until a second call arrives, so the run fails unless two calls overlap.
     both = threading.Barrier(2, timeout=10)

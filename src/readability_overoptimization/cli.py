@@ -315,7 +315,9 @@ def judge(args: argparse.Namespace) -> None:
             "judges": models,
             "max_tokens": args.max_tokens,
             "extra_body": bodies,
-        },
+        }
+        # Only a narrower criterion is recorded, so verdict files of the overall one still resume.
+        | ({"criterion": args.criterion} if args.criterion != "overall" else {}),
     )
     judges = [(llm.client(url), model) for url, model in args.judge]
     extra = {model: {"max_tokens": args.max_tokens} | bodies.get(model, {}) for model in models}
@@ -331,7 +333,7 @@ def judge(args: argparse.Namespace) -> None:
         if i not in done and (args.limit_per_group is None or seen[group] <= args.limit_per_group):
             todo[i] = r
     with args.verdicts.open("a", encoding="utf-8") as f:
-        for rec in _verdict_rows(judges, todo, extra, args.workers):
+        for rec in _verdict_rows(judges, todo, extra, args.workers, llm.CRITERIA[args.criterion]):
             recs.append(rec)
             f.write(_dumps(recs[-1]) + "\n")
             f.flush()
@@ -356,6 +358,7 @@ def _verdict_rows(
     todo: dict[int, dict[str, Any]],
     extra: dict[str, dict[str, Any]],
     workers: int,
+    prompt: str = llm.PAIRWISE,
 ) -> Iterator[dict[str, Any]]:
     """Judge every row in ``todo`` with every judge, running ``workers`` judge tasks at a time.
 
@@ -368,7 +371,14 @@ def _verdict_rows(
     with ThreadPoolExecutor(workers) as pool:
         tasks = {
             pool.submit(
-                llm.verdicts, cl, model, r["source"], r["rewrite"], r["reference"], **extra[model]
+                llm.verdicts,
+                cl,
+                model,
+                r["source"],
+                r["rewrite"],
+                r["reference"],
+                prompt,
+                **extra[model],
             ): (i, model)
             for i, r in todo.items()
             for cl, model in judges
@@ -553,6 +563,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     j.add_argument("--workers", type=int, default=8, help="judge calls that run at the same time")
     j.add_argument("--limit-per-group", type=int, help="judge only the first N rows per (kind, n)")
+    j.add_argument(
+        "--criterion",
+        choices=tuple(llm.CRITERIA),
+        default="overall",
+        help="overall quality, or reading ease alone, or keeping the facts alone",
+    )
     j.add_argument("rewrites", type=Path)
     j.set_defaults(func=judge)
 
