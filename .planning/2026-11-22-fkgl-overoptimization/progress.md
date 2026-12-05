@@ -6,11 +6,58 @@ Newest session first. Older entries are condensed; git history has the full text
 
 | Question | Answer |
 |----------|--------|
-| Where am I? | Phase 2 (pilot). GRPO runs on the C550; the cluster work is committed |
-| Where am I going? | Pilot runs, then the Phase 3 /goal gate, then unattended sweeps by 2026-12-20 |
+| Where am I? | run_plan.md Phase 2 (check runs) on the C550 at SSH port <port-5>; Phase 3 code landed |
+| Where am I going? | Steps 2.4 and 2.7, then Stage A (6 arms) and its gate, then Stage B (20 arms) |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
 | What have I done? | Below |
+
+## 2026-12-05: Run plan, node <port-5>, check runs (run_plan.md Phases 1 to 3)
+
+- run_plan.md version 2 is committed after blind reviews by GPT-6.2 Sol and Gemini 4 Neon (high
+  effort); its review log records each finding.
+- Node: `grpo-training--<instance-id>`, SSH port <port-5>, 8 C550 cards, container memory
+  limit 1,502 GB, verl image (MACA 3.8, verl 0.9.0, vLLM 0.23.0). Port <port-4> ran an image without
+  verl and was abandoned. `provision.sh` ends in PROVISION OK with 67 tests passing; the verl
+  contract test passes on the node.
+- Data audit (step 1.4): 3,600 / 200 / 300 rows; no article and no source text is shared between
+  splits; `rl.parquet` has 2 repeated paragraphs (3,598 unique sources).
+- Two bugs found by the first check run and fixed before any real arm:
+  1. All concurrent arms shared one weight-sync socket, because each arm's fresh Ray cluster gives
+     its first job the id 01000000. One arm crashed in `rebuild_ipc`; arms could also have loaded
+     each other's weights silently. Fixed by the `zmq_tag` provision step and `VERL_ZMQ_TAG` in
+     `run_arm.sh` (AGENTS.md). The 2026-12-01 pilot sweep ran arms side by side and is suspect.
+  2. The similarity guard's embedder loaded in float16 under transformers 5.8, and the reward
+     worker's threads then failed with "expected m1 and m2 to have the same dtype". Fixed by loading
+     it in float32 under a lock (`rewards.py`).
+- Check run 2 (`checkpoints-check/run2`; unbounded g0, band g0, unbounded g4, band g0 with KL 0.05;
+  10 steps, 4 at once), after both fixes:
+  - All 4 arms reached step 10, and later step 20 after a resume.
+  - Socket paths differ per card (`/tmp/rl-colocate-zmq-01000000-cardN-...`).
+  - The reward recomputed locally from the rollout dumps matches verl's score on all 2,080 checked
+    samples, including 160 from the guard arm.
+  - No response hit the 384-token cap (longest 213 tokens). verl's `response_length/clip_ratio`
+    reads 1/64 at most steps anyway, so it is not a truncation measure here; use the dumps.
+  - Prompt groups with 8 equal rewards: 0 of 80 per arm, 1 of 80 in the guard arm.
+  - Seed-1 arms see identical step-1 prompts.
+  - `actor/kl_loss` is 0.0012 to 0.0014 at step 1 and 0.007 to 0.07 at step 10; the KL arm logs
+    `kl_coef` 0.05; every loss and gradient norm is finite; validation `valid` is 1.0 and
+    `truncated` 0.0.
+  - Times with 4 arms at once: about 14 s per training step, 5 to 9 s per validation pass, 8 to
+    12 s per checkpoint save, about 40 s for step 1 after start-up. A 300-step arm should take about
+    1.5 hours.
+  - Peak host memory (`memory.current`) with 4 arms was 916 GB, about 229 GB per arm; Ray keeps
+    about 150 idle worker processes per arm. By the plan's 70% rule (1,051 GB), the sweep runs 4
+    arms at a time.
+- Resume (step 2.5): every arm logged "Resuming from" its step-10 checkpoint, trained steps 11 to 20,
+  and exited 0. A second run with the same `STEPS` skipped all 4 runs and exited 0 at once.
+- Ray starts its worker processes (`ray::IDLE`, `ray::RewardLoopWorker` and others) in their own
+  process groups, so the queue's group kill does not reach them directly. They exited at every
+  normal end; step 2.4 checks them after a stall kill.
+- The queue's start-up guard looks for `trainer.experiment_name=` in any command line, so an SSH
+  command that contains that text blocks the queue from starting (it matched itself once).
+- Phase 3 evaluation code is committed and copied to the node: `eval_checkpoints.sh`,
+  `eval_queue.sh`, `sample_pi0.sh`, `evaluate --references`, concurrent `judge`, NLI options.
 
 ## 2026-12-02: Plan cleanup
 
