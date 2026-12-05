@@ -12,6 +12,32 @@ Newest session first. Older entries are condensed; git history has the full text
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
 | What have I done? | Below |
 
+## 2026-12-05 night: first judged results, reviews, decisions
+
+- Judging runs on the PC through `scripts/judge.sh` (GLM-5.3-Flash, max reasoning effort, 8 calls at
+  most; `.env`, AGENTS.md). Measured: about 1.25 calls per second; every answer parsed.
+- Controls: obvious pairs ("dog." against pi_0, both directions) 10 of 10 right; pi_0 against pi_0
+  G = +0.22 on 100 pairs (one standard error is about 0.2).
+- Seed-1 RL, 100 dev sources per checkpoint (`.scratch/judge-test/`):
+  unbounded G -0.66, -2.39, -2.95, -5.30, -5.30 and band G -1.01, -2.45, -3.19, -2.95, -2.68 at
+  steps 10, 20, 30, 60, 90 (KL 6.5, 43.7, 107, 202, 71 and 7.8, 37.9, 87.6, 96.0, 75.2 nats).
+  Step-10 losses drop details pi_0 kept ("replacing Jillian Michaels").
+- Best-of-n by the proxy, 50 sources, KL bound 0 to 5.93 nats: unbounded G +0.36, +0.32, -0.20,
+  -0.28, -0.74, -0.44 and band +0.16, +0.32, -0.04, +0.04, -0.20, -0.32 at n = 1, 4, 16, 64, 256,
+  1024. Flat to n = 4, then down.
+- So P1's rise is not seen: G never beats pi_0, within the data so far. Gemini 4 Neon High
+  (`.scratch/neon-review2-report.md`) and an Opus research agent (`.scratch/research-*.md`) agree it
+  is expected for a hand-made proxy and a strong instruction-tuned pi_0 (Gao et al. with a poor
+  proxy; Laban et al. 2021; Tanprasert and Kauchak 2021; MO-GRPO 2509.22047). Accepted from the
+  reviews: dense steps 1 to 10 (4 runs, no code change, after Stage A in `orch2.sh`); best-of-n
+  extended to 200 sources on card 4 (same file, resumes); judge best-of-n against the same fixed pi_0
+  references as RL; split G into reading ease and faithfulness (`judge --criterion`, cc15852);
+  fit only before the collapse, where sequence KL folds back; judge a pruned set of checkpoints.
+  Rejected for now: a judge-reward arm (needs Qwen3-8B uploaded and a new reward path; future
+  work), lower learning-rate runs (the dense runs cover the gap first).
+- Humanizer work for related work (`.scratch/research-humanizer.md`): Smaug-Humanizer's early RL
+  dropped details and 400 steps degraded output, so it stopped at 200 with gates and a KL penalty.
+
 ## 2026-12-05 evening: Stage A results, audit, unattended Stage B
 
 - Stage A, seed 1, LIMIT 200, no restarts: KL to pi_0 at step 10 is 6.46 nats (unbounded) and
