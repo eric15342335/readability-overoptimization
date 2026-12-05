@@ -19,7 +19,7 @@ dest=$PROJECT_STORE/logs/$(hostname)
 mkdir -p "$dest"
 while true; do
     # -u so a growing log is recopied and a finished one is not; no match yet is not an error.
-    cp -pu "$WORK"/logs/*.log "$dest/" 2> /dev/null || true
+    cp -pu "$WORK"/logs/*.log "$WORK"/sweep-status.txt "$dest/" 2> /dev/null || true
     date -Is > "$dest/.last-sync"
     sleep 300
 done
