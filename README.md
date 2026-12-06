@@ -17,7 +17,7 @@ Current plan and status: [task_plan.md](.planning/2026-11-22-fkgl-overoptimizati
 | `scripts/lib.sh` | Shared shell helpers (wait for a vLLM server) |
 | `scripts/make_random_lora.py` | Untrained random LoRA adapter, used by the smoke test |
 | `scripts/setup_cuda_host.sh` | verl and vLLM environment for a CUDA host (3090 box or WSL2) |
-| `scripts/cluster/` | Push to an instance, install into a vendor image, stage a checkpoint in RAM |
+| `scripts/cluster/` | `up.sh` brings an instance up from the PC (it runs `provision.sh` there); `ssh.ps1` runs a command on it; `push.sh` copies the code; `run_arm.sh` trains one arm; `sweep_queue.py` and `eval_queue.sh` run the training sweep and the checkpoint scoring; `stage_model.sh` stages a model in RAM |
 | `configs/cluster/` | Profiles: `metax_c550.env` (training), `alibaba_zw810e.env` (judges), `local_3090.env` (development) |
 | `tests/` | Unit tests; `fakes.py` is an in-memory OpenAI-compatible server, so sampling, KL, best-of-n, evaluation and judging run without a GPU; `test_verl_contract.py` runs only where verl is installed |
 
@@ -37,14 +37,10 @@ uv run mypy && uv run pylint src scripts tests && uv run pyscn check src scripts
 
 ## Run on a cluster instance
 
-1. On the PC, in Git Bash: `PORT=<ssh-port> scripts/cluster/push.sh` (if using Git's ssh-agent, pass `SSH=/usr/bin/ssh`).
-2. On the server: `cd /root/readability && tar -xzf readability.tar.gz`.
-3. Install into the image without replacing its torch, vLLM or verl: `bash scripts/cluster/bootstrap.sh configs/cluster/metax_c550.env`.
-   - On the MetaX C550 image, if `apt` proposes minor `systemd`/`libx11` dependency upgrades, re-run with `ALLOW_DEPENDENCY_UPGRADES=1` after checking the list.
-   - If `github.com` or `huggingface.co` is unreachable from the node: push `en_core_web_sm-3.8.0-py3-none-any.whl` and prebuilt `data/` via `xfer.sh`, install `spacy>=3.8 textstat>=0.7.10 sentence-transformers>=5.0` under `/tmp/vendor-constraints.txt` + `pip install --no-deps -e .` (avoids the image's pre-existing `datasets 5.0.1`/`fsspec 2026.9.0` conflict), and upgrade `torchao>=0.16.0` with `--no-deps` (fixes `peft 0.21.0` vs `torchao 0.9.0`).
-   - Pre-cached models (`Qwen/Qwen3-0.6B`, `Alibaba-NLP/gte-modernbert-base`, `MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary`) are also saved under `MODEL_STORE` on the tenant network drive; copy or symlink them into `/root/models/` and `/root/.cache/huggingface/hub/` and run with `HF_HUB_OFFLINE=1`.
-4. Smoke test: `MODEL=/root/models/Qwen/Qwen3-0.6B HF_HUB_OFFLINE=1 bash scripts/smoke.sh configs/cluster/metax_c550.env`.
-5. Training run, for example: `MODEL=/root/models/Qwen/Qwen3-1.7B HF_HUB_OFFLINE=1 KIND=band GUARDS=2 SEED=3 bash scripts/train_grpo.sh configs/cluster/metax_c550.env`.
-6. Evaluate its checkpoints: `bash scripts/eval_checkpoints.sh configs/cluster/metax_c550.env $WORK/checkpoints/RUN_NAME`, then `readability-overoptimization judge --judge URL MODEL --verdicts verdicts.jsonl RUN_DIR/eval/eval.jsonl` (repeat `--judge` once per panel judge).
+1. On the PC, in Git Bash: `PORT=<ssh-port> scripts/cluster/up.sh`. It copies this repository to the instance, seeds the tenant drive the first time, and runs `scripts/cluster/provision.sh` there. That script installs into the image without replacing its torch, vLLM or verl, links the models on the tenant drive (`MODEL_STORE`) into `/root/models/` and the Hugging Face cache, and stages the policies in RAM. Every step is safe to run again. The first run needs the large files that git does not track (the datasets, the cmudict archive and the spaCy wheel) in `.scratch/`, the cluster toolkit folder in `TOOLKIT` (the script has a default), and the SSH key loaded in Git's ssh-agent. The header of `up.sh` explains the large files. To update only the code later, run `up.sh` again, or run `PORT=<ssh-port> scripts/cluster/push.sh` and then `cd /root/readability && tar -xzf readability.tar.gz` on the instance.
+2. Run commands from the PC with `.\scripts\cluster\ssh.ps1 <ssh-port> "<command>"`. Start each command with `cd /root/readability && source configs/cluster/metax_c550.env &&`, because a non-interactive SSH session does not load the image's environment.
+3. Smoke test: `MODEL=/root/models/Qwen/Qwen3-0.6B bash scripts/smoke.sh configs/cluster/metax_c550.env`.
+4. Train one arm (one reward setting and one seed) on card 0, for example, detached so that it survives the end of the SSH session: `cd /root/readability && GUARDS=2 setsid nohup bash scripts/cluster/run_arm.sh configs/cluster/metax_c550.env 0 band 3 > logs/arm.log 2>&1 < /dev/null &`. It trains the model staged in RAM with full fine-tuning; the header of `scripts/cluster/sweep_queue.py` shows how to run the whole sweep.
+5. Score its checkpoints on a free card: `MACA_VISIBLE_DEVICES=<card> CUDA_VISIBLE_DEVICES=<card> bash scripts/eval_checkpoints.sh configs/cluster/metax_c550.env $CKPT_DIR/<run name>`, where the profile sets `CKPT_DIR` on the tenant drive. The scores go to `$CKPT_DIR/<run name>/eval/eval.jsonl`. Copy that file to the PC with `PORT=<ssh-port> $TOOLKIT/lib/xfer.sh pull <remote path> <local path>` and judge it there with `scripts/judge.sh eval.jsonl`, which reads the judge API settings from `.env` (see `.env.example`). To score every finished run, use `scripts/cluster/eval_queue.sh` (its header shows the command).
 
-The RAM stager and transfer tool come from the cluster toolkit (`zju-connect-windows-amd64/lib/`) and are called in place, not copied into this repository.
+The RAM stager (`ram_stage.py`), the package helper (`server-packages.sh`) and the transfer tool (`xfer.sh`) come from the cluster toolkit (`zju-connect-windows-amd64/lib/`). They are not copied into this repository; `up.sh` and `push.sh` copy the first two to the instance.
