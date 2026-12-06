@@ -35,6 +35,22 @@ Newest session first. Older entries are condensed; git history has the full text
   100 pairs up to step 30), but they keep fewer facts from step 10 on. So the negative overall G
   comes from dropped facts. Under `unbounded`, reading ease itself rises and then falls, which is
   the P1 shape on the ease axis alone. Same-position answers stayed at or below 0.30 of pairs.
+- Test-set checkpoints (run plan 6.7 changed). Two options were on the table: a short fixed list
+  (pi_0, unbounded and band seed 1 at dense steps 1-10 and main steps 20, 30, 60, 300) or the plan's
+  dev G-peak rule (hold the node until about Dec 10). Gemini 4 Neon High reviewed both
+  (`.scratch/neon-testset-report.md`) and rejected both: the short list had no guard run, no KL run
+  and no second seed, and joined the dense runs onto the main runs although they are different runs
+  (step-10 KL: band seed 1 4.09 dense vs 7.76 main; unbounded 5.99 vs 6.46); the dev-peak rule picks
+  noise, since dev G only falls after step 1 (dense band seed 1: +0.24 at step 1, KL 0.002, down to
+  -0.82 at step 10). The author chose Neon's option C, cut from 61 to 51 checkpoints (no seed 3, no
+  KL 0.005): `test_manifest.txt`, committed at 13:02 before any test rewrite existed. Neon's rate
+  claim (0.625 verdicts per second) was wrong: 1.2 verdicts per second is counted from verdict
+  lines, each of which already holds both orders.
+- `results/pi0-test-n1.jsonl` audited: 600 rows (one per reward kind), 300 sources matching
+  `test.parquet`, 0 truncated, 0 `<think>`, 0 empty. Counts only; no text or score was read.
+- `logs/test_lanes.sh` on the node: on each card it waits for the dev lane to exit, then scores the
+  manifest with `DATA_FILE=data/test.parquet LIMIT=300` and the fixed pi_0 test references into
+  `$PROJECT_STORE/test-eval/<root>/<run>/eval` (ports 8040 + 2 x card, two passes for retries).
 
 ## 2026-12-05 night: first judged results, reviews, decisions
 
