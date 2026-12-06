@@ -42,7 +42,7 @@ uv run mypy && uv run pylint src scripts tests && uv run pyscn check src scripts
 The judges are not served on the cluster. `scripts/judge.sh REWRITES.jsonl` judges a rewrites file
 from the PC against the judge API that `.env` describes; `.env.example` lists the variables (the
 key, the base URL, the model names, and the concurrency cap). The API owner allows at most 8 calls
-at once, so run one `judge.sh` at a time. The verdicts land beside the input as
+at once, or 24 from 00:00 to 09:59 China Standard Time, so run one `judge.sh` at a time. The verdicts land beside the input as
 `REWRITES.verdicts.jsonl`, where `analyze` and `fit` find them.
 
 ## Running commands on a cluster instance
