@@ -9,6 +9,12 @@ The state of the work lives in `.planning/2026-11-22-fkgl-overoptimization/`: re
 `findings.md`. Put scratch files (review prompts and reports, pulled data) in `.scratch/`, which git
 ignores.
 
+The course project rules and grading rubric are at https://baojian.github.io/llm-26-fall/index.html#project
+(the proposal requirements and compute policy are in `docs/project-candidates.html` on the same
+site). A local copy of the course site is in `../llm-26-fall/`. The final report is six pages in
+the ACL template, due 2026-12-30, and the rubric says a useful negative result can receive full
+credit when the experiment and analysis are sound.
+
 Words used below:
 
 - An *arm* is one training run: one reward setting and one seed, on one card.
