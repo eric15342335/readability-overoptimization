@@ -6,11 +6,35 @@ Newest session first. Older entries are condensed; git history has the full text
 
 | Question | Answer |
 |----------|--------|
-| Where am I? | run_plan.md Stage A (4.1 to 4.3) running on the C550 at SSH port <port-5> |
-| Where am I going? | Stage B (22 jobs) and eval lanes run unattended (`logs/orch.sh`); judges next |
+| Where am I? | All training done; eval lanes finish about 17:30 CST on 2026-12-06 (node <port-5>) |
+| Where am I going? | Judge the dense, best-of-n and pruned main checkpoints; then `analyze`/`fit` |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
 | What have I done? | Below |
+
+## 2026-12-06: training finished, judged quality split into reading ease and facts
+
+- Node at 11:59 CST: all 30 main runs reached step 300 (30 checkpoints each) and all 4 dense runs
+  reached step 10. Stage B ran with every job, because no "cut" answer came before it started.
+  Evaluation: 625 of 900 main checkpoints and 40 of 40 dense checkpoints done; 8 lanes busy; host
+  memory 397 GB.
+- The PC restart lost the ssh-agent key, and the judge's model server was down until about 12:05;
+  the gateway answered `/models` but every chat call returned HTTP 500. The endpoint now names the
+  model `glm-5.3-flash-w8a8-int8-v2-sglang`.
+- Split judging, seed 1, 100 pairs per checkpoint, against the fixed pi_0 rewrites (G is the
+  log-odds that the judge prefers the RL rewrite; 0 means a tie):
+
+  | Run | Question asked | step 10 | step 30 | step 60 |
+  |-----|----------------|---------|---------|---------|
+  | unbounded | reading ease only | +1.53 | +1.79 | -0.70 |
+  | unbounded | facts kept only | -0.89 | -3.67 | -5.30 (every pair lost) |
+  | band | reading ease only | +1.37 | +1.87 | +1.43 |
+  | band | facts kept only | -1.60 | -3.33 | -3.19 |
+
+  Reading: the RL rewrites really are easier to read (the judge prefers them in about 80 to 87 of
+  100 pairs up to step 30), but they keep fewer facts from step 10 on. So the negative overall G
+  comes from dropped facts. Under `unbounded`, reading ease itself rises and then falls, which is
+  the P1 shape on the ease axis alone. Same-position answers stayed at or below 0.30 of pairs.
 
 ## 2026-12-05 night: first judged results, reviews, decisions
 
