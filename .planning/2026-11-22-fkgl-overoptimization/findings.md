@@ -158,17 +158,29 @@ Cosine similarity to the test paragraph in `tests/test_rewards.py` (`.scratch/si
 
 ## GRPO on the C550 (2026-12-01)
 
-AGENTS.md has the full account and the list of dead ends; this is the summary.
+This is the full account; AGENTS.md keeps only the rules an agent needs.
 
-- verl 0.9 starts vLLM as a second process on the device the trainer already holds. Without
-  `MACA_MPS_MODE=1` the device refuses to be shared, and the engine spins at 100% CPU with the GPU
-  idle and nothing logged. The plugin's 7200 s readiness timeout makes it look like a hang; the
-  profile lowers it to 1800 s.
+- verl 0.9 starts vLLM as an HTTP service inside Ray actors (`vLLMHttpServer.launch_server` ->
+  spawn -> `VLLM::EngineCore` -> `VLLM::Worker`), a second process on the device the trainer
+  already holds. Without `MACA_MPS_MODE=1` the device refuses to be shared, and the engine spins
+  at 100% CPU with the GPU idle and nothing logged. The plugin's 7200 s readiness timeout makes it
+  look like a hang; the profile lowers it to 1800 s.
 - The rest of the working setup: the `verl-metax` plugin pinned to one commit, its `verl-metax-ppo`
   entry point, `VERL_USE_EXTERNAL_PLUGINS=metax`, and gradient checkpointing with padding removal.
   FSDP offload was dropped once the rollout reserved 0.3 of the card instead of 0.6. All of it is
   in `configs/cluster/metax_c550.env` and `scripts/cluster/provision.sh`.
 - sglang was tried first, with hand patches to verl, and hung in its scheduler. It is not used.
+- vLLM itself is fine: `python3 -m vllm.entrypoints.openai.api_server` on one card serves in about
+  40 seconds and generates. The fault was verl's async launcher, not the engine or the driver.
+- Ruled out while hunting the hang: dirty GPU state, cudagraph modes, eager mode, the compile
+  cache, flashinfer metadata, the proxy, NCCL transports, GPU count, and sleep mode either way.
+- Weight-sync socket (found 2026-12-05): verl names the socket that carries new weights from the
+  trainer to vLLM after the Ray job id, and the first job of every fresh Ray cluster gets the id
+  `01000000`, so all arms on one node used one path. With four arms running, one crashed in
+  `rebuild_ipc` with `TypeError: 'str' object is not callable`. The quieter failure is worse: an arm
+  can receive another arm's weights and generate from the wrong policy without any error. Results
+  from arms that ran side by side before the `zmq_tag` fix, including the 2026-12-01 pilot sweep,
+  may be mixed this way.
 - First timing: Qwen3-0.6B, one card, 3 steps at 69.5, 42.7 and 38.6 s (the first step includes
   warm-up). Qwen3-1.7B on 4 cards is not timed yet.
 - A full checkpoint was 21 GB, so runs first saved every 30 steps. They now save only the model and

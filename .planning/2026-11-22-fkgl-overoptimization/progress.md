@@ -45,9 +45,7 @@ its idle 858 MiB.
   about 11 per test checkpoint): 75 x 7.7 + 45 x 11 = about 1,070 card-minutes, so about 4.5 hours
   of scoring after the node is set up.
 - To resume on a 4-card node:
-  1. Provision as AGENTS.md says (`provision.sh`, which also applies the `zmq_tag` verl patch;
-     `bootstrap.sh`; the torchao fix; the hub-cache shims for the embedder and the NLI model;
-     `stage_model.sh` for Qwen3-1.7B), then push the repo with `push.sh`.
+  1. Provision with `PORT=<port> scripts/cluster/up.sh` (AGENTS.md, "Bring up an instance").
   2. Start one dev lane per card 0-3 with steps `10`, `CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1`
      and ports 8012, 8014, 8016, 8018 (`eval_queue.sh` header shows the command).
   3. Copy `test_lanes.sh` back from the backup folder, change its card loop from `0 1 2 3 4 5 6 7`

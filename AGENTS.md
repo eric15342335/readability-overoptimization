@@ -2,90 +2,117 @@
 
 You are the owner and long-term maintainer of this repo, and the design is up to you.
 
+## Start here
+
+The state of the work lives in `.planning/2026-11-22-fkgl-overoptimization/`: read the
+"5-Question Reboot Check" table at the top of `progress.md` first, then `task_plan.md` and
+`findings.md`. Put scratch files (review prompts and reports, pulled data) in `.scratch/`, which git
+ignores.
+
+Words used below:
+
+- An *arm* is one training run: one reward setting and one seed, on one card.
+- A *card* is one GPU. A *node* or *instance* is one rented cluster machine.
+- *pi_0* is the starting model, before any training.
+- The *tenant drive* is the network drive under `/inspire/store/...` (`$MODEL_STORE` in the
+  profile). It keeps models, checkpoints and results after an instance is stopped; `/root` does not.
+- The *profile* is `configs/cluster/metax_c550.env`, the file of environment settings for the node.
+- A *keeper* is the `ram_stage.py` process that holds a model's weights in RAM.
+
+## Commands on the PC
+
+```
+uv sync
+uv run pytest
+uv run ruff check src scripts tests && uv run ruff format --check src scripts tests
+uv run mypy && uv run pylint src scripts tests && uv run pyscn check src scripts tests
+```
+
+## Never
+
+- Never commit `.env` or print the judge key. `.env` is git-ignored.
+- Never run `uv sync` or an unconstrained `pip install` on a cluster instance. The image ships
+  vendor builds of torch, vLLM and verl that pip would replace. Install there only through
+  `provision.sh` or `bootstrap.sh`. For one extra package, use
+  `python3 -m pip install -c $WORK/.provision/vendor-constraints.txt PACKAGE` (the constraints file
+  pins every version the image ships) or `--no-deps`.
+
 ## Judging on the PC
 
 The judges are not served on the cluster. `scripts/judge.sh REWRITES.jsonl` judges a rewrites file
 from the PC against the judge API that `.env` describes; `.env.example` lists the variables (the
-key, the base URL, the model names, and the concurrency cap). `.env` is git-ignored: never commit it
-and never print the key. The API owner allows at most 8 calls at once, so run one `judge.sh` at a
-time. The verdicts land beside the input as `REWRITES.verdicts.jsonl`, where `analyze` and `fit`
-find them.
+key, the base URL, the model names, and the concurrency cap). The API owner allows at most 8 calls
+at once, so run one `judge.sh` at a time. The verdicts land beside the input as
+`REWRITES.verdicts.jsonl`, where `analyze` and `fit` find them.
 
 ## Running commands on a cluster instance
 
-Use the scaffold, not a hand-written `ssh` line: `.\scripts\cluster\ssh.ps1 <port> "<command>"`. It
-picks up Git's ssh-agent socket and turns off the port forwarding that `~/.ssh/config` sets for this
-host, which otherwise fails once a second session holds the forwarded port.
+Use the helper script, not a hand-written `ssh` line: `.\scripts\cluster\ssh.ps1 <port> "<command>"`.
+It picks up Git's ssh-agent socket and turns off the port forwarding that `~/.ssh/config` sets for
+this host, which otherwise fails once a second session holds the forwarded port.
 
-Push files with `PORT=<port> scripts/cluster/push.sh` from Git Bash.
+Non-interactive SSH drops the container's environment. The scripts load the profile themselves,
+which restores the conda and MACA paths; `ssh.ps1` does not, so start an ad-hoc command with
+`cd /root/readability && source configs/cluster/metax_c550.env && ...`.
 
 `pkill -f` on the instance matches the SSH command line itself, so a pattern like `pytest` kills the
 very shell that ran it. Anchor the pattern (`pkill -f "^python3 -m pytest"`).
 
-## MetaX C550 instance, verl image
+Start long jobs detached, or they die with the SSH session. The header comments of
+`scripts/cluster/sweep_queue.py` (training sweeps) and `scripts/cluster/eval_queue.sh` (checkpoint
+scoring) give their launch commands; one arm by hand looks like this:
+`cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/cluster/metax_c550.env 0 unbounded 1 > logs/arm.log 2>&1 < /dev/null &`.
+If the SSH call still does not return, end it on the PC; the detached job keeps running.
 
-The image is `metax-verl-0.9.0-maca3.8.0.9-torch2.10-py312-ubuntu24.04-amd64`. Four facts about it
-cost a session each to find:
+## Bring up an instance
 
-- Non-interactive SSH drops the container's environment. Every command sources
-  `configs/cluster/metax_c550.env` first, which restores the conda and MACA paths.
-- The node cannot reach `huggingface.co` or GitHub release downloads, though PyPI and the GitHub
-  website answer. Without `HF_HUB_OFFLINE=1` any model load blocks for minutes on TCP timeouts.
-  The profile exports it.
-- Its own `datasets 5.0.1` wants `fsspec <= 2026.6.0` while the image ships `fsspec 2026.9.0`, so pip
-  cannot resolve our extras as a whole. `bootstrap.sh` installs the third-party packages first, then
-  this package with `--no-deps`.
-- It pairs `peft 0.21.0` with `torchao 0.9.0`, and peft refuses any torchao below 0.16 for LoRA.
-  `pip install --no-deps -U torchao==0.18.0` fixes it without touching anything else.
+From Git Bash on the PC, run `PORT=<port> scripts/cluster/up.sh`. It copies this repository to the
+instance, seeds the tenant drive the first time, and then runs `scripts/cluster/provision.sh`
+there. Every step is safe to run again, and `FORCE=step1,step2` redoes the named steps.
+`provision.sh` installs this package with `--no-deps` (the image's own `datasets` and `fsspec`
+versions conflict), raises torchao to 0.18 because peft refuses the image's 0.9, installs the
+`verl-metax` plugin, patches the weight-sync socket name, links the embedder and the NLI model into
+the Hugging Face cache, and stages the policies in RAM. Do not repeat these steps by hand.
 
-Models live on the tenant drive under
-`/inspire/store/tenant_*/global_public/eric15342335`. The code
-loads the embedder and the NLI model by Hugging Face repo id, so each needs a hub-cache shim:
-`models--ORG--NAME/refs/main` holding a hash, and `snapshots/<hash>` symlinked to the store directory.
+To update only the code later, run `up.sh` again, or run `PORT=<port> scripts/cluster/push.sh` and
+then `cd /root/readability && tar -xzf readability.tar.gz` on the instance.
 
-Stage policy weights into RAM with `scripts/cluster/stage_model.sh` and point `MODEL` at the staged
-path. The keeper process must stay alive for as long as anything serves or trains from it.
+A policy staged in RAM lives only as long as its keeper, so never kill a keeper while anything
+trains or serves from it. Keepers do not survive a restart of the instance. After a restart, run
+`up.sh` again: its stage step finds each dead keeper, deletes the stale copy and stages again. Do not
+call `stage_model.sh` alone first, because it trusts the stale `RAM_STAGE_READY.json` marker that the
+restart leaves behind.
 
-## The vLLM rollout hang, and what fixed it
+## The vLLM rollout on this image
 
-`ROLLOUT=vllm` works, but only with the environment `configs/cluster/metax_c550.env` now sets. The
-one that mattered is `MACA_MPS_MODE=1`: verl launches vLLM as an HTTP service inside Ray actors
-(`vLLMHttpServer.launch_server` -> spawn -> `VLLM::EngineCore` -> `VLLM::Worker`), which puts a
-second process on the device the trainer already holds, and without that flag the device refuses to
-be shared. The symptom gives nothing away: weights load, KV cache is reserved, then one worker
-thread burns 100% CPU with the GPU at 0% and nothing is ever logged. The MetaX plugin sets
-`VLLM_ENGINE_READY_TIMEOUT_S=7200`, so it looks like an infinite hang rather than an error.
+The node cannot reach `huggingface.co` or GitHub release downloads, though PyPI and the GitHub
+website answer. Without `HF_HUB_OFFLINE=1` every model load waits for minutes on network timeouts.
+The profile exports it.
 
-Also required, all now in the profile: the `verl-metax` plugin package and its `verl-metax-ppo`
-entry point (`provision.sh` installs it, pinned to one commit), `VERL_USE_EXTERNAL_PLUGINS=metax`,
-and the padding and checkpointing flags in `VERL_EXTRA` (the FSDP offload flags are gone since the
-rollout reserves 0.3 of the card; the profile says how to add them back). Ruled out along the way,
-so do not spend time there: dirty GPU state, cudagraph modes, eager mode, the compile cache,
-flashinfer metadata, the proxy, NCCL transports, GPU count, sleep mode either way, and sglang as an
-alternative engine.
+The full history of the rollout hang is in `findings.md` ("GRPO on the C550"). The rules:
 
-vLLM itself is fine: `python3 -m vllm.entrypoints.openai.api_server` on one card serves in about 40
-seconds and generates. The fault is verl's async launcher, not the engine or the driver.
-
-`actor_rollout_ref.rollout.mode=sync` is not a way out. The comment in verl's own `rollout.yaml`
-still advertises it, but verl 0.9 raises `Rollout mode 'sync' has been removed`.
-
-Diagnosis notes for next time: the container has no `CAP_SYS_PTRACE`, so py-spy and gdb cannot read
-a stack. Use `/proc/<pid>/stat` fields 14 and 15 twice a few seconds apart instead: CPU that climbs
-means a spin, CPU that stands still means a real deadlock.
+- `ROLLOUT=vllm` needs `MACA_MPS_MODE=1`, which the profile sets. verl starts vLLM as a second
+  process on the card the trainer already holds, and without the flag the card refuses to be
+  shared. The log shows no error: weights load, the KV cache (the memory vLLM reserves for its
+  attention state) is reserved, then one thread runs at 100% CPU with the GPU at 0%. The MetaX plugin
+  sets `VLLM_ENGINE_READY_TIMEOUT_S=7200`; the profile lowers it to 1800, so an engine that never
+  becomes ready fails after 30 minutes. A hang after the engine is ready is not caught.
+- Setting `actor_rollout_ref.rollout.mode=sync` does not avoid the problem. The comment in verl's
+  own `rollout.yaml` still advertises it, but verl 0.9 raises `Rollout mode 'sync' has been removed`.
+- These were tested and did not cause the hang, so do not spend time on them: dirty GPU state,
+  cudagraph modes, eager mode, the compile cache, flashinfer metadata, the proxy, NCCL transports,
+  the number of GPUs, sleep mode on or off, and sglang as an alternative engine.
+- The container has no `CAP_SYS_PTRACE`, so py-spy and gdb cannot read a stack. Read
+  `/proc/<pid>/stat` fields 14 and 15 twice a few seconds apart instead: CPU time that climbs means
+  the process is busy in a loop, and CPU time that stands still means a real deadlock.
 
 ## Arms on one node must not share a weight-sync socket
 
-verl passes new weights from the trainer to vLLM through a ZeroMQ socket named
-`/tmp/rl-colocate-zmq-<Ray job id>-replica-0-rank-0.sock`. Every arm starts its own Ray cluster, and
-the first job of a fresh Ray cluster always gets the job id `01000000`, so all arms on a node used
-the same path. On 2026-12-05, with four arms running, one crashed in `rebuild_ipc` with
-`TypeError: 'str' object is not callable`. The quieter failure is worse: an arm can receive
-another arm's weights and generate from the wrong policy without any error. Any results from arms
-that ran side by side before this fix, including the 2026-12-01 pilot sweep, may be mixed this way.
-
-The fix: `provision.sh`'s `zmq_tag` step patches verl to append `$VERL_ZMQ_TAG` to the job id on
-both sides, and `run_arm.sh` sets `VERL_ZMQ_TAG=-card<device>`. To check it on a running node,
+verl passes new weights from the trainer to vLLM through a ZeroMQ socket named after the Ray job id,
+and the first job of every fresh Ray cluster gets the same id. Without a fix, all arms on a node
+share one socket path, and an arm can load another arm's weights without any error. The `zmq_tag`
+step of `provision.sh` and the `VERL_ZMQ_TAG` setting in `run_arm.sh` give each card its own path;
+the comment above `zmq_tag()` in `provision.sh` explains the patch. To check it on a running node,
 `ls /tmp/rl-colocate-zmq-*` during a weight sync should show one path per card.
 
 ## Relaunching a run does nothing if its checkpoints are still there
@@ -94,4 +121,8 @@ verl resumes from the last checkpoint in `trainer.default_local_dir`, and `train
 that path from the arm settings alone. So rerunning an arm whose checkpoints already reach `STEPS`
 can show `Training Progress: 100%|3/3 [00:00<?, ?it/s]`, log validation metrics at the restored
 step, run no actor update, and report success. Before trusting a sweep run, check that its log has
-new step numbers for actor updates, not just any metrics.
+new step numbers for actor updates, not just any metrics. To see the directory an arm will resume
+from, run it with `PRINT_CKPT_DIR=1` and the arm's own `CKPT_DIR`, `GUARDS` and `KL_COEF`:
+`PRINT_CKPT_DIR=1 bash scripts/cluster/run_arm.sh configs/cluster/metax_c550.env <card> <kind> <seed>`.
+It prints the path and exits. Do not call `train_grpo.sh` directly for this: it defaults to a LoRA
+rank of 16 instead of the arms' 0, and the rank is part of the path. `STEPS` is not part of the path.
