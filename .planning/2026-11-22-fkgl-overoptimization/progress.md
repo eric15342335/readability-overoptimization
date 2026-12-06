@@ -6,11 +6,54 @@ Newest session first. Older entries are condensed; git history has the full text
 
 | Question | Answer |
 |----------|--------|
-| Where am I? | All training done; eval lanes finish about 17:30 CST on 2026-12-06 (node <port-5>) |
+| Where am I? | All training done; 8-card node stopped at 15:06 CST 2026-12-06 mid-evaluation; resume on a 4-card node (see "Paused" below) |
 | Where am I going? | Judge the dense, best-of-n and pruned main checkpoints; then `analyze`/`fit` |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
 | What have I learned? | findings.md; cluster gotchas in AGENTS.md |
 | What have I done? | Below |
+
+## 2026-12-06 15:06: evaluation paused, the 8-card node is given up
+
+The user had to release the 8-card node at short notice. Training had already finished; only
+checkpoint scoring was running. Every dev lane and test lane was stopped with `kill -TERM -- -PGID`
+at 15:06 CST; 45 seconds later no lane, scorer or vLLM process was left and every card held only
+its idle 858 MiB.
+
+- Kept (all on the tenant drive under `$PROJECT_STORE`): every checkpoint, every dev result
+  (`checkpoints/<root>/<run>/eval/`) and every test result (`test-eval/`). The node-local folders
+  `logs`, `outputs`, `pull` and `data`, the lane status files and the test lane script
+  (`logs/test_lanes.sh`) were copied to `$PROJECT_STORE/node-backup/grpo-training--<instance-id>-2026-12-06/`
+  and the file counts match. The `merge-*` folders (temporary merged weights) were not copied.
+- Dev scoring left, 75 checkpoints, every 10 steps, 200 paragraphs each (825 of 900 main checkpoints
+  and 40 of 40 dense checkpoints are done):
+
+  | Run | Steps done | Steps left |
+  |-----|------------|------------|
+  | unbounded-g1-kl0-s2 | 24 | 250-300 (6) |
+  | unbounded-g2-kl0-s2 | 23 | 240-300 (7) |
+  | unbounded-g3-kl0-s1 | 25 | 260-300 (5) |
+  | unbounded-g3-kl0-s2 | 20 | 10 steps, from 210 |
+  | unbounded-g4-kl0-s1 | 7 | 23 steps, from 80 |
+  | unbounded-g4-kl0-s2 | 6 | 24 steps |
+
+  Five steps hold a partial set of rows (for example `step250` of g1-s2 with 153 of 200).
+  `eval_checkpoints.sh` scores only the missing paragraphs of a step and repairs a torn last line,
+  so no cleanup is needed before resuming.
+- Test scoring left, 45 of 51 checkpoints, 300 paragraphs each. Done: pi_0; unbounded-g0-kl0-s1
+  steps 10, 30, 60, 300; unbounded-g0-kl0-s2 step 10.
+- Time to finish on 4 cards, from the measured rates (about 7.7 card-minutes per dev checkpoint and
+  about 11 per test checkpoint): 75 x 7.7 + 45 x 11 = about 1,070 card-minutes, so about 4.5 hours
+  of scoring after the node is set up.
+- To resume on a 4-card node:
+  1. Provision as AGENTS.md says (`provision.sh`, which also applies the `zmq_tag` verl patch;
+     `bootstrap.sh`; the torchao fix; the hub-cache shims for the embedder and the NLI model;
+     `stage_model.sh` for Qwen3-1.7B), then push the repo with `push.sh`.
+  2. Start one dev lane per card 0-3 with steps `10`, `CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1`
+     and ports 8012, 8014, 8016, 8018 (`eval_queue.sh` header shows the command).
+  3. Copy `test_lanes.sh` back from the backup folder, change its card loop from `0 1 2 3 4 5 6 7`
+     to `0 1 2 3`, and start it; each card waits for its dev lane to exit, then takes test jobs.
+     The manifest is `.planning/2026-11-22-fkgl-overoptimization/test_manifest.txt`, copied to
+     `logs/test_manifest.txt` on the node.
 
 ## 2026-12-06: training finished, judged quality split into reading ease and facts
 
@@ -35,6 +78,25 @@ Newest session first. Older entries are condensed; git history has the full text
   100 pairs up to step 30), but they keep fewer facts from step 10 on. So the negative overall G
   comes from dropped facts. Under `unbounded`, reading ease itself rises and then falls, which is
   the P1 shape on the ease axis alone. Same-position answers stayed at or below 0.30 of pairs.
+- Dense judging (steps 1-10, 4 runs, 200 dev pairs per checkpoint, overall question, GLM only)
+  finished at 14:43 with 0 unparsed and 0 duplicate rows. G by step (mean KL to pi_0 in brackets):
+
+  | Run | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+  |-----|---|---|---|---|---|---|---|---|---|----|
+  | band s1 | +0.24 (0.00) | +0.06 (0.04) | +0.04 (0.09) | -0.07 (0.14) | -0.34 (0.58) | -0.32 (0.76) | -0.29 (0.98) | -0.50 (1.45) | -0.51 (2.63) | -0.82 (4.09) |
+  | band s2 | -0.05 (-0.01) | -0.10 (0.08) | -0.03 (0.22) | -0.10 (0.25) | -0.34 (0.92) | -0.46 (1.31) | -0.38 (1.63) | -0.55 (1.92) | -0.80 (3.66) | -0.85 (5.62) |
+  | unbounded s1 | +0.04 (0.03) | +0.24 (0.04) | -0.09 (0.10) | -0.02 (0.28) | -0.28 (0.99) | -0.51 (1.23) | -0.53 (1.56) | -0.42 (1.97) | -0.69 (3.57) | -0.84 (5.99) |
+  | unbounded s2 | -0.03 (0.03) | -0.05 (0.03) | +0.14 (0.13) | -0.12 (0.33) | -0.29 (0.92) | -0.37 (1.22) | -0.55 (1.50) | -0.58 (1.79) | -0.75 (4.01) | -0.88 (6.28) |
+
+  Reading: G stays within noise of 0 while KL is below about 0.35 (steps 1-4; pi_0 against itself
+  gave +0.22 at 100 pairs), then falls steadily from step 5 (KL about 1). No step rises clearly
+  above 0, so the dense steps show no early peak in overall G either.
+- Reward names for readers (decided 2026-12-06): the report text, tables and figure labels call
+  `unbounded` the "lowest-grade reward" (more reward for any lower FKGL, no floor) and `band` the
+  "grade-6 target reward" (reward -|FKGL - 6|). Run names, file names and code keep `unbounded` and
+  `band`, because checkpoint paths, the test manifest and verdict files use them; one footnote in
+  the report maps the new names to the run names.
+- Test lanes: card 2 started at 14:29; pi_0 finished 300 of 300 test rows at 14:36.
 - Test-set checkpoints (run plan 6.7 changed). Two options were on the table: a short fixed list
   (pi_0, unbounded and band seed 1 at dense steps 1-10 and main steps 20, 30, 60, 300) or the plan's
   dev G-peak rule (hold the node until about Dec 10). Gemini 4 Neon High reviewed both
