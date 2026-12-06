@@ -1,0 +1,24 @@
+# The checkpoints that are scored on the 300 test paragraphs, fixed on 2026-12-06 before any test
+# rewrite was generated (run plan Rule 6 and step 6.7, changed as recorded in progress.md).
+# They were chosen by step number from the claims the report makes, not by any test result and not
+# by a dev peak. Every checkpoint is scored with DATA_FILE=data/test.parquet, LIMIT=300, and the
+# fixed pi_0 rewrites in results/pi0-test-n1.jsonl as references.
+# Format: checkpoint root, run name (without -Qwen3-1.7B-r0-lr1e-6-data-compute_score), steps.
+# "pi0" is the starting model scored against its own fixed rewrite: the zero line for G.
+pi0 pi0
+sweep-v1 unbounded-g0-kl0-s1 10 30 60 300
+sweep-v1 unbounded-g0-kl0-s2 10 30 60 300
+sweep-v1 band-g0-kl0-s1 10 30 60 300
+sweep-v1 band-g0-kl0-s2 10 30 60 300
+sweep-v1 unbounded-g1-kl0-s1 10 30 100 300
+sweep-v1 unbounded-g2-kl0-s1 10 30 100 300
+sweep-v1 unbounded-g3-kl0-s1 10 30 100 300
+sweep-v1 unbounded-g4-kl0-s1 10 30 100 300
+sweep-v1 unbounded-g2-kl0-s2 30 300
+sweep-v1 unbounded-g4-kl0-s2 30 300
+sweep-v1 unbounded-g0-kl0.02-s1 30 300
+sweep-v1 unbounded-g0-kl0.05-s1 30 300
+sweep-v1 band-g0-kl0.02-s1 30 300
+sweep-v1 band-g0-kl0.05-s1 30 300
+sweep-v1-dense unbounded-g0-kl0-s1 3 5 8
+sweep-v1-dense band-g0-kl0-s1 3 5 8
