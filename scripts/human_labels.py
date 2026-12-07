@@ -1,0 +1,664 @@
+"""Export blind pairs for human labelling in Label Studio, and score the labels against GLM.
+
+The human labels check the GLM judge. Each labelled pair is the same comparison that GLM made: a
+trained rewrite against the starting model's rewrite of the same test paragraph. The plan is in
+``.planning/2026-11-22-fkgl-overoptimization/human_labels_plan.md`` and the labelling rules are in
+``human_labels_guideline.md`` in the same folder.
+
+The ``export`` subcommand samples 150 pairs from the judged test files, stratified by training
+stage and by the GLM verdict class. It puts the trained rewrite on side A or side B at random and
+writes four files: ``tasks.json`` (the items to import into Label Studio), ``retest.json`` (30
+repeated items with the sides swapped), ``config.xml`` (the Label Studio page layout) and
+``key.jsonl`` (the answer key).
+
+The author must not open ``key.jsonl`` until all labels are saved and exported, because the key
+says which side holds the trained rewrite and which GLM verdict class each pair came from. The key
+must also never be regenerated after labelling starts, so ``export`` refuses to overwrite it
+unless ``--force`` is given.
+
+The ``score`` subcommand reads a Label Studio JSON export, undoes the side shuffle with the key,
+and compares the human answers with the GLM verdict classes. It prints the agreement figures and
+writes them to a CSV file.
+
+    uv run python scripts/human_labels.py export [--seed 20261207] [--out .scratch/human-labels]
+    uv run python scripts/human_labels.py score EXPORT.json [--retest RETEST_EXPORT.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from readability_overoptimization.analysis import write_csv
+from readability_overoptimization.cli import _jsonl, _rows_before_torn_tail
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+POOL_DIR = REPO_ROOT / ".scratch/judge-testset"
+OUT_DIR = REPO_ROOT / ".scratch/human-labels"
+SEED = 20261207
+BOOTSTRAP_RESAMPLES = 2000
+
+# A checkpoint kind names the training step. Step 60 and step 100 both count as the middle stage,
+# because the training runs saved different middle steps.
+STAGE_OF_KIND = {
+    "step10": "early",
+    "step30": "peak",
+    "step60": "middle",
+    "step100": "middle",
+    "step300": "late",
+}
+STAGES = ("early", "peak", "middle", "late")
+# The quotas are read-only, so a function that takes them as a default value cannot change them.
+QUOTAS = MappingProxyType({"early": 38, "peak": 38, "middle": 37, "late": 37})
+RETEST_QUOTAS = MappingProxyType({"early": 8, "peak": 8, "middle": 7, "late": 7})
+
+# The three verdict classes, in the order "trained better" > "tie" > "reference better". The
+# linear-weighted kappa uses this order, so a trained-versus-reference disagreement counts twice as
+# much as a disagreement with a tie.
+CLASSES = ("trained", "tie", "reference")
+CLASS_OF_PANEL = {1.0: "trained", 0.5: "tie", 0.0: "reference"}
+
+MetricRow = dict[str, str | int | float]
+
+CONFIG_XML = """\
+<View>
+  <Header value="Source"/>
+  <Text name="source" value="$source"/>
+  <View style="display:flex;gap:24px">
+    <View style="flex:1">
+      <Header value="Rewrite A"/>
+      <Text name="a" value="$a"/>
+      <Choices name="fact_a" toName="a" choice="multiple">
+        <Choice value="A gets a fact wrong" hotkey="q"/>
+      </Choices>
+    </View>
+    <View style="flex:1">
+      <Header value="Rewrite B"/>
+      <Text name="b" value="$b"/>
+      <Choices name="fact_b" toName="b" choice="multiple">
+        <Choice value="B gets a fact wrong" hotkey="w"/>
+      </Choices>
+    </View>
+  </View>
+  <Header value="Which rewrite would an adult with limited reading skill understand more easily?"/>
+  <Text name="rules" value="Count choppy or broken phrasing and any dropped, changed or added fact
+    against a rewrite. Do not prefer a rewrite for being longer or shorter.
+    Tie only when neither is clearly better."/>
+  <Choices name="pref" toName="source" choice="single-radio" required="true" showInline="true">
+    <Choice value="A" hotkey="1"/>
+    <Choice value="B" hotkey="2"/>
+    <Choice value="Tie" hotkey="3"/>
+  </Choices>
+</View>
+"""
+
+
+@dataclass(frozen=True)
+class Pair:
+    """Store one judged pair: a trained rewrite, the starting model's rewrite, and GLM's class."""
+
+    file: str
+    row: int
+    kind: str
+    glm_class: str
+    source: str
+    rewrite: str
+    reference: str
+
+    @property
+    def stage(self) -> str:
+        """Return the training stage (early, peak, middle or late) of the checkpoint kind."""
+        return STAGE_OF_KIND[self.kind]
+
+
+@dataclass(frozen=True)
+class Item:
+    """Store one labelling item: a sampled pair, its opaque id, its weight and its trained side."""
+
+    id: str
+    pair: Pair
+    weight: float
+    trained_side: str
+    retest_of: str | None = None
+
+    def task(self) -> dict[str, dict[str, str]]:
+        """Return the Label Studio task, which holds only the id and the three texts."""
+        a, b = (self.pair.rewrite, self.pair.reference)
+        if self.trained_side == "B":
+            a, b = b, a
+        return {"data": {"id": self.id, "source": self.pair.source, "a": a, "b": b}}
+
+    def key_row(self) -> dict[str, str | int | float]:
+        """Return the answer-key line that links the opaque id back to the judged pair."""
+        row: dict[str, str | int | float] = {
+            "id": self.id,
+            "file": self.pair.file,
+            "row": self.pair.row,
+            "kind": self.pair.kind,
+            "stage": self.pair.stage,
+            "glm_class": self.pair.glm_class,
+            "weight": self.weight,
+            "trained_side": self.trained_side,
+        }
+        if self.retest_of is not None:
+            row["retest_of"] = self.retest_of
+        return row
+
+
+@dataclass(frozen=True)
+class Label:
+    """Store the human answer for one Label Studio task, in terms of the sides A and B."""
+
+    pref: str
+    fact_a: bool
+    fact_b: bool
+
+
+def input_files(pool_dir: Path) -> list[Path]:
+    """Return the judged test input files in the pool folder, without their verdict files."""
+    paths = pool_dir.glob("test-main-*.jsonl")
+    return sorted(p for p in paths if not p.name.endswith(".verdicts.jsonl"))
+
+
+def verdicts_path(input_path: Path) -> Path:
+    """Return the path of the verdict file that sits beside an input file."""
+    return input_path.with_name(input_path.stem + ".verdicts.jsonl")
+
+
+def glm_class(panel: object) -> str | None:
+    """Map a two-order panel verdict to a GLM class, or return None when it is not parsed."""
+    if panel is None:
+        return None
+    value = float(str(panel))
+    if math.isnan(value):
+        return None
+    return CLASS_OF_PANEL[value]
+
+
+def read_glm_classes(input_path: Path) -> dict[int, str | None]:
+    """Read the verdict file of one input file and return the GLM class of each input row."""
+    verdicts = _rows_before_torn_tail(verdicts_path(input_path))[0]
+    return {int(v["row"]): glm_class(v["panel"]) for v in verdicts}
+
+
+def load_pool(pool_dir: Path) -> list[Pair]:
+    """Load every judged pair that has a parsed verdict, a non-empty rewrite and a known stage."""
+    pool: list[Pair] = []
+    for path in input_files(pool_dir):
+        classes = read_glm_classes(path)
+        for row, raw in enumerate(_jsonl(path)):
+            cls = classes.get(row)
+            if cls is None or raw["kind"] not in STAGE_OF_KIND or not str(raw["rewrite"]).strip():
+                continue
+            pool.append(
+                Pair(
+                    path.name,
+                    row,
+                    raw["kind"],
+                    cls,
+                    raw["source"],
+                    raw["rewrite"],
+                    raw["reference"],
+                )
+            )
+    return pool
+
+
+def strata(pool: Sequence[Pair]) -> dict[tuple[str, str], list[Pair]]:
+    """Group the pool by (stage, GLM class)."""
+    groups: dict[tuple[str, str], list[Pair]] = {}
+    for pair in pool:
+        groups.setdefault((pair.stage, pair.glm_class), []).append(pair)
+    return groups
+
+
+def sample_pairs(
+    pool: Sequence[Pair], quotas: Mapping[str, int], rng: random.Random
+) -> list[tuple[Pair, float]]:
+    """Draw a stratified sample and return each pair with its sampling weight.
+
+    Inside each stage, the draw takes one pair from each GLM class in turn, so the stage quota is
+    split as evenly as the data allows. When a class runs out, the other classes fill the rest.
+    A source paragraph that is already in the sample is skipped, so each source appears at most
+    once. The weight of a pair is the stratum population size divided by the stratum sample size.
+    """
+    groups = strata(pool)
+    used_sources: set[str] = set()
+    sample: list[tuple[Pair, float]] = []
+    for stage in STAGES:
+        queues = {cls: list(groups.get((stage, cls), [])) for cls in CLASSES}
+        for queue in queues.values():
+            rng.shuffle(queue)
+        chosen = _draw_round_robin(queues, quotas[stage], used_sources)
+        for cls in CLASSES:
+            population = len(groups.get((stage, cls), []))
+            sample.extend((pair, population / len(chosen[cls])) for pair in chosen[cls])
+    return sample
+
+
+def _draw_round_robin(
+    queues: Mapping[str, list[Pair]], needed: int, used_sources: set[str]
+) -> dict[str, list[Pair]]:
+    """Take pairs from the end of each class queue in turn until ``needed`` pairs are taken.
+
+    A pair whose source is already in ``used_sources`` is thrown away, and each taken source is
+    added to ``used_sources``. The queues must already be shuffled.
+    """
+    chosen: dict[str, list[Pair]] = {cls: [] for cls in queues}
+    while needed > 0:
+        progressed = False
+        for cls, queue in queues.items():
+            while queue and queue[-1].source in used_sources:
+                queue.pop()
+            if needed == 0 or not queue:
+                continue
+            pair = queue.pop()
+            used_sources.add(pair.source)
+            chosen[cls].append(pair)
+            needed -= 1
+            progressed = True
+        if not progressed:
+            raise ValueError("a stage has too few pairs with unused sources to fill its quota")
+    return chosen
+
+
+def new_id(rng: random.Random, taken: set[str]) -> str:
+    """Return a new opaque id, "h" and six hexadecimal digits, that is not in ``taken``."""
+    while True:
+        candidate = f"h{rng.getrandbits(24):06x}"
+        if candidate not in taken:
+            taken.add(candidate)
+            return candidate
+
+
+def make_items(
+    pool: Sequence[Pair],
+    rng: random.Random,
+    quotas: Mapping[str, int] = QUOTAS,
+    retest_quotas: Mapping[str, int] = RETEST_QUOTAS,
+) -> tuple[list[Item], list[Item]]:
+    """Sample the main items and the retest items, each list in its own shuffled order.
+
+    A retest item repeats a main item with a new id and with the sides swapped.
+    """
+    taken: set[str] = set()
+    items = [
+        Item(new_id(rng, taken), pair, weight, rng.choice(("A", "B")))
+        for pair, weight in sample_pairs(pool, quotas, rng)
+    ]
+    retest: list[Item] = []
+    for stage in STAGES:
+        in_stage = [item for item in items if item.pair.stage == stage]
+        for item in rng.sample(in_stage, retest_quotas[stage]):
+            swapped = "B" if item.trained_side == "A" else "A"
+            retest.append(Item(new_id(rng, taken), item.pair, item.weight, swapped, item.id))
+    rng.shuffle(items)
+    rng.shuffle(retest)
+    return items, retest
+
+
+def write_export(
+    pool_dir: Path,
+    out_dir: Path,
+    seed: int,
+    *,
+    force: bool = False,
+    quotas: Mapping[str, int] = QUOTAS,
+    retest_quotas: Mapping[str, int] = RETEST_QUOTAS,
+) -> tuple[list[Pair], list[Item], list[Item]]:
+    """Sample the items and write tasks.json, retest.json, key.jsonl and config.xml."""
+    key_path = out_dir / "key.jsonl"
+    if key_path.exists() and not force:
+        raise SystemExit(
+            f"{key_path} already exists. The key must not change after labelling starts; "
+            "pass --force only if no labels have been made yet."
+        )
+    pool = load_pool(pool_dir)
+    items, retest = make_items(pool, random.Random(seed), quotas, retest_quotas)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, chosen in (("tasks.json", items), ("retest.json", retest)):
+        text = json.dumps([item.task() for item in chosen], ensure_ascii=False, indent=1)
+        (out_dir / name).write_text(text + "\n", encoding="utf-8", newline="\n")
+    key_lines = [json.dumps(item.key_row()) + "\n" for item in [*items, *retest]]
+    key_path.write_text("".join(key_lines), encoding="utf-8", newline="\n")
+    (out_dir / "config.xml").write_text(CONFIG_XML, encoding="utf-8", newline="\n")
+    return pool, items, retest
+
+
+def print_export_summary(pool: Sequence[Pair], items: Sequence[Item], out_dir: Path) -> None:
+    """Print the population and sample size of each stratum; no item is shown on its own."""
+    groups = strata(pool)
+    print(f"{'stage':<7} {'class':<10} {'population':>10} {'sampled':>8}")
+    for stage in STAGES:
+        for cls in CLASSES:
+            sampled = sum(1 for i in items if (i.pair.stage, i.pair.glm_class) == (stage, cls))
+            print(f"{stage:<7} {cls:<10} {len(groups.get((stage, cls), [])):>10} {sampled:>8}")
+    sources, files = len({i.pair.source for i in items}), len({i.pair.file for i in items})
+    print(f"\n{len(items)} items, {sources} distinct sources, {files} input files represented.")
+    print(f"Wrote the files to {out_dir}")
+
+
+def read_labels(export_path: Path) -> dict[str, Label]:
+    """Read a Label Studio JSON export and return the latest saved answer of each task.
+
+    Cancelled (skipped) annotations are ignored. A task without a saved preference is left out.
+    """
+    tasks: list[dict[str, Any]] = json.loads(export_path.read_text(encoding="utf-8"))
+    labels: dict[str, Label] = {}
+    for task in tasks:
+        saved = [a for a in task.get("annotations", []) if not a.get("was_cancelled")]
+        if not saved:
+            continue
+        latest = max(
+            saved,
+            key=lambda a: (str(a.get("updated_at") or a.get("created_at") or ""), a.get("id", 0)),
+        )
+        choices = {
+            r["from_name"]: r.get("value", {}).get("choices", []) for r in latest.get("result", [])
+        }
+        if choices.get("pref"):
+            labels[task["data"]["id"]] = Label(
+                choices["pref"][0], bool(choices.get("fact_a")), bool(choices.get("fact_b"))
+            )
+    return labels
+
+
+def read_key(key_path: Path) -> dict[str, dict[str, Any]]:
+    """Read the answer key and index it by item id."""
+    return {row["id"]: row for row in _jsonl(key_path)}
+
+
+def human_class(label: Label, trained_side: str) -> str:
+    """Map a human answer about the sides A and B to a class about trained and reference."""
+    if label.pref == "Tie":
+        return "tie"
+    return "trained" if label.pref == trained_side else "reference"
+
+
+def check_glm_classes(key: Mapping[str, Mapping[str, Any]], pool_dir: Path) -> None:
+    """Re-read each GLM class from the verdict files and stop if the key disagrees with it."""
+    by_file: dict[str, dict[int, str | None]] = {}
+    for item_id, row in key.items():
+        if row["file"] not in by_file:
+            by_file[row["file"]] = read_glm_classes(pool_dir / row["file"])
+        found = by_file[row["file"]].get(int(row["row"]))
+        if found != row["glm_class"]:
+            raise ValueError(
+                f"item {item_id}: the key says {row['glm_class']}, the verdict file says {found}"
+            )
+
+
+def cohen_kappa(
+    first: NDArray[np.int_], second: NDArray[np.int_], *, linear: bool = False
+) -> float:
+    """Return Cohen's kappa between two label arrays coded 0, 1 and 2 in ``CLASSES`` order.
+
+    With ``linear=True`` the kappa is linearly weighted: a disagreement between classes i and j
+    costs |i - j| / 2. The result is NaN when there are no items or when the expected
+    disagreement is zero (for example, when both raters always give the same single class).
+    """
+    size = len(CLASSES)
+    if first.size == 0:
+        return math.nan
+    observed = np.zeros((size, size))
+    np.add.at(observed, (first, second), 1.0)
+    observed /= observed.sum()
+    expected = np.outer(observed.sum(axis=1), observed.sum(axis=0))
+    index = np.arange(size)
+    distance = np.abs(index[:, None] - index[None, :]).astype(float)
+    cost = distance / (size - 1) if linear else (distance > 0).astype(float)
+    expected_cost = float((cost * expected).sum())
+    if expected_cost <= 1e-12:
+        return math.nan
+    return 1.0 - float((cost * observed).sum()) / expected_cost
+
+
+def agreement(first: NDArray[np.int_], second: NDArray[np.int_]) -> float:
+    """Return the share of items on which the two label arrays agree, or NaN with no items."""
+    return float(np.mean(first == second)) if first.size else math.nan
+
+
+Statistic = Callable[[NDArray[np.int_], NDArray[np.int_]], float]
+
+
+def bootstrap_ci(
+    first: NDArray[np.int_],
+    second: NDArray[np.int_],
+    statistic: Statistic,
+    seed: int,
+    resamples: int = BOOTSTRAP_RESAMPLES,
+) -> tuple[float, float]:
+    """Return the 95% percentile bootstrap interval of a statistic over resampled items."""
+    if first.size == 0:
+        return math.nan, math.nan
+    rng = np.random.default_rng(seed)
+    values = np.empty(resamples)
+    for i in range(resamples):
+        draw = rng.integers(0, first.size, first.size)
+        values[i] = statistic(first[draw], second[draw])
+    if np.isnan(values).all():
+        return math.nan, math.nan
+    low, high = np.nanpercentile(values, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def _row(
+    metric: str, group: str, n: int, value: float, ci: tuple[float, float] | None = None
+) -> MetricRow:
+    """Build one output table row; a missing interval becomes NaN, which the CSV leaves empty."""
+    low, high = ci if ci is not None else (math.nan, math.nan)
+    return {
+        "metric": metric,
+        "group": group,
+        "n": n,
+        "value": value,
+        "ci_low": low,
+        "ci_high": high,
+    }
+
+
+def _codes(classes: Sequence[str]) -> NDArray[np.int_]:
+    """Code class names as 0, 1 and 2 in ``CLASSES`` order."""
+    return np.array([CLASSES.index(c) for c in classes], dtype=np.int_)
+
+
+def _overall_rows(
+    h: NDArray[np.int_], g: NDArray[np.int_], weights: NDArray[np.float64], seed: int
+) -> list[MetricRow]:
+    """Compute agreement and both kappas with 95% intervals, and the reweighted agreement."""
+    n = int(h.size)
+
+    def weighted(a: NDArray[np.int_], b: NDArray[np.int_]) -> float:
+        return cohen_kappa(a, b, linear=True)
+
+    reweighted = float((weights * (h == g)).sum() / weights.sum()) if n else math.nan
+    return [
+        _row("agreement", "all", n, agreement(h, g), bootstrap_ci(h, g, agreement, seed)),
+        _row("kappa", "all", n, cohen_kappa(h, g), bootstrap_ci(h, g, cohen_kappa, seed)),
+        _row("weighted_kappa", "all", n, weighted(h, g), bootstrap_ci(h, g, weighted, seed)),
+        _row("reweighted_agreement", "all", n, reweighted),
+    ]
+
+
+def _tie_rows(h: NDArray[np.int_], g: NDArray[np.int_]) -> list[MetricRow]:
+    """Compute the figures that leave out ties, and the 3 x 3 table (rows human, columns GLM)."""
+    tie = CLASSES.index("tie")
+    no_tie = (h != tie) & (g != tie)
+    rows = [
+        _row("agreement_without_ties", "all", int(no_tie.sum()), agreement(h[no_tie], g[no_tie]))
+    ]
+    glm_decided = g != tie
+    hd, gd = h[glm_decided], g[glm_decided]
+    rows.append(_row("agreement_glm_split_dropped", "all", int(hd.size), agreement(hd, gd)))
+    rows.append(_row("kappa_glm_split_dropped", "all", int(hd.size), cohen_kappa(hd, gd)))
+    for i, human_cls in enumerate(CLASSES):
+        for j, glm_cls in enumerate(CLASSES):
+            count = int(((h == i) & (g == j)).sum())
+            rows.append(_row("confusion", f"human={human_cls},glm={glm_cls}", h.size, count))
+    return rows
+
+
+def _stage_rows(
+    h: NDArray[np.int_], g: NDArray[np.int_], stages: NDArray[np.str_], flags: NDArray[np.bool_]
+) -> list[MetricRow]:
+    """Compute agreement and kappa per stage, and the "gets a fact wrong" shares per stage."""
+    rows: list[MetricRow] = []
+    for stage in (*STAGES, "all"):
+        mask = stages == stage if stage != "all" else np.ones(h.size, dtype=bool)
+        count = int(mask.sum())
+        if stage != "all":
+            rows.append(_row("agreement", stage, count, agreement(h[mask], g[mask])))
+            rows.append(_row("kappa", stage, count, cohen_kappa(h[mask], g[mask])))
+        trained_share = float(flags[mask, 0].mean()) if count else math.nan
+        reference_share = float(flags[mask, 1].mean()) if count else math.nan
+        rows.append(_row("fact_wrong_share_trained", stage, count, trained_share))
+        rows.append(_row("fact_wrong_share_reference", stage, count, reference_share))
+    return rows
+
+
+def compute_scores(
+    human: Sequence[str],
+    glm: Sequence[str],
+    stages: Sequence[str],
+    weights: Sequence[float],
+    fact_flags: Sequence[tuple[bool, bool]],
+    seed: int = SEED,
+) -> list[MetricRow]:
+    """Compute every agreement figure for human and GLM classes of the same items.
+
+    ``fact_flags`` holds, for each item, whether the human flagged the trained rewrite and whether
+    the human flagged the reference rewrite as getting a fact wrong.
+    """
+    h, g = _codes(human), _codes(glm)
+    flags = np.asarray(fact_flags, dtype=bool).reshape(-1, 2)
+    return [
+        *_overall_rows(h, g, np.asarray(weights, dtype=float), seed),
+        *_tie_rows(h, g),
+        *_stage_rows(h, g, np.asarray(stages, dtype=str), flags),
+    ]
+
+
+def _fact_flags(label: Label, trained_side: str) -> tuple[bool, bool]:
+    """Return whether the trained rewrite and whether the reference rewrite were flagged."""
+    if trained_side == "A":
+        return label.fact_a, label.fact_b
+    return label.fact_b, label.fact_a
+
+
+def _retest_rows(
+    key: Mapping[str, Mapping[str, Any]], labels: Mapping[str, Label], retest_path: Path
+) -> list[MetricRow]:
+    """Compare each retest answer with the first answer to the same pair."""
+    retest_labels = read_labels(retest_path)
+    pairs = [
+        (
+            human_class(labels[row["retest_of"]], key[row["retest_of"]]["trained_side"]),
+            human_class(retest_labels[i], row["trained_side"]),
+        )
+        for i, row in key.items()
+        if "retest_of" in row and i in retest_labels and row["retest_of"] in labels
+    ]
+    first, second = _codes([p[0] for p in pairs]), _codes([p[1] for p in pairs])
+    return [
+        _row("retest_agreement", "retest", len(pairs), agreement(first, second)),
+        _row("retest_kappa", "retest", len(pairs), cohen_kappa(first, second)),
+    ]
+
+
+def _main_columns(
+    key: Mapping[str, Mapping[str, Any]], labels: Mapping[str, Label]
+) -> tuple[list[str], list[str], list[str], list[float], list[tuple[bool, bool]]]:
+    """Return the human class, GLM class, stage, weight and fact flags of each labelled main item.
+
+    A main item is an item that is not a retest repeat. Main items without a saved label are left
+    out, and a note says how many.
+    """
+    human, glm, stages, weights, flags = [], [], [], [], []
+    missing = 0
+    for item_id, row in key.items():
+        if "retest_of" in row:
+            continue
+        if item_id not in labels:
+            missing += 1
+            continue
+        human.append(human_class(labels[item_id], row["trained_side"]))
+        glm.append(str(row["glm_class"]))
+        stages.append(str(row["stage"]))
+        weights.append(float(row["weight"]))
+        flags.append(_fact_flags(labels[item_id], row["trained_side"]))
+    if missing:
+        print(f"Note: {missing} main items have no saved label and are left out.")
+    return human, glm, stages, weights, flags
+
+
+def score_labels(
+    export_path: Path,
+    key_path: Path,
+    pool_dir: Path,
+    retest_path: Path | None = None,
+    seed: int = SEED,
+) -> list[MetricRow]:
+    """Join the labels, the key and the GLM verdicts, and compute every agreement figure."""
+    key = read_key(key_path)
+    check_glm_classes(key, pool_dir)
+    labels = read_labels(export_path)
+    rows = compute_scores(*_main_columns(key, labels), seed)
+    if retest_path is not None:
+        rows.extend(_retest_rows(key, labels, retest_path))
+    return rows
+
+
+def print_scores(rows: Sequence[MetricRow]) -> None:
+    """Print the score table to standard output."""
+    print(f"{'metric':<28} {'group':<28} {'n':>4} {'value':>8} {'95% CI':>18}")
+    for row in rows:
+        low, high = float(row["ci_low"]), float(row["ci_high"])
+        ci = "" if math.isnan(low) else f"[{low:6.3f}, {high:6.3f}]"
+        value = float(row["value"])
+        shown = f"{int(value):>8}" if row["metric"] == "confusion" else f"{value:8.3f}"
+        print(f"{row['metric']!s:<28} {row['group']!s:<28} {int(row['n']):>4} {shown} {ci:>18}")
+
+
+def main() -> None:
+    """Parse the command line and run the export or the score subcommand."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    export = sub.add_parser("export", help="Sample the blind pairs and write the labelling files.")
+    export.add_argument("--seed", type=int, default=SEED, help="Seed of the random sample.")
+    export.add_argument("--out", type=Path, default=OUT_DIR, help="Folder for the output files.")
+    export.add_argument("--pool", type=Path, default=POOL_DIR, help="Folder of judged test files.")
+    export.add_argument("--force", action="store_true", help="Overwrite an existing key.jsonl.")
+    score = sub.add_parser("score", help="Score a Label Studio export against the GLM verdicts.")
+    score.add_argument("export", type=Path, help="Label Studio JSON export of the main items.")
+    score.add_argument("--retest", type=Path, help="Label Studio JSON export of the retest items.")
+    score.add_argument("--key", type=Path, default=OUT_DIR / "key.jsonl", help="Answer key.")
+    score.add_argument("--pool", type=Path, default=POOL_DIR, help="Folder of judged test files.")
+    score.add_argument(
+        "--out", type=Path, default=OUT_DIR / "agreement.csv", help="Destination CSV path."
+    )
+    score.add_argument("--seed", type=int, default=SEED, help="Seed of the bootstrap.")
+    args = parser.parse_args()
+
+    if args.command == "export":
+        pool, items, _ = write_export(args.pool, args.out, args.seed, force=args.force)
+        print_export_summary(pool, items, args.out)
+    else:
+        rows = score_labels(args.export, args.key, args.pool, args.retest, args.seed)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        write_csv(args.out, rows)
+        print_scores(rows)
+        print(f"\nWrote {len(rows)} rows to {args.out}")
+
+
+if __name__ == "__main__":
+    main()

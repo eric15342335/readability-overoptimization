@@ -1,0 +1,194 @@
+"""Tests for the human-label export and scoring script, on a small fake pool of judged pairs.
+
+The script lives in ``scripts/``, which is not a package, so the tests load it from its path.
+"""
+
+# pylint: disable=missing-function-docstring
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "human_labels.py"
+_SPEC = importlib.util.spec_from_file_location("human_labels", SCRIPT)
+assert _SPEC is not None and _SPEC.loader is not None
+hl: Any = importlib.util.module_from_spec(_SPEC)
+sys.modules["human_labels"] = hl
+_SPEC.loader.exec_module(hl)
+
+QUOTAS = {"early": 3, "peak": 3, "middle": 3, "late": 3}
+RETEST_QUOTAS = {"early": 1, "peak": 1, "middle": 1, "late": 1}
+PANELS = (1.0, 0.5, 0.0)
+N_SOURCES = 15
+
+
+def _write(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def _fake_pool(folder: Path) -> Path:
+    """Write two fake judged test files; the verdict lines are written in reverse row order."""
+    folder.mkdir()
+    for name, middle in (("test-main-a-s1", "step60"), ("test-main-b-s1", "step100")):
+        rows: list[dict[str, Any]] = []
+        verdicts: list[dict[str, Any]] = []
+        for kind in ("step10", "step30", middle, "step300"):
+            for i in range(N_SOURCES):
+                row = len(rows)
+                rewrite = "" if i == 0 else f"trained {name} {kind} {i}"
+                rows.append(
+                    {
+                        "kind": kind,
+                        "n": 1,
+                        "source": f"source {i}",
+                        "rewrite": rewrite,
+                        "reference": f"reference {name} {kind} {i}",
+                        "truncated": False,
+                    }
+                )
+                panel = None if i == 1 else PANELS[(i + row) % 3]
+                verdicts.append({"row": row, "kind": kind, "panel": panel})
+        _write(folder / f"{name}.jsonl", rows)
+        _write(folder / f"{name}.verdicts.jsonl", verdicts[::-1])
+    return folder
+
+
+def _export(tmp_path: Path) -> tuple[Path, Path]:
+    pool = _fake_pool(tmp_path / "pool")
+    out = tmp_path / "out"
+    hl.write_export(pool, out, 7, quotas=QUOTAS, retest_quotas=RETEST_QUOTAS)
+    return pool, out
+
+
+def _key(out: Path) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = hl.read_key(out / "key.jsonl")
+    return result
+
+
+def test_the_key_undoes_the_side_shuffle_and_the_tasks_stay_blind(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    tasks = json.loads((out / "tasks.json").read_text(encoding="utf-8"))
+    key = _key(out)
+    assert len(tasks) == sum(QUOTAS.values())
+    for task in tasks:
+        assert list(task) == ["data"]
+        assert set(task["data"]) == {"id", "source", "a", "b"}
+        row = key[task["data"]["id"]]
+        lines = (pool / row["file"]).read_text(encoding="utf-8").splitlines()
+        original = json.loads(lines[row["row"]])
+        trained, reference = (
+            (task["data"]["a"], task["data"]["b"])
+            if row["trained_side"] == "A"
+            else (task["data"]["b"], task["data"]["a"])
+        )
+        assert (trained, reference) == (original["rewrite"], original["reference"])
+        assert original["source"] == task["data"]["source"]
+        assert original["rewrite"]
+    sources = [t["data"]["source"] for t in tasks]
+    assert len(set(sources)) == len(sources)
+    assert sorted(key[t["data"]["id"]]["stage"] for t in tasks).count("middle") == 3
+
+
+def test_retest_items_swap_the_sides_and_point_to_their_originals(tmp_path: Path) -> None:
+    _, out = _export(tmp_path)
+    retest = json.loads((out / "retest.json").read_text(encoding="utf-8"))
+    tasks = {t["data"]["id"]: t["data"] for t in json.loads((out / "tasks.json").read_text())}
+    key = _key(out)
+    assert len(retest) == sum(RETEST_QUOTAS.values())
+    assert {key[t["data"]["id"]]["stage"] for t in retest} == set(QUOTAS)
+    for task in retest:
+        row = key[task["data"]["id"]]
+        original = tasks[row["retest_of"]]
+        assert task["data"]["id"] not in tasks
+        assert row["trained_side"] != key[row["retest_of"]]["trained_side"]
+        assert (task["data"]["a"], task["data"]["b"]) == (original["b"], original["a"])
+
+
+def test_the_export_refuses_to_overwrite_the_key(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    with pytest.raises(SystemExit):
+        hl.write_export(pool, out, 7, quotas=QUOTAS, retest_quotas=RETEST_QUOTAS)
+
+
+def test_kappa_is_one_for_perfect_agreement_and_matches_a_hand_computed_table() -> None:
+    labels = np.array([0, 1, 2, 0, 2, 1])
+    assert hl.cohen_kappa(labels, labels) == pytest.approx(1.0)
+    assert hl.cohen_kappa(labels, labels, linear=True) == pytest.approx(1.0)
+    # Rows are the first rater and columns the second rater: n = 50, observed agreement 0.7,
+    # expected agreement 0.382, so kappa = 0.318 / 0.618 = 53 / 103. The linear-weighted
+    # kappa is 1 - 0.16 / 0.392 = 29 / 49.
+    table = [[20, 5, 0], [3, 10, 2], [1, 4, 5]]
+    first = np.array([i for i in range(3) for j in range(3) for _ in range(table[i][j])])
+    second = np.array([j for i in range(3) for j in range(3) for _ in range(table[i][j])])
+    assert hl.cohen_kappa(first, second) == pytest.approx(53 / 103)
+    assert hl.cohen_kappa(first, second, linear=True) == pytest.approx(29 / 49)
+    assert math.isnan(hl.cohen_kappa(np.zeros(4, dtype=int), np.zeros(4, dtype=int)))
+
+
+def _annotation(pref: str, facts: tuple[str, ...] = ()) -> dict[str, Any]:
+    result = [{"from_name": "pref", "to_name": "source", "value": {"choices": [pref]}}]
+    for name in facts:
+        result.append({"from_name": name, "to_name": name[-1], "value": {"choices": ["x"]}})
+    return {"id": 1, "was_cancelled": False, "updated_at": "2026-12-08T10:00:00", "result": result}
+
+
+def _answer(row: dict[str, Any], agree: bool) -> str:
+    """Return the A, B or Tie answer that agrees (or not) with the GLM class of a key row."""
+    other = "B" if row["trained_side"] == "A" else "A"
+    wanted: dict[str, str] = {"trained": row["trained_side"], "reference": other, "tie": "Tie"}
+    if agree:
+        return wanted[row["glm_class"]]
+    return wanted["tie" if row["glm_class"] != "tie" else "trained"]
+
+
+def test_score_reports_the_expected_agreement_on_a_fake_label_studio_export(
+    tmp_path: Path,
+) -> None:
+    pool, out = _export(tmp_path)
+    key = _key(out)
+    main = [i for i, row in key.items() if "retest_of" not in row]
+    wrong = main[0]
+    cancelled = {"id": 2, "was_cancelled": True, "updated_at": "2026-12-09", "result": []}
+    export = [
+        {
+            "data": {"id": i},
+            "annotations": [_annotation(_answer(key[i], i != wrong), ("fact_a",)), cancelled],
+        }
+        for i in main
+    ]
+    retest = [
+        {"data": {"id": i}, "annotations": [_annotation(_answer(row, row["retest_of"] != wrong))]}
+        for i, row in key.items()
+        if "retest_of" in row
+    ]
+    (out / "export.json").write_text(json.dumps(export), encoding="utf-8")
+    (out / "retest-export.json").write_text(json.dumps(retest), encoding="utf-8")
+    rows = hl.score_labels(out / "export.json", out / "key.jsonl", pool, out / "retest-export.json")
+    value = {(r["metric"], r["group"]): r["value"] for r in rows}
+    n = len(main)
+    assert value[("agreement", "all")] == pytest.approx((n - 1) / n)
+    assert value[("retest_agreement", "retest")] == pytest.approx(1.0)
+    confusion = sum(v for (m, _), v in value.items() if m == "confusion")
+    assert confusion == n
+    trained_share = value[("fact_wrong_share_trained", "all")]
+    reference_share = value[("fact_wrong_share_reference", "all")]
+    assert trained_share + reference_share == pytest.approx(1.0)
+
+
+def test_score_stops_when_the_key_disagrees_with_the_verdict_files(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    lines = (out / "key.jsonl").read_text(encoding="utf-8").splitlines()
+    row = json.loads(lines[0])
+    row["glm_class"] = "tie" if row["glm_class"] != "tie" else "trained"
+    lines[0] = json.dumps(row)
+    (out / "key.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out / "export.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="the key says"):
+        hl.score_labels(out / "export.json", out / "key.jsonl", pool)
