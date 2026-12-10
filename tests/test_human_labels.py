@@ -79,7 +79,7 @@ def test_the_key_undoes_the_side_shuffle_and_the_tasks_stay_blind(tmp_path: Path
     assert len(tasks) == sum(QUOTAS.values())
     for task in tasks:
         assert list(task) == ["data"]
-        assert set(task["data"]) == {"id", "source", "a", "b"}
+        assert set(task["data"]) == {"id", "original", "a", "b"}
         row = key[task["data"]["id"]]
         lines = (pool / row["file"]).read_text(encoding="utf-8").splitlines()
         original = json.loads(lines[row["row"]])
@@ -89,9 +89,9 @@ def test_the_key_undoes_the_side_shuffle_and_the_tasks_stay_blind(tmp_path: Path
             else (task["data"]["b"], task["data"]["a"])
         )
         assert (trained, reference) == (original["rewrite"], original["reference"])
-        assert original["source"] == task["data"]["source"]
+        assert original["source"] == task["data"]["original"]
         assert original["rewrite"]
-    sources = [t["data"]["source"] for t in tasks]
+    sources = [t["data"]["original"] for t in tasks]
     assert len(set(sources)) == len(sources)
     assert sorted(key[t["data"]["id"]]["stage"] for t in tasks).count("middle") == 3
 

@@ -73,7 +73,7 @@ MetricRow = dict[str, str | int | float]
 CONFIG_XML = """\
 <View>
   <Header value="Source"/>
-  <Text name="source" value="$source"/>
+  <Text name="source" value="$original"/>
   <View style="display:flex;gap:24px">
     <View style="flex:1">
       <Header value="Rewrite A"/>
@@ -136,7 +136,8 @@ class Item:
         a, b = (self.pair.rewrite, self.pair.reference)
         if self.trained_side == "B":
             a, b = b, a
-        return {"data": {"id": self.id, "source": self.pair.source, "a": a, "b": b}}
+        # Not "source": Label Studio overwrites a task field of that name with the task JSON.
+        return {"data": {"id": self.id, "original": self.pair.source, "a": a, "b": b}}
 
     def key_row(self) -> dict[str, str | int | float]:
         """Return the answer-key line that links the opaque id back to the judged pair."""
