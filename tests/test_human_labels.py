@@ -26,6 +26,13 @@ _SPEC.loader.exec_module(hl)
 QUOTAS = {"early": 3, "peak": 3, "middle": 3, "late": 3}
 RETEST_QUOTAS = {"early": 1, "peak": 1, "middle": 1, "late": 1}
 PANELS = (1.0, 0.5, 0.0)
+# The judge letters behind each panel verdict: the trained rewrite shown as A, then as B.
+LETTERS: dict[float | None, tuple[str | None, str | None]] = {
+    1.0: ("A", "B"),
+    0.5: ("A", "A"),
+    0.0: ("B", "A"),
+    None: (None, "A"),
+}
 N_SOURCES = 15
 
 
@@ -54,7 +61,9 @@ def _fake_pool(folder: Path) -> Path:
                     }
                 )
                 panel = None if i == 1 else PANELS[(i + row) % 3]
-                verdicts.append({"row": row, "kind": kind, "panel": panel})
+                verdicts.append(
+                    {"row": row, "kind": kind, "panel": panel, "verdicts": {"j": LETTERS[panel]}}
+                )
         _write(folder / f"{name}.jsonl", rows)
         _write(folder / f"{name}.verdicts.jsonl", verdicts[::-1])
     return folder
@@ -318,3 +327,75 @@ def test_prelim_reports_time_side_bias_ties_and_fact_boxes_without_the_key(
     printed = capsys.readouterr().out
     assert "side_a_share" in printed and "never computed on a partial export" in printed
     assert "glm" not in printed.lower() and out.exists()
+
+
+def test_order_consistency_counts_pairs_with_both_letters_read() -> None:
+    letters = [("A", "B"), ("B", "A"), ("A", "A"), (None, "A"), None]
+    value = {r["metric"]: (r["n"], r["value"]) for r in hl.order_rows("glm", letters, seed=1)}
+    assert value["order_agreement"] == (3, pytest.approx(2 / 3))
+    # Orders coded trained/reference: (T, T), (R, R), (T, R). Observed agreement 6/9, chance
+    # agreement 2/9 + 2/9, so kappa = (6/9 - 4/9) / (5/9) = 2/5.
+    assert value["order_kappa"] == (3, pytest.approx(2 / 5))
+    by_position = {r["metric"]: r["value"] for r in hl.order_rows("glm", [("A", "A")] * 5, 1)}
+    assert by_position == {"order_agreement": 0.0, "order_kappa": pytest.approx(0.0)}
+    assert hl.order_rows("qwen", [], 1, "retest_pairs")[0]["group"] == "qwen,retest_pairs"
+
+
+def test_judge_letters_skip_a_missing_file_and_a_torn_tail_but_not_two_judges(
+    tmp_path: Path,
+) -> None:
+    assert not hl.read_judge_letters(tmp_path / "missing.jsonl")
+    path = tmp_path / "x.qwen.verdicts.jsonl"
+    path.write_text(
+        json.dumps({"row": 3, "panel": 1.0, "verdicts": {"q": ["A", "B"]}}) + '\n{"row": 4',
+        encoding="utf-8",
+    )
+    assert hl.read_judge_letters(path) == {3: ("A", "B")}
+    path.write_text(json.dumps({"row": 3, "verdicts": {"a": [], "b": []}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="2 judges"):
+        hl.read_judge_letters(path)
+
+
+def test_the_rough_ceiling_multiplies_the_two_reliabilities() -> None:
+    def rows(retest: float, order: float) -> list[dict[str, Any]]:
+        return [
+            {"metric": "retest_kappa", "group": "retest", "n": 30, "value": retest},
+            {"metric": "order_kappa", "group": "glm", "n": 150, "value": order},
+        ]
+
+    (bound,) = hl.ceiling_rows(rows(0.64, 0.81))
+    assert (bound["metric"], bound["group"], bound["n"]) == ("kappa_ceiling_rough", "human-glm", 30)
+    assert bound["value"] == pytest.approx(0.72)
+    assert math.isnan(hl.ceiling_rows(rows(-0.1, 0.81))[0]["value"])
+    assert not hl.ceiling_rows(rows(0.64, 0.81)[1:])
+
+
+def test_score_reports_judge_order_consistency_and_the_ceiling(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    key = _key(out)
+    main = [i for i, row in key.items() if "retest_of" not in row]
+    export = [
+        {"data": {"id": i}, "annotations": [_annotation(_answer(key[i], True))]} for i in main
+    ]
+    retest = [
+        {"data": {"id": i}, "annotations": [_annotation(_answer(row, True))]}
+        for i, row in key.items()
+        if "retest_of" in row
+    ]
+    (out / "export.json").write_text(json.dumps(export), encoding="utf-8")
+    (out / "retest-export.json").write_text(json.dumps(retest), encoding="utf-8")
+    rows = hl.score_labels(
+        out / "export.json", out / "key.jsonl", pool, out / "retest-export.json", drop=_no_drop
+    )
+    value = {(r["metric"], r["group"]): (r["n"], r["value"]) for r in rows}
+    decided = sum(key[i]["glm_class"] != "tie" for i in main) / len(main)
+    assert value[("order_agreement", "glm")] == (len(main), pytest.approx(decided))
+    assert value[("order_agreement", "glm,retest_pairs")][0] == sum(RETEST_QUOTAS.values())
+    _, retest_kappa = value[("retest_kappa", "retest")]
+    _, order_kappa = value[("order_kappa", "glm")]
+    expected = math.sqrt(retest_kappa * order_kappa)
+    assert value[("kappa_ceiling_rough", "human-glm")][1] == pytest.approx(expected)
+
+
+def _no_drop(_source: str, _rewrite: str) -> bool:
+    return False

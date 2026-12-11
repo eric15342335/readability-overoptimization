@@ -77,6 +77,8 @@ CLASSES = ("trained", "tie", "reference")
 CLASS_OF_PANEL = {1.0: "trained", 0.5: "tie", 0.0: "reference"}
 
 MetricRow = dict[str, str | int | float]
+# A judge's letters for one pair: the trained rewrite shown as A, then shown as B.
+Letters = tuple[str | None, str | None]
 
 PRELIM_NOTE = """\
 Note: with about 50 labels every figure above has a wide interval; read them as warnings only.
@@ -189,6 +191,10 @@ def input_files(pool_dir: Path) -> list[Path]:
 def verdicts_path(input_path: Path) -> Path:
     """Return the path of the verdict file that sits beside an input file."""
     return input_path.with_name(input_path.stem + ".verdicts.jsonl")
+
+
+# The verdict file of each judge, as a function of the input file it sits beside.
+JUDGES: Mapping[str, Callable[[Path], Path]] = MappingProxyType({"glm": verdicts_path})
 
 
 def glm_class(panel: object) -> str | None:
@@ -614,6 +620,124 @@ def _retest_rows(
     ]
 
 
+def read_judge_letters(verdict_path: Path) -> dict[int, Letters]:
+    """Read a one-judge verdict file and return the judge's two letters for each input row.
+
+    The first letter answers with the trained rewrite shown as A, the second with it shown as B;
+    a letter is None when the answer had no readable verdict. The judge's name is not checked,
+    because the API may report another name than the one the judge was called with. A missing
+    file gives no rows, and a torn last line (a judge run still writing) is skipped, so a judge
+    that has not finished leaves rows out instead of stopping the score.
+    """
+    letters: dict[int, Letters] = {}
+    for verdict in _rows_before_torn_tail(verdict_path)[0]:
+        answers = list(verdict["verdicts"].values())
+        if len(answers) != 1:
+            raise ValueError(f"{verdict_path}: row {verdict['row']} has {len(answers)} judges")
+        first, second = answers[0]
+        letters[int(verdict["row"])] = (first, second)
+    return letters
+
+
+def item_letters(
+    key_rows: Sequence[Mapping[str, Any]], pool_dir: Path, path_of: Callable[[Path], Path]
+) -> list[Letters | None]:
+    """Return a judge's letters for each key row, or None where the judge has no verdict yet.
+
+    ``path_of`` maps an input file to the judge's verdict file beside it.
+    """
+    files: dict[str, dict[int, Letters]] = {}
+    found: list[Letters | None] = []
+    for row in key_rows:
+        if row["file"] not in files:
+            files[row["file"]] = read_judge_letters(path_of(pool_dir / row["file"]))
+        found.append(files[row["file"]].get(int(row["row"])))
+    return found
+
+
+def order_codes(letters: Sequence[Letters | None]) -> tuple[NDArray[np.int_], NDArray[np.int_]]:
+    """Code the two orders of each fully read verdict as trained (0) or reference (2).
+
+    Order one shows the trained rewrite as A, order two as B. A verdict with a missing letter is
+    left out.
+    """
+    read = [pair for pair in letters if pair is not None and None not in pair]
+    first = _codes(["trained" if a == "A" else "reference" for a, _ in read])
+    second = _codes(["trained" if b == "B" else "reference" for _, b in read])
+    return first, second
+
+
+def order_rows(
+    judge: str, letters: Sequence[Letters | None], seed: int, items: str = "main"
+) -> list[MetricRow]:
+    """Compute how often a judge picks the same rewrite in both orders, and the kappa of the two.
+
+    This is the judge's own consistency, the nearest thing it has to a retest. A judge that
+    always picks one position scores agreement 0 and kappa 0. ``items`` names the item set in
+    the group column when it is not the main items.
+    """
+    first, second = order_codes(letters)
+    group = judge if items == "main" else f"{judge},{items}"
+    return [
+        _row(
+            "order_agreement",
+            group,
+            int(first.size),
+            agreement(first, second),
+            bootstrap_ci(first, second, agreement, seed),
+        ),
+        _row(
+            "order_kappa",
+            group,
+            int(first.size),
+            cohen_kappa(first, second),
+            bootstrap_ci(first, second, cohen_kappa, seed),
+        ),
+    ]
+
+
+def ceiling_rows(rows: Sequence[MetricRow]) -> list[MetricRow]:
+    """Return the rough bound sqrt(rel_human * rel_judge) on each human-judge kappa.
+
+    ``rel_human`` is the retest kappa and ``rel_judge`` the judge's order kappa on the main
+    items. The bound is the classical attenuation ceiling for correlations; for a kappa, with
+    three classes on the human side and two orders on the judge side, it is only a rough guide.
+    It is NaN when a reliability is missing or not positive.
+    """
+    value = {(r["metric"], r["group"]): r for r in rows}
+    retest = value.get(("retest_kappa", "retest"))
+    if retest is None:
+        return []
+    out = []
+    for judge in JUDGES:
+        order = value.get(("order_kappa", judge))
+        if order is None:
+            continue
+        rel_human, rel_judge = float(retest["value"]), float(order["value"])
+        positive = rel_human > 0 and rel_judge > 0
+        bound = math.sqrt(rel_human * rel_judge) if positive else math.nan
+        out.append(_row("kappa_ceiling_rough", f"human-{judge}", int(retest["n"]), bound))
+    return out
+
+
+def _judge_rows(
+    key: Mapping[str, Mapping[str, Any]],
+    main_rows: Sequence[Mapping[str, Any]],
+    pool_dir: Path,
+    seed: int,
+    with_retest: bool,
+) -> list[MetricRow]:
+    """Compute each judge's order consistency on the main items and on the retest pairs."""
+    rows: list[MetricRow] = []
+    retest_rows = [row for row in key.values() if "retest_of" in row]
+    for judge, path_of in JUDGES.items():
+        rows += order_rows(judge, item_letters(main_rows, pool_dir, path_of), seed)
+        if with_retest:
+            letters = item_letters(retest_rows, pool_dir, path_of)
+            rows += order_rows(judge, letters, seed, "retest_pairs")
+    return rows
+
+
 def entity_drop(source: str, rewrite: str) -> bool:
     """Return whether the entity guard (guard 2) finds a source entity missing from the rewrite.
 
@@ -733,6 +857,8 @@ def score_labels(
     if retest_path is not None:
         rows.extend(_retest_rows(key, labels, retest_path, seed))
     main_rows = [row for i, row in key.items() if "retest_of" not in row and i in labels]
+    rows.extend(_judge_rows(key, main_rows, pool_dir, seed, retest_path is not None))
+    rows.extend(ceiling_rows(rows))
     drops = [(drop(s, t), drop(s, r)) for s, t, r in pair_texts(main_rows, pool_dir)]
     ticks = np.asarray(columns[4], dtype=bool).reshape(-1, 2)
     rows.extend(fact_audit_rows(ticks, np.asarray(drops, dtype=bool).reshape(-1, 2), seed))
