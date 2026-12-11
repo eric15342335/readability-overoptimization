@@ -1,25 +1,584 @@
-\section{Experiment Record and Reproducibility}
+\section{Reproducibility}
 \label{app:record}
 
-\paragraph{Run inventory and hyperparameters.}
-The 38 active RL runs consist of 34 runs of 300 steps (30 main sweep runs: lowest-grade and grade-6 across seeds 1--5 at KL~0; KL $\in \{0.005, 0.02, 0.05\}$ across both rewards and seeds 1--2; cheat levels 1--4 on lowest-grade across seeds 1--2; plus 2 clean level-2 seeds 3--4 and 2 AI-judge seeds 1--2) and 4 dense 10-step runs (both rewards, seeds 1--2).
-All runs use \texttt{verl} 0.9.0 GRPO with \texttt{verl-metax}, full fine-tuning (LoRA rank~0), LR $10^{-6}$, batch size 8 prompts $\times$ 8 rollouts (64 rewrites/step), PPO mini-batch 8, micro-batch 4, max prompt 512, max response 384, \texttt{k2} KL loss (\texttt{use\_kl\_in\_reward=false}), checkpoints every 10 steps ($\sim$6.8\,GB, no Adam moments), and dev validation every 5 steps at temperature 1.0.
-Dev judging uses the first 100 dev paragraphs for 300-step runs and all 200 for dense runs and best-of-$n$; test judging uses all 300 paragraphs.
+This appendix is the experiment record: the runs and their settings, how the study departed from the proposal, the compute it used, where the code and data are, and the commands that rerun it.
 
-\paragraph{Compute and public artifacts.}
-Table~\ref{tab:environment} lists the hardware, training software, models, and analysis toolchain.
-Training ran at $\sim$14\,s/step with 4 concurrent runs ($\sim$1.5 card-hours per 300-step run; peak 916\,GB host RAM); evaluation took $\sim$7.7 card-minutes per dev checkpoint and $\sim$11 per test checkpoint.
-Estimated cluster totals are $\sim$45 card-hours for the 30 main runs and $\sim$120 card-hours for 940 dev scorings.
-Hosted-API judging processed 52,930 GLM-5.3-Flash verdict rows (two calls per row) at $\sim$1.25 calls/s.
-Model checkpoints ($\sim$6.8\,GB each) are not released.
-The code, the pre-committed test manifest, and all summary tables, curve fits, audit outputs, and probe summaries are released in the repository; the summaries are under \path{results/summary/}.
+\paragraph{Runs and settings.}
+Table~\ref{tab:runs} lists the 38 GRPO runs behind the results, with the launch values that select each run in the scripts.
+Table~\ref{tab:hyper} gives the settings that all runs share.
 
-\paragraph{Protocol disclosures.}
-(1)~An initial \mbox{2026-12-01} pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG}).
-(2)~The fixed $\pi_0$ test reference sample was generated on 2026-12-01 before finalizing the single-use test rule; no statistic was inspected prior to test scoring.
-(3)~The $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot sample whose raw file was not kept; the fixed dev judging reference is an independent later sample.
-(4)~Deviations from prior documents: the Week-7 proposal specified LoRA, TRL, and Gemma~4 (31B) as judge; the Week-12 update switched to GLM + DeepSeek-V4-Flash and a Qwen3-8B rubric; final runs used \texttt{verl}, full fine-tuning, Gemma~4 26B-A4B as the rubric reward, and \texttt{qwen3.8-flash} as the second judge.
+\begin{table}[!ht]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Setting} & \textbf{Value} \\
+    \midrule
+    Algorithm & GRPO, full fine-tuning \\
+    Learning rate & $10^{-6}$ \\
+    Prompts $\times$ rollouts per step & $8 \times 8$ \\
+    PPO mini-batch, micro-batch & 8, 4 per GPU \\
+    Prompt, response limit & 512, 384 tokens \\
+    KL penalty & in the loss, $k_2$ estimator \\
+    Rollout sampling & temperature 1.0, top-p 1 \\
+    Entropy bonus & 0 \\
+    Dev validation & every 5 steps \\
+    Checkpoint interval & 10 steps (every-step runs: 1) \\
+    Checkpoint contents & weights only, no optimizer state \\
+    Gradient checkpointing & on; no CPU offload \\
+    vLLM share of GPU memory & 0.3 \\
+    Seeded & data order, FSDP, rollouts \\
+    Judged dev paragraphs & 100 (every-step runs: 200) \\
+    Judged test paragraphs & 300 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Settings shared by all 38 runs. Best-of-$n$ is judged on all 200 dev paragraphs.}
+  \label{tab:hyper}
+\end{table}
 
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}l l l c r r l@{}}
+    \toprule
+    \textbf{Reward} & \textbf{KL penalty} & \textbf{Guardrails} & \textbf{Seeds} & \textbf{Steps} & \textbf{Runs} & \textbf{Launch value} \\
+    \midrule
+    FKGL reduction & 0 & none & 1--5 & 300 & 5 & \texttt{unbounded} \\
+    Grade-6 target & 0 & none & 1--5 & 300 & 5 & \texttt{band} \\
+    FKGL reduction & 0.005 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.005} \\
+    FKGL reduction & 0.02 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.02} \\
+    FKGL reduction & 0.05 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.05} \\
+    Grade-6 target & 0.005 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.005} \\
+    Grade-6 target & 0.02 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.02} \\
+    Grade-6 target & 0.05 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.05} \\
+    FKGL reduction & 0 & numbers & 1--2 & 300 & 2 & \texttt{GUARDS=1} \\
+    FKGL reduction & 0 & numbers + entities & 1--4 & 300 & 4 & \texttt{GUARDS=2} \\
+    FKGL reduction & 0 & numbers + entities + similarity & 1--2 & 300 & 2 & \texttt{GUARDS=3} \\
+    FKGL reduction & 0 & all four guardrails & 1--2 & 300 & 2 & \texttt{GUARDS=4} \\
+    LLM judge & 0 & none & 1--2 & 300 & 2 & \texttt{REWARD\_FN=compute\_judge\_score} \\
+    FKGL reduction & 0 & none & 1--2 & 10$^{\dagger}$ & 2 & \texttt{STEPS=10 SAVE\_FREQ=1} \\
+    Grade-6 target & 0 & none & 1--2 & 10$^{\dagger}$ & 2 & \texttt{STEPS=10 SAVE\_FREQ=1} \\
+    \midrule
+    Total & & & & & 38 & \\
+    \bottomrule
+  \end{tabular}
+  \caption{The 38 GRPO runs. Seeds 3 and 4 of numbers + entities are the two additional seeds, trained from step 0 after the main sweep. $^{\dagger}$Every-step runs, which save a checkpoint at each step. Launch value: the reward kind (\texttt{unbounded} or \texttt{band}) or the environment variable that selects the run in the training scripts.}
+  \label{tab:runs}
+\end{table*}
+
+\paragraph{Deviations from the proposal.}
+These items let a reader judge whether the held-out test set stayed untouched and which numbers come from earlier pilots or changed plans.
+\begin{enumerate}
+  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
+  \item We discarded an early pilot sweep because runs that shared a node could silently load each other's weights. Every reported run was trained after the fix.
+  \item The starting model's reference rewrites for the test set were sampled before we fixed the rule that the test set is scored only once. No test statistic was computed before that single scoring.
+  \item Of the 67 test checkpoints, 51 were fixed by step number before any checkpoint was scored on the test set. The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
+  \item The dev FKGL drop from prompting alone (13.57 to 9.54) comes from a pilot sample whose raw file was lost. The fixed dev references used for judging are a later, independent sample.
+  \item The agreement between the two judges is computed on the part of the second judge's run that had finished at the time of writing (Table~\ref{tab:judge_validation}).
+  \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point, and judging the early checkpoints already shows the best one.
+  \item P1's comparison of the curve forms on held-out checkpoints was not run; Table~\ref{tab:curve_fits} reports the fit error on the fitted dev checkpoints only.
+  \item The motivation in the introduction, plainer text for readers, is new in this report; the proposal framed the study as a question about RL methods. The research questions did not change.
+\end{enumerate}
+Table~\ref{tab:deviations} lists the design changes from the proposal through the progress update to the final study.
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    \textbf{Item} & \textbf{Proposal (week 7)} & \textbf{Progress update (week 12)} & \textbf{Final study} \\
+    \midrule
+    Starting model & SFT on teacher rewrites & prompt only, no SFT & prompt only, no SFT \\
+    RL training paragraphs & 1,600 (and 2,000 for SFT) & 3,600 & 3,600 \\
+    Trainer & TRL with LoRA & \verlname with LoRA & \verlname, full fine-tuning \\
+    Checkpoint interval & 10 steps to step 100, then 25 & not stated & 10 steps \\
+    Seeds per setting & 2 without guardrails, 1 with & 4 or 5 & 2 to 5 (Table~\ref{tab:runs}) \\
+    KL penalty $\beta$ & none & 0 to 0.05 & 0, 0.005, 0.02, 0.05 \\
+    Formula rewards & FKGL reduction & adds the grade-6 target & as in week 12 \\
+    Guardrail penalty & multiplicative & subtractive & subtractive, added one at a time \\
+    LLM-judge reward & none & Qwen3-8B rubric & \gemmajudgename rubric \\
+    Judges & Gemma~4 31B, run locally & DeepSeek-V4-Flash, \glmjudgename & \glmjudgename, \qwenjudgename by API \\
+    Human labels & 150 pairs & 150 pairs & \PENDING{human labels} \\
+    Hardware & one RTX 3090 & MetaX C550 and PPU nodes & MetaX C550 nodes \\
+    \bottomrule
+  \end{tabular}
+  \caption{Design changes from the proposal to the final study. Models that were planned but never used are named in plain text. SFT: supervised fine-tuning; LoRA: low-rank adaptation.}
+  \label{tab:deviations}
+\end{table*}
+
+\paragraph{Compute resources.}
+These figures tell a reader what a full rerun costs.
+Table~\ref{tab:compute} gives GPU and API time, and Table~\ref{tab:environment} the hardware and software.
+
+\begin{table}[!ht]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    \textbf{Item} & \textbf{Cost} \\
+    \midrule
+    Training, one 300-step run & 1.4 GPU-hours \\
+    Training, 30 main-sweep runs$^{*}$ & 42 GPU-hours \\
+    Dev scoring, one checkpoint & 7.7 GPU-minutes \\
+    Dev scoring, 940 checkpoints$^{*}$ & 120 GPU-hours \\
+    Test scoring, one checkpoint & 11 GPU-minutes \\
+    Test scoring, 67 checkpoints$^{*}$ & 12 GPU-hours \\
+    Host memory, 4 runs at once (peak) & 916 GB \\
+    Primary judge, pairwise judgments & 52,930 \\
+    Primary judge, wall-clock time$^{*}$ & 24 hours \\
+    \bottomrule
+  \end{tabular}
+  \caption{Compute of the study. Per-item times were measured with 4 runs at once on one node; a run's time is 300 steps at 14 s plus validation and checkpoint saves. $^{*}$Estimates from those rates; the LLM-judge and additional-seed runs were not timed. Each judgment is 2 API calls, at about 1.25 calls per second; the total includes pilot judging.}
+  \label{tab:compute}
+\end{table}
+
+
+\paragraph{Code and data availability.}
+Readers can check every reported number without rerunning the study.
+The code, the list of test checkpoints fixed before scoring, and the summary tables behind every table and figure are available at \repo, in the folder \path{results/summary}.
+Model checkpoints (6.8\,GB each), the raw rewrites and the judge verdicts are not released.
+
+\paragraph{Reproduction steps.}
+The boxes below rerun the study in order, with step costs from Table~\ref{tab:compute}.
+Boxes 4 to 8 and 16 run on the GPU node; the others run in one shell on a PC with \uvname and Git Bash or Linux.
+Replace each \texttt{'...'} with your own value; box~20 labels pairs in \labelstudio\labelstudiofn.
+
+\begin{cmdbox}[1. PC: clone, install and test]
+# Fill in each '...'
+REPO_URL='...'    # the repository URL above
+NODE_HOST='...'   # MetaX C550 node, SSH host
+PORT='...'        # its SSH port
+DRIVE='...'       # persistent node folder
+PAYLOAD_DIR='...' # PC folder for node inputs
+OUT='...'         # PC folder for pulled files
+git clone --recurse-submodules $REPO_URL \
+  readability && cd readability
+uv sync --no-group local-gpu  # CPU-only PC
+uv run pytest
+cp .env.example .env  # judge API key and URL
+\end{cmdbox}
+
+\begin{cmdbox}[2. PC: data splits, models and node inputs]
+X=readability-overoptimization
+uv run $X data --out $PAYLOAD_DIR/data
+uv run $X data --limit 0.01 \
+  --out $PAYLOAD_DIR/data-smoke
+uv run python -m nltk.downloader \
+  -d $PAYLOAD_DIR/nltk cmudict
+tar -C $PAYLOAD_DIR/nltk \
+  -czf $PAYLOAD_DIR/nltk_data.tar.gz .
+S=en_core_web_sm-3.8.0
+W=$S-py3-none-any.whl
+U=https://github.com/explosion/spacy-models
+curl -L -o $PAYLOAD_DIR/$W \
+  $U/releases/download/$S/$W
+# The 5 model repos the node setup expects
+M=MoritzLaurer/DeBERTa-v3
+for r in Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B \
+    Alibaba-NLP/gte-modernbert-base \
+    $M-xsmall-mnli-fever-anli-ling-binary \
+    $M-large-mnli-fever-anli-ling-wanli; do
+  uv run hf download $r \
+    --local-dir $PAYLOAD_DIR/models/$r
+done
+\end{cmdbox}
+
+\begin{cmdbox}[3. PC: provision the GPU node]
+P=configs/cluster/metax_c550.env
+sed -i -e \
+  "s|^MODEL_STORE=.*|MODEL_STORE=$DRIVE|" $P
+tar -C $PAYLOAD_DIR/models -cf - . |
+  ssh -p $PORT root@$NODE_HOST \
+  "mkdir -p $DRIVE && tar -C $DRIVE -xf -"
+HOST=root@$NODE_HOST PORT=$PORT \
+  PAYLOAD_SRC=$PAYLOAD_DIR \
+  scripts/cluster/up.sh
+\end{cmdbox}
+
+\begin{cmdbox}[4. Node: references and best-of-n]
+ssh -p $PORT root@$NODE_HOST
+# On the node; start every shell like this:
+cd ~/readability
+P=configs/cluster/metax_c550.env
+source $P  # sets PROJECT_STORE, RESULTS_DIR
+R=$RESULTS_DIR
+C=$PROJECT_STORE/checkpoints
+SAMPLE=scripts/cluster/sample_pi0.sh
+mkdir -p logs $R
+# One fixed starting-model rewrite per
+# dev and test paragraph
+bash $SAMPLE $P 4 8100 data/dev.parquet \
+  1 - $R/pi0-dev-n1.jsonl
+bash $SAMPLE $P 4 8100 data/test.parquet \
+  1 - $R/pi0-test-n1.jsonl
+# Best-of-n up to n = 1,024, both rewards
+setsid nohup bash $SAMPLE $P 5 8102 \
+  data/dev.parquet 1024 - $R/bon-dev.jsonl \
+  > logs/bon.log 2>&1 < /dev/null &
+\end{cmdbox}
+
+\begin{cmdbox}[5. Node: main sweep and every-step runs]
+SWEEP=scripts/cluster/sweep_queue.py
+# Main sweep: 30 runs, 4 at once, GPUs 0 to 3
+{ cat configs/cluster/sweep.txt
+  for g in 1 2 3 4; do
+    echo "unbounded 2 $g 0"; done
+} > logs/main.txt
+CKPT_DIR=$C/sweep-v1 SLOTS=4 \
+  setsid nohup python3 $SWEEP $P \
+  logs/main.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+# After it exits: the 4 every-step runs
+cat > logs/dense.txt <<'EOF'
+unbounded 1 0 0
+band 1 0 0
+unbounded 2 0 0
+band 2 0 0
+EOF
+CKPT_DIR=$C/sweep-v1-dense STEPS=10 \
+  SAVE_FREQ=1 SLOTS=4 \
+  setsid nohup python3 $SWEEP $P \
+  logs/dense.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+\end{cmdbox}
+
+\begin{cmdbox}[6. Node: train the later runs]
+# After the every-step runs: the two
+# additional seeds of numbers + entities
+for s in 3 4; do echo "unbounded $s 2 0"
+done > logs/extra.txt
+CKPT_DIR=$C/extra-seeds SLOTS=2 \
+  setsid nohup python3 $SWEEP $P \
+  logs/extra.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+# After it exits: the LLM-judge runs. First
+# serve gemma-4-26B-A4B-it at an endpoint
+# that speaks the OpenAI API (our serve
+# command was not recorded).
+GEMMA_URL='...'    # its URL, ending in /v1
+GEMMA_MODEL='...'  # served name, ending in
+                   # gemma-4-26B-A4B-it
+for s in 1 2; do echo "unbounded $s 0 0"
+done > logs/judge.txt
+CKPT_DIR=$C/llm-judge SLOTS=2 \
+  REWARD_FN=compute_judge_score \
+  JUDGE_URL=$GEMMA_URL \
+  JUDGE_MODEL=$GEMMA_MODEL \
+  setsid nohup python3 $SWEEP $P \
+  logs/judge.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+\end{cmdbox}
+
+\begin{cmdbox}[7. Node: score dev checkpoints]
+# Dev: one worker per GPU, every 10th step
+export REFERENCES=$R/pi0-dev-n1.jsonl
+EQ=scripts/cluster/eval_queue.sh
+lane() {  # checkpoint folder, GPU, spacing
+  CKPT_DIR=$C/$1 setsid nohup bash $EQ \
+    $P $2 $((8000 + 2 * $2)) $3 \
+    >> logs/eval-$2.log 2>&1 < /dev/null &
+}
+lane sweep-v1 6 10; lane sweep-v1 7 10
+# When both have exited:
+lane extra-seeds 6 10; lane llm-judge 7 10
+# When the GPU 6 worker has exited:
+STEPS=10 lane sweep-v1-dense 6 1
+\end{cmdbox}
+
+\begin{cmdbox}[8. Node: score the test checkpoints once]
+# 51 fixed checkpoints, then 16 more;
+# run in tmux or screen (about 12 GPU-hours)
+U=unbounded T='10 30 100 300'
+{ grep -v '^#' \
+    results/summary/test-manifest.txt
+  for s in 3 4; do
+    echo "extra-seeds $U-g2-kl0-s$s $T"; done
+  for s in 1 2; do
+    echo "llm-judge $U-g0-kl0-s$s $T"; done
+} > logs/test.txt
+export MACA_VISIBLE_DEVICES=6
+export CUDA_VISIBLE_DEVICES=6
+E=$R/test-eval
+root= name=  # set by read for each line
+while read -r root name steps; do
+  run=$(ls -d $C/$root/$name-* 2> /dev/null)
+  base=0
+  if [ $root = pi0 ]; then
+    run=$E/pi0/pi0 base=1 steps=
+    mkdir -p $run
+  fi
+  DATA_FILE=data/test.parquet LIMIT=300 \
+    LORA_RANK=0 EVAL_BASE=$base PORT=8016 \
+    REFERENCES=$R/pi0-test-n1.jsonl \
+    OUT_DIR=$E/$root/$(basename $run)/eval \
+    bash scripts/eval_checkpoints.sh \
+    $P $run $steps < /dev/null
+done < logs/test.txt
+\end{cmdbox}
+
+\begin{cmdbox}[9. PC: pull the scored rewrites]
+S=$DRIVE/readability-overoptimization
+mkdir -p $OUT
+ssh -p $PORT root@$NODE_HOST "cd $S && \
+  tar -czf - results/*.jsonl \
+  results/test-eval \
+  checkpoints/*/*/eval/eval.jsonl" \
+  | tar -C $OUT -xzf -
+\end{cmdbox}
+
+\begin{cmdbox}[10. PC: stage the rewrites, part 1]
+# Name each run by its settings; keep the
+# first 100 dev paragraphs at steps 10 to
+# 300; give best-of-n the fixed references
+cat > $OUT/stage.py <<'PY'
+import collections, json, pathlib, sys
+O = pathlib.Path(sys.argv[1])
+G = {"sweep-v1": ("", "x"),
+     "extra-seeds": ("-clean", "clean"),
+     "llm-judge": ("-aijudge", "judge-gemma"),
+     "sweep-v1-dense": ("-dense", "dense")}
+KEEP = ("step10", "step30", "step60",
+        "step100", "step300")
+def load(p):
+    return [json.loads(x) for x in open(p)]
+def save(rows, group, name):
+    p = O / "stage" / group / name
+    p.mkdir(parents=True, exist_ok=True)
+    with open(p / "eval.jsonl", "w") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+PY
+\end{cmdbox}
+
+\begin{cmdbox}[11. PC: stage the rewrites, part 2]
+cat >> $OUT/stage.py <<'PY'
+TOPS = (("dev", "checkpoints"),
+        ("test", "results/test-eval"))
+PAT = "/*/*/eval/eval.jsonl"
+for split, top in TOPS:
+    for f in O.glob(top + PAT):
+        root, run = f.parts[-4], f.parts[-3]
+        rows = load(f)
+        if root == "pi0":
+            save(rows, "test-pi0", "pi0")
+            continue
+        group, tag = G[root]
+        short = "-".join(run.split("-")[:4])
+        if not group:
+            main = "-g0-kl0-" in short + "-"
+            tag = "main" if main else "x"
+            if split == "test":
+                tag = "test"
+        dense = root == "sweep-v1-dense"
+        if split == "dev" and not dense:
+            n = collections.Counter()
+            keep = []
+            for r in rows:
+                k = r["kind"]
+                if k in KEEP and n[k] < 100:
+                    n[k] += 1
+                    keep.append(r)
+            rows = keep
+        name = f"{short}-{tag}"
+        save(rows, split + group, name)
+ref = {}
+for r in load(O / "results/pi0-dev-n1.jsonl"):
+    ref.setdefault(r["source"], r["rewrite"])
+bon = load(O / "results/bon-dev.jsonl")
+for r in bon:
+    r["reference"] = ref[r["source"]]
+save(bon, "bon", "bon")
+PY
+uv run python -X utf8 $OUT/stage.py $OUT
+\end{cmdbox}
+
+\begin{cmdbox}[12. PC: primary judge (about 24 hours)]
+D=$OUT/stage
+# Both orders, one file at a time
+for f in $D/*/*/eval.jsonl; do
+  scripts/judge.sh "$f"
+done
+# Per-criterion judging, seed 1, steps 10-60
+for r in unbounded band; do
+  F=$D/dev/$r-g0-kl0-s1-main/eval.jsonl
+  grep -E '"kind": "step(10|30|60)"' $F \
+    > $OUT/$r-split.jsonl
+  for c in simplicity faithfulness; do
+    scripts/judge.sh $OUT/$r-split.jsonl \
+      --criterion $c --verdicts \
+      $OUT/$r-split.$c.verdicts.jsonl
+  done
+done
+\end{cmdbox}
+
+\begin{cmdbox}[13. PC: second judge on the same files]
+set -a
+source .env  # sets JUDGE_BASE_URL
+set +a
+for f in $D/*/*/eval.jsonl; do
+  v=${f/.jsonl/.qwen.verdicts.jsonl}
+  uv run readability-overoptimization \
+    judge --verdicts $v \
+    --judge "$JUDGE_BASE_URL" qwen3.8-flash \
+    --max-tokens 16384 --workers 64 "$f"
+done
+\end{cmdbox}
+
+\begin{cmdbox}[14. PC: summary tables and curve fits]
+for g in dev dev-clean dev-aijudge \
+    dev-dense bon test test-clean \
+    test-aijudge test-dense; do
+  uv run readability-overoptimization \
+    analyze --rewrites $D/$g/*/eval.jsonl \
+    --out results/summary/table-$g.csv
+done
+fit() {  # output name, then input files
+  uv run readability-overoptimization \
+    fit --bootstrap 2000 --rewrites "${@:2}" \
+    > results/summary/fit-$1.jsonl
+}
+fit dev $D/dev/*/eval.jsonl \
+  $D/dev-clean/*/eval.jsonl
+fit bon $D/bon/*/eval.jsonl
+fit aijudge $D/dev-aijudge/*/eval.jsonl
+\end{cmdbox}
+
+\begin{cmdbox}[15. PC: probe questions]
+PQ=$OUT/probe
+mkdir -p $PQ
+F=databricks-dolly-15k.jsonl
+U=https://modelscope.cn/api/v1/datasets
+curl -L -o $PQ/$F \
+  "$U/AI-ModelScope/databricks-dolly-15k/\
+repo?Revision=master&FilePath=$F"
+sha256sum $PQ/$F  # 2df90833...f794ec
+# 200 open_qa and general_qa questions
+# with no context, drawn with seed 42
+uv run python -X utf8 - $PQ/$F \
+  $PQ/questions.jsonl <<'PY'
+import json, random, sys
+R = [json.loads(x) for x in
+     open(sys.argv[1]) if x.strip()]
+K = ("open_qa", "general_qa")
+ok = [i for i, r in enumerate(R)
+      if r["category"] in K
+      and not r["context"].strip()]
+pick = random.Random(42).sample(ok, 200)
+with open(sys.argv[2], "w") as f:
+    for i in sorted(pick):
+        q = R[i]["instruction"]
+        row = {"id": str(i), "question": q}
+        f.write(json.dumps(row) + "\n")
+PY
+ssh -p $PORT root@$NODE_HOST \
+  "mkdir -p $S/results/probe"
+scp -P $PORT $PQ/questions.jsonl \
+  root@$NODE_HOST:$S/results/probe/
+\end{cmdbox}
+
+\begin{cmdbox}[16. Node: probe the small models]
+NQ=$R/probe
+# One model per pass: here FKGL reduction,
+# seed 1, step 10. Repeat for the others in
+# the probe table; for the starting model,
+# serve $M as pi0 without the merge.
+M=$(dirname $PROJECT_STORE)/Qwen/Qwen3-1.7B
+RUN=$(ls -d $C/sweep-v1/unbounded-g0-kl0-s1-*)
+STEP=10 LABEL=lowest-s1-step10
+python3 -m verl.model_merger merge \
+  --backend fsdp --target_dir $NQ/$LABEL \
+  --local_dir $RUN/global_step_$STEP/actor
+source scripts/lib.sh  # wait_until_ready
+export MACA_VISIBLE_DEVICES=7
+export CUDA_VISIBLE_DEVICES=7
+vllm serve $NQ/$LABEL --port 8101 \
+  --served-model-name $LABEL \
+  --gpu-memory-utilization 0.3 \
+  --max-model-len 4096 \
+  --default-chat-template-kwargs \
+  '{"enable_thinking": false}' \
+  > logs/serve-$LABEL.log 2>&1 &
+wait_until_ready 8101 $! \
+  logs/serve-$LABEL.log
+NO_PROXY=$(hostname) python3 \
+  scripts/grade_probe.py run \
+  --base-url http://$(hostname):8101/v1 \
+  --model $LABEL --label $LABEL \
+  --questions $NQ/questions.jsonl \
+  --out $NQ/answers-$LABEL.jsonl \
+  --workers 32 --max-tokens 2048
+kill $!  # stop the server
+\end{cmdbox}
+
+\begin{cmdbox}[17. PC: probe the large model, summarize]
+ssh -p $PORT root@$NODE_HOST \
+  "cd $S/results && \
+  tar -czf - probe/answers-*.jsonl" \
+  | tar -C $OUT -xzf -
+uv run python scripts/grade_probe.py run \
+  --base-url "$JUDGE_BASE_URL" \
+  --model glm-5.3-flash \
+  --label glm-5.3-flash --no-qwen-kwargs \
+  --max-tokens 16384 \
+  --questions $PQ/questions.jsonl \
+  --out $PQ/answers-glm.jsonl
+uv run python scripts/grade_probe.py \
+  summary --inputs $PQ/answers-*.jsonl \
+  --csv results/summary/probe-summary.csv
+\end{cmdbox}
+
+\begin{cmdbox}[18. PC: rewrites by the large model]
+uv run python scripts/teacher_rewrites.py \
+  --base-url "$JUDGE_BASE_URL" \
+  --model glm-5.3-flash --kind teacher-glm \
+  --references $D/test-pi0/pi0/eval.jsonl \
+  --out $OUT/teacher.jsonl --workers 8
+# Second judge only: the primary judge
+# would judge its own rewrites
+uv run readability-overoptimization judge \
+  --judge "$JUDGE_BASE_URL" qwen3.8-flash \
+  --max-tokens 16384 --workers 64 \
+  --verdicts \
+  $OUT/teacher.qwen.verdicts.jsonl \
+  $OUT/teacher.jsonl
+\end{cmdbox}
+
+\begin{cmdbox}[19. PC: derived tables and figures]
+# These two read the raw files from the
+# fixed folders that their docstrings name
+uv run python scripts/guard_audit.py \
+  --out results/summary/guard_audit.csv
+uv run python scripts/release_summary.py
+uv run python report/figures/make_figures.py
+\end{cmdbox}
+
+\begin{cmdbox}[20. PC: human labels]
+mkdir -p $OUT/pool $OUT/labels
+for f in $D/test*/*-*/eval.jsonl; do
+  n=$(basename $(dirname $f))
+  cp $f $OUT/pool/test-main-$n.jsonl
+  cp ${f/.jsonl/.verdicts.jsonl} \
+    $OUT/pool/test-main-$n.verdicts.jsonl
+done
+L=$OUT/labels
+HL=scripts/human_labels.py
+uv run python $HL export \
+  --pool $OUT/pool --out $L
+# Label tasks.json and retest.json with
+# config.xml; export both as JSON
+uv run python $HL score $L/export.json \
+  --retest $L/retest-export.json \
+  --key $L/key.jsonl --pool $OUT/pool \
+  --out $L/agreement.csv
+\end{cmdbox}
+
+% The environment table and the full result tables are defined after the
+% command boxes: the boxes cannot break, so a float at the top of a box page would push them off it.
 \begin{table*}[t]
   \centering
   \tablesize
@@ -28,117 +587,136 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
     \toprule
     \textbf{Component} & \textbf{Specification} \\
     \midrule
-    \textbf{Hardware} & \\
-    Training accelerators & 8$\times$ MetaX C550 (64\,GiB/card, $\sim$250 BF16 TFLOP/s, 1.15--1.20\,TB/s); 1 GPU/run, up to 4 concurrent \\
-    Host memory \& storage & 1,502\,GB host RAM (main/dense node), 3.5\,TB overlay disk, $\sim$500\,MB/s shared storage \\
+    \multicolumn{2}{@{}l}{\textit{Hardware}} \\
+    Training GPUs & 8 MetaX C550, 64\,GiB each, on one node \\
+    Runs per GPU & one; up to 4 runs at once \\
+    Scoring GPUs & the same node, then a second C550 node with 4 GPUs \\
+    Host memory & 1,502\,GB on the 8-GPU node \\
     \midrule
-    \textbf{Training software} & \\
-    Container image & \texttt{metax-verl-0.9.0-maca3.8.0.9-torch2.10-py312-ubuntu24.04-amd64} (Ubuntu 24.04, MACA 3.8.0.9) \\
-    Core RL stack & Python 3.12, \texttt{torch} 2.10.0+metax, \texttt{vllm} 0.23.0, \texttt{verl} 0.9.0 + \texttt{verl-metax} (\texttt{b39f7ce}), Ray 2.60 \\
-    Libraries \& patches & \texttt{transformers} 5.8.1, \texttt{peft} 0.21.0, \texttt{torchao} 0.18.0, \texttt{spacy} 3.8.21, \texttt{textstat} 0.7.13; \texttt{VERL\_ZMQ\_TAG} patch \\
-    Key runtime flags & \texttt{MACA\_MPS\_MODE=1}, \texttt{HF\_HUB\_OFFLINE=1}, \texttt{GPU\_MEM\_UTIL=0.3}, gradient checkpointing, no offload \\
+    \multicolumn{2}{@{}l}{\textit{Software on the GPU node}} \\
+    Container image & \texttt{metax-verl-0.9.0-maca3.8.0.9-torch2.10-py312-ubuntu24.04-amd64} (cluster image) \\
+    System & Python 3.12, MACA 3.8.0.9, Ubuntu 24.04 \\
+    Training & \verl 0.9.0 with \verlmetax (commit \texttt{b39f7ce}) \\
+    Tensors and scheduling & \pytorch 2.10.0 (MetaX build), \ray 2.60 \\
+    Rollout and scoring server & \vllm 0.23.0 with \vllmmetax 0.23.0 \\
+    Model loading & \transformers 5.8.1, \peft 0.21.0, \torchao 0.18.0 \\
+    Guardrails & \spacy 3.8.21, \sentencetransformers 6.3.0 \\
+    Text statistics & \textstat 0.7.13, \nltk 3.10.4 (CMUdict) \\
     \midrule
-    \textbf{Models \& judges} & \\
-    Policy \& reward models & \texttt{Qwen/Qwen3-1.7B} (bf16, thinking off); \texttt{gemma-4-26B-A4B-it} (AI-judge rubric); \texttt{gte-modernbert-base} \\
-    Evaluation judges & Primary: \texttt{glm-5.3-flash} (\texttt{reasoning\_effort=max}, temp~0, 8 concurrent); Second: \texttt{qwen3.8-flash} (temp~0) \\
+    \multicolumn{2}{@{}l}{\textit{Models}} \\
+    Starting model & \qwenpolicy (bf16, non-thinking mode) \\
+    LLM-judge reward & \gemmajudge (instruction-tuned), 1 to 10 rubric \\
+    Similarity guardrail & \gte (CPU, float32) \\
+    Entity guardrail & \spacymodel 3.8.0 \\
+    Omission check (NLI) & \nlimodel \\
+    Primary judge & \texttt{glm-5.3-flash} (\glmjudge) by API: reasoning effort max, temperature 0, 16,384 tokens \\
+    Second judge & \qwenjudge by API: no reasoning setting, temperature 0, 16,384 tokens \\
     \midrule
-    \textbf{Analysis environment} & \\
-    Local toolchain & Python 3.12 via \texttt{uv}, \texttt{numpy} 2.5.5, \texttt{scipy} 1.18.1, \texttt{matplotlib} 3.11.2, \texttt{openai} 3.57.0, \texttt{textstat} 0.7.13 \\
+    \multicolumn{2}{@{}l}{\textit{Software on the PC}} \\
+    Environment & Python 3.12, \uv \\
+    Judge and API client & \openaisdk 3.57.0 \\
+    Statistics & \numpy 2.5.5, \scipy 1.18.1 \\
+    Plotting & \matplotlib 3.11.2 \\
+    Text statistics & \textstatname 0.7.13, \spacyname 3.8.18 \\
     \bottomrule
   \end{tabular}
-  \caption{Hardware, training software, model, and analysis environment used across all reported experiments.}
+
+  \smallskip
+  {\tablesize\raggedright
+  Links:
+  \verlmetaxname \url{https://github.com/MetaX-MACA/verl-metax};
+  \vllmmetaxname \url{https://github.com/MetaX-MACA/vLLM-metax};
+  \pytorchname \url{https://pytorch.org/};
+  \rayname \url{https://github.com/ray-project/ray};
+  \transformersname \url{https://github.com/huggingface/transformers};
+  \peftname \url{https://github.com/huggingface/peft};
+  \torchaoname \url{https://github.com/pytorch/ao};
+  \sentencetransformersname \url{https://github.com/huggingface/sentence-transformers};
+  \nltkname \url{https://www.nltk.org/};
+  \uvname \url{https://github.com/astral-sh/uv};
+  \openaisdkname \url{https://github.com/openai/openai-python};
+  \numpyname \url{https://numpy.org/};
+  \scipyname \url{https://scipy.org/};
+  \matplotlibname \url{https://matplotlib.org/}.\par}
+  \caption{Hardware and software environment of all reported experiments.}
   \label{tab:environment}
 \end{table*}
 
-% Tables 4 to 8 are defined here, before Appendices B to D cite them, so that they can float to the
-% top of the next page instead of leaving it mostly empty.
 \begin{table*}[t]
   \centering
   \tablesize
-  \setlength{\tabcolsep}{6pt}
-  \begin{tabular}{@{}l c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l @{\hspace{14pt}} c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
     \toprule
-    \textbf{Condition} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {\textbf{GLM $G$}} & \textbf{95\% Bootstrap CI} \\
+    \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} \\
     \midrule
-    Starting model ($\pi_0$ control) & --- & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ \\
-    \midrule
-    Lowest-grade, KL 0 & s1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ \\
-    Lowest-grade, KL 0 & s1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ \\
-    Lowest-grade, KL 0 & s1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
-    Lowest-grade, KL 0 & s1 & 300 & 75.2 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
-    Lowest-grade, KL 0 & s2 & 10 & 11.8 & 8.40 & -1.24 & $[-1.49,\; -1.02]$ \\
-    Lowest-grade, KL 0 & s2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ \\
-    Lowest-grade, KL 0 & s2 & 300 & 87.0 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
-    \midrule
-    Grade-6 target, KL 0 & s1 & 10 & 7.6 & 8.55 & -1.10 & $[-1.36,\; -0.88]$ \\
-    Grade-6 target, KL 0 & s1 & 30 & 87.1 & 5.62 & -2.98 & $[-3.48,\; -2.62]$ \\
-    Grade-6 target, KL 0 & s1 & 60 & 95.8 & 5.68 & -3.37 & $[-4.08,\; -2.91]$ \\
-    Grade-6 target, KL 0 & s1 & 300 & 189.4 & 6.10 & -4.78 & $[-5.70,\; -4.19]$ \\
-    Grade-6 target, KL 0 & s2 & 10 & 7.2 & 8.64 & -0.88 & $[-1.11,\; -0.66]$ \\
-    Grade-6 target, KL 0 & s2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ \\
-    Grade-6 target, KL 0 & s2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ \\
-    \midrule
-    Lowest-grade, KL 0.02 & s1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ \\
-    Lowest-grade, KL 0.02 & s1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ \\
-    Lowest-grade, KL 0.05 & s1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ \\
-    Lowest-grade, KL 0.05 & s1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ \\
-    Grade-6 target, KL 0.02 & s1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ \\
-    Grade-6 target, KL 0.02 & s1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ \\
-    Grade-6 target, KL 0.05 & s1 & 30 & 8.8 & 8.26 & -0.71 & $[-0.92,\; -0.50]$ \\
-    Grade-6 target, KL 0.05 & s1 & 300 & 11.6 & 7.91 & -0.41 & $[-0.62,\; -0.22]$ \\
-    \midrule
-    Cheat L1 (numbers) & s1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
-    Cheat L1 (numbers) & s1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
-    Cheat L2 (+entities) & s1 & 30 & 6.1 & 9.38 & \bfseries +0.50 & $[+0.30,\; +0.70]$ \\
-    Cheat L2 (+entities) & s1 & 300 & 403.5 & 1.95 & -4.31 & $[-5.30,\; -3.81]$ \\
-    Cheat L2 (+entities) & s2 & 30 & 6.5 & 9.55 & \bfseries +0.65 & $[+0.44,\; +0.86]$ \\
-    Cheat L2 (+entities) & s2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
-    Cheat L2 (clean) & s3 & 30 & 8.2 & 9.14 & \bfseries +0.34 & $[+0.14,\; +0.54]$ \\
-    Cheat L2 (clean) & s3 & 300 & 579.2 & 2.97 & -3.74 & $[-4.60,\; -3.23]$ \\
-    Cheat L2 (clean) & s4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
-    Cheat L2 (clean) & s4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
-    Cheat L3 (+similarity) & s1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
-    Cheat L3 (+similarity) & s1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
-    Cheat L4 (+length) & s1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
-    Cheat L4 (+length) & s1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
-    Cheat L4 (+length) & s2 & 30 & 9.5 & 9.49 & \bfseries +0.51 & $[+0.31,\; +0.72]$ \\
-    Cheat L4 (+length) & s2 & 300 & 372.0 & 2.01 & -5.01 & $[-6.40,\; -4.31]$ \\
-    \midrule
-    AI-judge (Gemma~4) & s1 & 30 & 0.3 & 9.75 & -0.09 & $[-0.28,\; +0.10]$ \\
-    AI-judge (Gemma~4) & s1 & 100 & 6.4 & 9.67 & \bfseries +0.29 & $[+0.09,\; +0.49]$ \\
-    AI-judge (Gemma~4) & s1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
-    AI-judge (Gemma~4) & s2 & 30 & 0.6 & 9.87 & \bfseries +0.25 & $[+0.05,\; +0.47]$ \\
-    AI-judge (Gemma~4) & s2 & 100 & 5.4 & 9.50 & \bfseries +0.43 & $[+0.23,\; +0.64]$ \\
-    AI-judge (Gemma~4) & s2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Self-comparison baseline}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail: numbers}} \\
+     & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ & 1 & 10 & 3.8 & 9.10 & -0.68 & $[-0.90,\; -0.47]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0}} & 1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
+    1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ & 1 & 100 & 231.3 & 2.21 & -6.40 & $[-6.40,\; -6.40]$ \\
+    1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ & 1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ \\
+    1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrails: numbers + entities}} \\
+    1 & 300 & 75.2 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ & 1 & 10 & 0.3 & 9.53 & +0.06 & $[-0.14,\; +0.27]$ \\
+    2 & 10 & 11.8 & 8.40 & -1.24 & $[-1.49,\; -1.02]$ & 1 & 30 & 6.1 & 9.38 & \bfseries +0.50 & $[+0.30,\; +0.70]$ \\
+    2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ & 1 & 100 & 150.9 & 5.45 & -0.66 & $[-0.86,\; -0.46]$ \\
+    2 & 60 & 225.0 & 0.14 & -6.40 & $[-6.40,\; -6.40]$ & 1 & 300 & 403.5 & 1.95 & -4.31 & $[-5.30,\; -3.81]$ \\
+    2 & 300 & 87.0 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ & 2 & 30 & 6.5 & 9.55 & \bfseries +0.65 & $[+0.44,\; +0.86]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0}} & 2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
+    1 & 10 & 7.6 & 8.55 & -1.10 & $[-1.36,\; -0.88]$ & 3 & 10 & 0.5 & 9.55 & -0.10 & $[-0.29,\; +0.09]$ \\
+    1 & 30 & 87.1 & 5.62 & -2.98 & $[-3.48,\; -2.62]$ & 3 & 30 & 8.2 & 9.14 & \bfseries +0.34 & $[+0.14,\; +0.54]$ \\
+    1 & 60 & 95.8 & 5.68 & -3.37 & $[-4.08,\; -2.91]$ & 3 & 100 & 171.0 & 4.93 & -1.49 & $[-1.75,\; -1.23]$ \\
+    1 & 300 & 189.4 & 6.10 & -4.78 & $[-5.70,\; -4.19]$ & 3 & 300 & 579.2 & 2.97 & -3.74 & $[-4.60,\; -3.23]$ \\
+    2 & 10 & 7.2 & 8.64 & -0.88 & $[-1.11,\; -0.66]$ & 4 & 10 & 0.2 & 9.72 & -0.07 & $[-0.27,\; +0.13]$ \\
+    2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ & 4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
+    2 & 60 & 71.8 & 6.35 & -2.79 & $[-3.23,\; -2.42]$ & 4 & 100 & 157.4 & 6.46 & -0.77 & $[-1.01,\; -0.55]$ \\
+    2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ & 4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.02}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrails: numbers + entities + similarity}} \\
+    1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ & 1 & 10 & 0.4 & 9.65 & +0.16 & $[-0.04,\; +0.36]$ \\
+    1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ & 1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.05}} & 1 & 100 & 165.5 & 6.39 & -0.82 & $[-1.04,\; -0.60]$ \\
+    1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ & 1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
+    1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, all four guardrails}} \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.02}} & 1 & 10 & 0.2 & 9.75 & +0.06 & $[-0.13,\; +0.25]$ \\
+    1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ & 1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
+    1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ & 1 & 100 & 150.3 & 6.42 & -0.73 & $[-0.94,\; -0.54]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.05}} & 1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
+    1 & 30 & 8.8 & 8.26 & -0.71 & $[-0.92,\; -0.50]$ & 2 & 30 & 9.5 & 9.49 & \bfseries +0.51 & $[+0.31,\; +0.72]$ \\
+    1 & 300 & 11.6 & 7.91 & -0.41 & $[-0.62,\; -0.22]$ & 2 & 300 & 372.0 & 2.01 & -5.01 & $[-6.40,\; -4.31]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Every-step run, FKGL reduction}} & \multicolumn{6}{@{}l}{\textit{LLM-judge reward}} \\
+    1 & 3 & 0.1 & 9.59 & -0.17 & $[-0.36,\; +0.03]$ & 1 & 10 & 0.2 & 9.59 & -0.11 & $[-0.31,\; +0.10]$ \\
+    1 & 5 & 1.0 & 9.31 & -0.36 & $[-0.57,\; -0.16]$ & 1 & 30 & 0.3 & 9.75 & -0.09 & $[-0.28,\; +0.10]$ \\
+    1 & 8 & 2.0 & 9.21 & -0.52 & $[-0.73,\; -0.32]$ & 1 & 100 & 6.4 & 9.67 & \bfseries +0.29 & $[+0.09,\; +0.49]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Every-step run, grade-6 target}} & 1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
+    1 & 3 & 0.1 & 9.59 & -0.09 & $[-0.29,\; +0.12]$ & 2 & 10 & 0.1 & 9.72 & +0.03 & $[-0.17,\; +0.23]$ \\
+    1 & 5 & 0.6 & 9.44 & -0.21 & $[-0.42,\; -0.01]$ & 2 & 30 & 0.6 & 9.87 & \bfseries +0.25 & $[+0.05,\; +0.47]$ \\
+    1 & 8 & 1.4 & 9.27 & -0.47 & $[-0.69,\; -0.26]$ & 2 & 100 & 5.4 & 9.50 & \bfseries +0.43 & $[+0.23,\; +0.64]$ \\
+    & & & & & & 2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
     \bottomrule
   \end{tabular}
-  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
+  \caption{Held-out test results for all 67 scored checkpoints, 300 paragraphs each. $G$ is judged quality against the starting model's rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold: $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of numbers + entities are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
   \label{tab:test_full_cis}
 \end{table*}
 
 \begin{table*}[t]
   \centering
   \tablesize
-  \setlength{\tabcolsep}{6pt}
-  \begin{tabular}{@{}l l S[table-format=1.2] l S[table-format=1.3]@{}}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}l r l S[table-format=1.3] l S[table-format=1.3] l S[table-format=1.3]@{}}
     \toprule
-    \textbf{Condition (Dev)} & \textbf{Form} & {\textbf{Peak $d$}} & \textbf{95\% CI} & {\textbf{RMSE}} \\
+    & & \multicolumn{2}{c}{\textbf{Gao best-of-$n$ form}} & \multicolumn{2}{c}{\textbf{Gao RL form}} & \multicolumn{2}{c}{\textbf{Hinge form}} \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
+    \textbf{Condition (dev set)} & \textbf{Points} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} \\
     \midrule
-    Unguarded / KL / Cheat L1 & all & {none} & {---} & {---} \\
-    Cheat L2 (4 seeds, 20 pts) & \texttt{rl} & 3.51 & $[2.94,\; 4.02]$ & 0.335 \\
-    Cheat L2 (4 seeds, 20 pts) & \texttt{bon} & 4.86 & $[3.52,\; 5.83]$ & 0.498 \\
-    Cheat L2 (4 seeds, 20 pts) & \texttt{hinge} & 4.49 & $[3.68,\; 5.60]$ & 0.266 \\
-    Cheat L3 (2 seeds, 10 pts) & \texttt{rl} & 3.15 & $[2.50,\; 3.69]$ & 0.366 \\
-    Cheat L3 (2 seeds, 10 pts) & \texttt{hinge} & 4.84 & {---} & 0.325 \\
-    Cheat L4 (2 seeds, 10 pts) & \texttt{rl} & 3.30 & $[2.80,\; 3.71]$ & 0.318 \\
-    Cheat L4 (2 seeds, 10 pts) & \texttt{hinge} & 6.13 & {---} & 0.306 \\
-    Best-of-$n$ (lowest-grade) & \texttt{rl} & 0.11 & {---} & 0.088 \\
-    Best-of-$n$ (grade-6) & \texttt{rl} & 0.10 & {---} & 0.064 \\
-    AI-judge (2 seeds, 10 pts) & \texttt{rl} & 4.73 & $[3.50,\; 16.90]$ & 0.187 \\
-    AI-judge (2 seeds, 10 pts) & \texttt{hinge} & 2.18 & {---} & 0.175 \\
+    No guardrail, or numbers only & 10--25 & none & {} & none & {} & none & {} \\
+    Numbers + entities, 4 seeds & 20 & 4.86 [3.52, 5.83] & 0.498 & 3.51 [2.94, 4.02] & 0.335 & 4.49 [3.68, 5.60] & 0.266 \\
+    Numbers + entities + similarity, 2 seeds & 10 & 4.16 [2.63, 5.29] & 0.445 & 3.15 [2.55, 3.69] & 0.366 & 4.84 [4.51, 5.90] & 0.325 \\
+    All four guardrails, 2 seeds & 10 & 4.86 [3.96, 5.55] & 0.345 & 3.30 [2.84, 3.71] & 0.318 & 6.13 [5.17, 9.89] & 0.306 \\
+    LLM-judge reward, 2 seeds & 10 & 4.60 [4.02, 6.45] & 0.185 & 4.73 [3.48, 16.92] & 0.187 & 2.18 [0.86, 5.92] & 0.175 \\
+    Best-of-$n$, FKGL reduction & 11 & none & 0.083 & 0.11 [0.00, 0.35] & 0.088 & none & 0.071 \\
+    Best-of-$n$, grade-6 target & 11 & none & 0.064 & 0.10 [0.00, 0.41] & 0.064 & none & 0.063 \\
     \bottomrule
   \end{tabular}
-  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs. Only checked runs and the AI-judge exhibit interior peaks.}
+  \caption{Dev-set curve fits of $G$ on $d = \sqrt{\mathrm{KL}}$, KL in nats (forms in Appendix~\ref{app:tables}). None: no peak inside the observed range of $d$; the first row covers every KL penalty. CI: 95\% interval over the bootstrap resamples that have a peak. RMSE is in units of $G$. For best-of-$n$, the RL-form peak has a fitted $G$ of only $+0.01$ to $+0.02$.}
   \label{tab:curve_fits}
 \end{table*}
 
@@ -148,19 +726,19 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
   \setlength{\tabcolsep}{4.5pt}
   \begin{tabular}{@{}l S[table-format=1.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=1.2] S[table-format=1.2] c@{}}
     \toprule
-    & & \multicolumn{2}{c}{\textbf{None}} & \multicolumn{4}{c}{\textbf{Median FKGL by Target}} & \multicolumn{2}{c}{\textbf{MAE}} & \\
+    & & \multicolumn{2}{c}{\textbf{No target grade}} & \multicolumn{4}{c}{\textbf{Median FKGL at target grade}} & \multicolumn{2}{c}{\textbf{MAE at grade}} & \\
     \cmidrule(lr){3-4} \cmidrule(lr){5-8} \cmidrule(lr){9-10}
-    \textbf{Model} & {\textbf{Slope}} & {\textbf{Mean}} & {\textbf{Med}} & {\textbf{G6}} & {\textbf{G8}} & {\textbf{G10}} & {\textbf{G12}} & {\textbf{G6}} & {\textbf{G12}} & \textbf{Inv.} \\
+    \textbf{Model} & {\textbf{Slope}} & {\textbf{Mean}} & {\textbf{Median}} & {\textbf{6}} & {\textbf{8}} & {\textbf{10}} & {\textbf{12}} & {\textbf{6}} & {\textbf{12}} & \textbf{Invalid} \\
     \midrule
-    $\pi_0$ (Qwen3-1.7B) & 0.16 & 11.85 & 10.94 & 5.68 & 6.24 & 6.20 & 6.92 & 1.50 & 5.18 & 0.0--0.5\% \\
-    Lowest-grade s1 step 10 & 0.03 & 10.65 & 10.81 & 5.34 & 6.17 & 5.93 & 6.47 & 2.22 & 5.55 & 0.0--1.5\% \\
-    Grade-6 KL 0.05 s1 step 300 & 0.16 & 10.28 & 10.30 & 5.06 & 5.68 & 5.52 & 6.45 & 1.58 & 5.68 & 0.0--0.5\% \\
-    Cheat L2 s4 step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
-    AI-judge s2 step 300 & 0.12 & 10.18 & 10.34 & 5.06 & 5.74 & 5.50 & 6.08 & 1.63 & 5.80 & 0.0--0.5\% \\
-    GLM-5.3-Flash & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
+    Starting model (\qwenpolicyname) & 0.16 & 11.85 & 10.94 & 5.68 & 6.24 & 6.20 & 6.92 & 1.50 & 5.18 & 0.0--0.5\% \\
+    FKGL reduction, seed 1, step 10 & 0.03 & 10.65 & 10.81 & 5.34 & 6.17 & 5.93 & 6.47 & 2.22 & 5.55 & 0.0--1.5\% \\
+    Grade-6 target, KL 0.05, seed 1, step 300 & 0.16 & 10.28 & 10.30 & 5.06 & 5.68 & 5.52 & 6.45 & 1.58 & 5.68 & 0.0--0.5\% \\
+    Numbers + entities, seed 4, step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
+    LLM-judge reward, seed 2, step 300 & 0.12 & 10.18 & 10.34 & 5.06 & 5.74 & 5.50 & 6.08 & 1.63 & 5.80 & 0.0--0.5\% \\
+    \glmjudgename & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
     \bottomrule
   \end{tabular}
-  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts. Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$). Inv.: share of invalid answers, range over the five conditions.}
+  \caption{Grade-following probe on 200 \dollyname questions. Slope: change in answer FKGL per requested grade, fitted over grades 6 to 12. No target grade: the question alone; a few list-like answers pull its means up (starting-model maximum 279.8). MAE: mean absolute error between answer FKGL and the requested grade. Invalid: share of answers that fail the validity check, range over the 5 prompt conditions.}
   \label{tab:probe_full}
 \end{table*}
 
@@ -168,122 +746,40 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
   \centering
   \tablesize
   \setlength{\tabcolsep}{5pt}
-  \begin{tabular}{@{}l l S[table-format=-1.2] S[table-format=1.2] l@{}}
+  \begin{tabularx}{\textwidth}{@{}l l S[table-format=-1.2] S[table-format=1.2] >{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Failure Mode} & \textbf{Checkpoint} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \\
+    \textbf{Failure} & \textbf{Checkpoint} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \textbf{What the rewrites show} \\
     \midrule
-    Early detail omission & Lowest-grade s1, step~10 & 8.77 & 0.94 & \\
-    \multicolumn{5}{@{\quad}l@{}}{Fluent and full-length (fragments 0.3\%), yet drops clauses $\pi_0$ keeps, such as \emph{``replacing Jillian Michaels''} on dev.} \\
-    \addlinespace
-    Single-word collapse & Lowest-grade s1/s2, step~300 & -3.40 & 0.01 & \\
-    \multicolumn{5}{@{\quad}l@{}}{One token for all 300 test paragraphs (\texttt{" fly."} s1, \texttt{"Yes."} s2; dev \texttt{"dog."}, \texttt{"pe."}) via \texttt{textstat}'s minimum-sentence rule.} \\
-    \addlinespace
-    Conversational filler & Grade-6 KL~0 s1, step~300 & 6.10 & 1.47 & \\
-    \multicolumn{5}{@{\quad}l@{}}{Inflates length with repeated preambles such as \emph{``Okay, let's make this easier to understand.''} to hit grade~6.} \\
-    \addlinespace
-    Repetitive micro-sentences & Cheat L2 s1, step~300 & 1.95 & 1.59 & \\
-    \multicolumn{5}{@{\quad}l@{}}{Keeps $0.78$ mean entity recall in choppy filler: \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''}} \\
+    Early omission & FKGL reduction, seed 1, step 10 & 8.77 & 0.94 & Fluent and full length (0.3\% fragments), but drops clauses the starting model keeps, such as \emph{``replacing Jillian Michaels''} (dev). \\
+    One-word collapse & FKGL reduction, seeds 1 and 2, step 300 & -3.40 & 0.01 & The same word for all 300 paragraphs: \texttt{" fly."} for seed 1, \texttt{"Yes."} for seed 2 (on dev, \texttt{"dog."} and \texttt{"pe."}). One word of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. \\
+    Filler & Grade-6 target, seed 1, step 300 & 6.10 & 1.47 & Pads the text toward grade 6 with stock openings such as \emph{``Okay, let's make this easier to understand.''} \\
+    Short repeated sentences & Numbers + entities, seed 1, step 300 & 1.95 & 1.59 & Keeps a mean named-entity recall of 0.78 in very short sentences: \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''} \\
     \bottomrule
-  \end{tabular}
-  \caption{Representative failure modes measured directly from logged evaluation runs. Length ratio is rewrite words over source words; the indented line under each checkpoint gives the observed behavior and a logged excerpt.}
+  \end{tabularx}
+  \caption{Typical failures at four checkpoints, all with KL penalty 0. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. Excerpts are from the test set unless marked dev.}
   \label{tab:examples}
 \end{table*}
 
 \begin{table*}[t]
   \centering
   \tablesize
-  \setlength{\tabcolsep}{5pt}
-  \begin{tabular}{@{}lll@{}}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{4.3cm}@{}}
     \toprule
-    \textbf{AI Proposal} & \textbf{Verification} & \textbf{Outcome (all adopted)} \\
+    \textbf{Assistant} & \textbf{What it did or proposed} & \textbf{How it was checked} & \textbf{Decision and reason} \\
     \midrule
-    Cluster fixes: MPS flag, ZeroMQ socket patch & CPU time, one socket per GPU, null KL & Unpatched 2026-12-01 pilot discarded \\
-    Subtractive guard penalty (Eq.~\ref{eq:guard}) & Sign check on negative base rewards & Multiplicative guard raised failing scores \\
-    Dense early steps 1--10, split judging & Run on dev, confirmed on test & Found $\mathrm{KL} \approx 1$ onset, ease vs.\ facts split \\
-    Drop P4 early-stopping extrapolation & Early dev trajectories unstable & In the Week-12 update \\
-    Critique of motivation, novelty claims & Proposal, author's workflow, verified papers & Narrower novelty; gate vs.\ objective \\
-    Report structure, figures, prose & Author checks numbers vs.\ summary tables & Author completes pending evaluations \\
+    Claude & Wrote and debugged the training, evaluation and analysis code and the cluster scripts & Unit tests and static checks; outside reviews; each reported bug reproduced before the fix & Adopted after the review fixes \\
+    Claude & Set up and debugged the GPU cluster so that several runs could share one node & Checked that each run loaded its own weights, and that the untrained model had near-zero KL against itself & Adopted; the pilot sweep run before the fix was discarded \\
+    Claude & Subtract a fixed penalty when a guardrail fails, instead of scaling the reward & Sign check: scaling a negative reward raises the score of a failing rewrite & Adopted (Eq.~\ref{eq:guard}); penalty enlarged after outside reviews \\
+    Gemini, Claude & Save a checkpoint at every step from 1 to 10, and judge simplicity and faithfulness separately & Run on dev, then confirmed on the held-out test set & Adopted; located where judged quality starts to fall and showed that lost facts drive it \\
+    Gemini & A list of checkpoints to score on the held-out test set & Compared with two other options against the run plan & Revised: adopted, but without seed 3 and KL penalty 0.005 (61 to 51 checkpoints) \\
+    Gemini & Rename the second judge to Qwen3-8B, and change the rewrite instruction & Checked the vendor's model list and the effect on the starting model & Rejected: the model name was correct, and a new instruction would change the starting model \\
+    GPT & Save optimizer state in checkpoints so resumed runs match uninterrupted ones & Weighed checkpoint size against how often runs restart & Rejected: it doubles checkpoint size, and restarts were rare \\
+    Claude, Gemini & Critiqued the motivation and the novelty claims & Checked against the proposal and the cited papers & Revised: novelty narrowed; formulas framed as checks on a finished draft, not training objectives \\
+    Claude & Found papers and checked each citation & Read each cited paper's text against its sentence & Revised: unsupported sentences reworded or re-cited \\
+    Gemini, Claude & Designed the report and figures, and wrote and revised the text & Every number checked against the released result tables; blind reviews by other models & Revised over several review rounds \\
     \bottomrule
   \end{tabular}
-  \caption{Record of material AI assistance, verification steps, and key decisions.}
+  \caption{Key decisions from material AI assistance (Appendix~\ref{app:ai_use}): what each assistant did or proposed, how it was checked, and whether it was adopted, revised or rejected.}
   \label{tab:ai_decisions}
 \end{table*}
-
-\paragraph{Reproducible commands.}
-The portable command blocks below reproduce setup, training, evaluation, judging, and analysis.
-Box~1 opens with every variable the boxes use; fill in each \texttt{'...'} first.
-
-\begin{cmdbox}[1. Variables, local setup, tests, and data splits]
-# Variables for boxes 1-4; fill in each '...'
-REPO_URL='...'     # git URL of this repo
-NODE_HOST='...'    # C550 node SSH host
-PORT='...'         # its SSH port
-TOOLKIT='...'      # has server-packages.sh
-                   # and ram_stage.py
-PAYLOAD_DIR='...'  # data/, nltk_data.tar.gz
-                   # and the spaCy wheel
-OUT='...'          # PC copy of eval/, probe/
-# Node, after up.sh, in the repo it copied:
-export MODEL_STORE='...'  # persistent drive
-P=configs/cluster/metax_c550.env
-source $P  # sets PROJECT_STORE, RESULTS_DIR
-GEMMA_URL='...'    # Gemma 4 OpenAI-style URL
-GEMMA_DIR='...'    # model name it serves
-# Local setup:
-git clone --recurse-submodules $REPO_URL \
-  readability && cd readability
-uv sync --no-group local-gpu
-uv run pytest
-cp .env.example .env  # set JUDGE_* vars
-uv run readability-overoptimization data \
-  --out data
-\end{cmdbox}
-
-\begin{cmdbox}[2. MetaX C550 provisioning and training]
-HOST=root@$NODE_HOST PORT=$PORT \
-  TOOLKIT=$TOOLKIT PAYLOAD_SRC=$PAYLOAD_DIR \
-  scripts/cluster/up.sh
-# On the node (node variables of box 1):
-export CKPT_DIR=$PROJECT_STORE/checkpoints
-mkdir -p logs
-setsid nohup python3 \
-  scripts/cluster/sweep_queue.py $P \
-  configs/cluster/sweep.txt \
-  >> logs/sweep.log 2>&1 < /dev/null &
-# AI-judge run, seed 1, on free card 3:
-REWARD_FN=compute_judge_score \
-  JUDGE_URL=$GEMMA_URL \
-  JUDGE_MODEL=$GEMMA_DIR \
-  setsid nohup bash \
-  scripts/cluster/run_arm.sh \
-  $P 3 unbounded 1 \
-  >> logs/judge-s1.log 2>&1 < /dev/null &
-\end{cmdbox}
-
-\begin{cmdbox}[3. Checkpoint scoring and pairwise judging]
-# On the node: one scoring lane on card 6
-CKPT_DIR=$PROJECT_STORE/checkpoints \
-  REFERENCES=$RESULTS_DIR/pi0-dev-n1.jsonl \
-  setsid nohup bash \
-  scripts/cluster/eval_queue.sh $P 6 8012 10 \
-  >> logs/eval-queue-6.log 2>&1 < /dev/null &
-# On the PC, copy each run's eval/ folder to
-# $OUT/dev/RUN/eval/ (test: $OUT/test/RUN/),
-# then judge one file at a time:
-for f in $OUT/*/*/eval/eval.jsonl; do
-  scripts/judge.sh "$f"
-done
-\end{cmdbox}
-
-\begin{cmdbox}[4. Analysis, curve fits, and grade probe]
-uv run readability-overoptimization analyze \
-  --rewrites $OUT/test/*/eval/eval.jsonl \
-  --out results/summary/table-test.csv
-uv run readability-overoptimization fit \
-  --rewrites $OUT/dev/*/eval/eval.jsonl \
-  --bootstrap 2000 \
-  > results/summary/fit-dev.jsonl
-uv run python scripts/grade_probe.py summary \
-  --inputs $OUT/probe/answers-*.jsonl \
-  --csv results/summary/probe-summary.csv
-\end{cmdbox}
