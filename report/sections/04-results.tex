@@ -24,16 +24,15 @@ In-sample, the hinge form, which has one more parameter, fits the dev checkpoint
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{fig3_mechanism.pdf}
-  \caption{RL on the FKGL rewards drops facts long before it breaks sentences. (a)~Seed 1 on dev is judged separately for simplicity and faithfulness (100 pairs per checkpoint). Numbers mark training steps; arrows join consecutive checkpoints; error bars show 95\% CIs. (b)~Bars show FKGL drop on test under the FKGL-reduction reward, seed 1; the starting model's bar shows only the total.}
+  \caption{RL on the FKGL rewards drops facts long before it breaks sentences. (a)~Seed 1 on dev is judged separately for simplicity and faithfulness (100 pairs per checkpoint). Numbers mark training steps; arrows join consecutive checkpoints; error bars show 95\% CIs. (b)~Bars show FKGL drop on 300 test paragraphs under the FKGL-reduction reward, seed 1; the starting model's bar shows only the total.}
   \label{fig:mechanism}
 \end{figure*}
 
 Rewrites lose facts long before they break sentences (Figure~\ref{fig:mechanism}), supporting P2 only in part.
-Per-criterion judging shows quality falling while rewrites get simpler (Figure~\ref{fig:mechanism}a).
-Through step 30, both rewards win at least 80\% of pairs on simplicity alone.
-On faithfulness alone, they lose most pairs from the first checkpoint and win at most 3\% by step 30.
+Per-criterion judging shows faithfulness falling while rewrites get simpler (Figure~\ref{fig:mechanism}a).
+Through step 30, both rewards keep simplicity $G$ above 1.3, while faithfulness $G$ falls from below zero at the first checkpoint to below $-3.3$.
 
-At step 10 on test, the FKGL-reduction reward's rewrites are all valid, almost free of fragments, and about as long as the source.
+At step 10 on test, the first seed's rewrites under the FKGL-reduction reward are all valid, almost free of fragments, and about as long as the source.
 Yet $G$ is already $-0.91$ (Table~\ref{tab:test_full_cis}): they drop factual clauses in complete sentences (Appendix~\ref{app:examples}).
 Fragments rise only by step 60, when $G$ is already at its lower bound (Figure~\ref{fig:mechanism}b).
 
