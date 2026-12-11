@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
-# Bring a brand-new instance up from the PC in one call, in Git Bash:
-#   PORT=<ssh-port> scripts/cluster/up.sh
-# It copies this repository to the instance, seeds the tenant drive the first time, then runs
-# scripts/cluster/provision.sh there. Safe to re-run: both halves skip work already done.
-#
-# The large files (datasets, the cmudict archive, the spaCy wheel) go to the tenant drive once and
-# stay there, so a replacement instance needs none of them from the PC. They come from PAYLOAD_SRC,
-# which is .scratch here because git does not track them.
+# Bring an instance up from the PC: copy the repo, seed the tenant drive once, run provision.sh.
+#   PORT=<ssh-port> scripts/cluster/up.sh   (Git Bash; safe to run again)
+# See docs/cluster.md#bring-up-a-node for HOST, PROFILE, PAYLOAD_SRC, TOOLKIT, RESEED, FORCE, SSH.
 set -euo pipefail
 : "${PORT:?set PORT to the instance SSH port}"
 HOST=${HOST:-root@ssh-gateway.invalid}
 PROFILE=${PROFILE:-configs/cluster/metax_c550.env}
-PAYLOAD_SRC=${PAYLOAD_SRC:-.scratch}
+PAYLOAD_SRC=${PAYLOAD_SRC:-.scratch} # the large files git does not track
 # TOOLKIT (optional) names a toolkit checkout whose lib/ replaces the copy in scripts/cluster/toolkit.
 LIB=${TOOLKIT:+$TOOLKIT/lib}
 LIB=${LIB:-scripts/cluster/toolkit}

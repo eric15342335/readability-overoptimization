@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Copy this repository's files plus the toolkit's RAM stager and apt helper to a GPU instance.
-# Run in Git Bash on the PC with the instance's current SSH port:
-#   PORT=<ssh-port> scripts/cluster/push.sh
-# Transfers use the toolkit's xfer.sh, which resumes, checks SHA-256 and never deletes.
+# Copy this repository plus the toolkit's RAM stager and apt helper to a GPU instance (Git Bash).
+#   PORT=<ssh-port> TOOLKIT=<toolkit folder> scripts/cluster/push.sh
+# See docs/cluster.md#update-the-code-on-a-node.
 set -euo pipefail
 : "${PORT:?set PORT to the instance SSH port}"
 : "${TOOLKIT:?set TOOLKIT to the cluster toolkit folder, whose lib/ holds xfer.sh}"

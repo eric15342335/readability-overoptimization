@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Create a Linux CUDA environment with verl 0.9.0 and vLLM for development and smoke tests on the
-# RTX 3090 host or WSL2. Vendor clusters keep their own images and use scripts/cluster/bootstrap.sh.
-#   bash scripts/setup_cuda_host.sh [VENV_DIR]
+# Create a verl 0.9.0 and vLLM venv on a CUDA workstation (RTX 3090 or WSL2).
+#   bash scripts/setup_cuda_host.sh [VENV_DIR]   (from the repository root)
+# See docs/cluster.md#set-up-a-cuda-workstation.
 set -euo pipefail
 venv=${1:-$HOME/.venvs/readability}
 command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh

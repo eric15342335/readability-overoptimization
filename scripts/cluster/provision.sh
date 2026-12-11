@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Take a bare GPU instance to "tests pass, models staged" in one call, on the instance:
-#   bash scripts/cluster/provision.sh configs/cluster/PROFILE.env
-# Normally called through scripts/cluster/up.sh from the PC, which pushes the files first.
-#
-# Every step is idempotent and records a marker under $WORK/.provision, so a run after a failure
-# redoes only what is left. Pass FORCE=step1,step2 to redo named steps, or FORCE=all for all.
-# Nothing here reaches the public internet except PyPI and github.com: the node cannot resolve
-# huggingface.co, so models, datasets and wheels come from PAYLOAD on the tenant drive, which
-# outlives the node.
+# Take a bare GPU instance to "tests pass, models staged"; normally called by scripts/cluster/up.sh.
+#   [FORCE=step1,step2 | FORCE=all] bash scripts/cluster/provision.sh configs/cluster/PROFILE.env
+# See docs/cluster.md#what-provisionsh-does.
 set -euo pipefail
 profile=${1:?pass a profile, for example configs/cluster/metax_c550.env}
 cd "$(dirname "$0")/../.."
@@ -111,12 +105,9 @@ verl_metax() {
     command -v verl-metax-ppo
 }
 
-# verl names the socket that carries new weights from the trainer to vLLM after the Ray job id. Each
-# arm starts its own Ray cluster, and the first job of a fresh cluster always gets id 01000000, so
-# arms running side by side on one node share one socket path. On 2026-12-05 one arm crashed with
-# "'str' object is not callable" in rebuild_ipc; worse, an arm can load another arm's weights and
-# raise no error at all. run_arm.sh sets VERL_ZMQ_TAG to the arm's card, and this patch appends it
-# to the job id on both the sending and the receiving side.
+# verl names its weight-sync socket after the Ray job id, which is the same in every fresh Ray
+# cluster, so training runs on one node would share it. Append run_arm.sh's VERL_ZMQ_TAG on both
+# sides. See docs/cluster.md#weight-sync-socket-patch.
 zmq_tag() {
     python3 - << 'EOF'
 import pathlib

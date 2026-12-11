@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end smoke test on one Linux GPU host (WSL2, the 3090 box or a cluster instance).
-# Checks data and rewards, runs 3 GRPO steps on Qwen3-0.6B, then runs best-of-n sampling,
-# pairwise judging and checkpoint evaluation against a vLLM OpenAI-compatible server.
-# Evaluation serves an untrained random LoRA adapter to test LoRA serving and KL without training.
-# Logs go to $WORK/logs/smoke-STAMP.
-#   bash scripts/smoke.sh configs/cluster/PROFILE.env
+# End-to-end smoke test on one Linux GPU host: data, 3 GRPO steps, best-of-n, judging, evaluation.
+#   [SKIP_GRPO=1] bash scripts/smoke.sh configs/cluster/PROFILE.env   (from the repository root)
+# See docs/cluster.md#smoke-test.
 set -euo pipefail
 profile=${1:?pass a profile, for example configs/cluster/local_3090.env}
 # shellcheck source=/dev/null

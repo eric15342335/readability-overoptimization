@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Stage a checkpoint into RAM with the toolkit's ram_stage.py and wait until it is ready.
+# Stage a model in RAM with the toolkit's ram_stage.py, wait until it is ready, print the RAM path.
 #   bash scripts/cluster/stage_model.sh configs/cluster/PROFILE.env SOURCE_DIR NAME
-# Prints the RAM path. The keeper process must stay alive while the model is loaded or served.
+# See docs/cluster.md#stage-a-model-in-ram; the RAM holder must outlive every user of the copy.
 set -euo pipefail
 # shellcheck source=/dev/null
 source "${1:?pass a profile, for example configs/cluster/metax_c550.env}"

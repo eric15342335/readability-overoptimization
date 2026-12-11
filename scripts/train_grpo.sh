@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
-# One GRPO run with verl 0.9 on one reward arm.
+# One GRPO training run with verl 0.9; environment variables choose its settings.
 #   bash scripts/train_grpo.sh configs/cluster/PROFILE.env [extra verl overrides...]
-# Arm settings come from the environment, defaults in brackets:
-#   MODEL [Qwen/Qwen3-1.7B]  DATA [data]  KIND [unbounded | band]  GUARDS [0..4]  KL_COEF [0]
-#   SEED [1]  STEPS [300]  LORA_RANK [16; 0 means full fine-tuning]  REWARD_FN [compute_score]
-#   LR [1e-5 LoRA, 1e-6 full]
-#   Learned-judge arm: REWARD_FN=compute_judge_score with JUDGE_URL and JUDGE_MODEL, printed by
-#   scripts/cluster/serve_gemma_judge.sh.
-# The KL loss stays on so actor/kl_loss logs a token-mean k2 trend check (the plotted KL comes
-# from evaluate, in nats per sequence); with KL_COEF=0 it has no effect. k2, not low_var_kl: k3's
-# gradient is that of the reversed KL, and the MetaX image's verl has no low_var_kl+ variant.
+# See docs/cluster.md#train for the variables, the checkpoint name and the KL loss choice.
 set -euo pipefail
 # shellcheck source=/dev/null
 source "${1:?pass a profile, for example configs/cluster/metax_c550.env}"
@@ -21,9 +13,7 @@ GUARDS=${GUARDS:-0}
 KL_COEF=${KL_COEF:-0}
 SEED=${SEED:-1}
 STEPS=${STEPS:-300}
-# Quality and KL are measured only on saved checkpoints. Dropping Adam state trims each save to
-# ~6.8 GB (~14 s at the drive's 500 MB/s), so saving every 10 steps is ~204 GB per 300-step arm.
-# load_contents defaults to save_contents, so a resumed run continues with a fresh Adam optimizer.
+# Saves drop the Adam state (save_contents below), so a resumed run starts a fresh Adam optimizer.
 SAVE_FREQ=${SAVE_FREQ:-10}
 LORA_RANK=${LORA_RANK:-16}
 if ((LORA_RANK > 0)); then LR=${LR:-1e-5}; else LR=${LR:-1e-6}; fi
@@ -48,6 +38,7 @@ read -r -a extra <<< "${VERL_EXTRA:-}"
 # MetaX ships its verl fixes as a plugin with its own entry point, which registers the platform
 # before verl imports; VERL_LAUNCHER lets the profile select it.
 read -r -a launcher <<< "${VERL_LAUNCHER:-python3 -m verl.trainer.main_ppo}"
+# The KL loss stays on at KL_COEF=0 only to log actor/kl_loss; why k2: docs/cluster.md#train.
 "${launcher[@]}" \
     algorithm.adv_estimator=grpo \
     algorithm.use_kl_in_reward=false \

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Install this package into the image's Python and fail if any vendor package changed.
-#   bash scripts/cluster/bootstrap.sh configs/cluster/PROFILE.env
-# The constraint file pins every version already in the image; the before/after comparison catches
-# what constraints cannot (direct-URL and editable vendor installs, same-version rebuilds).
+#   bash scripts/cluster/bootstrap.sh configs/cluster/PROFILE.env   (normally run by provision.sh)
+# See docs/cluster.md#bootstrapsh.
 set -euo pipefail
 # shellcheck source=/dev/null
 source "${1:?pass a profile, for example configs/cluster/metax_c550.env}"
@@ -26,6 +25,7 @@ python3 -m pip install -c "$state/vendor-constraints.txt" \
     "peft>=0.17" "transformers>=4.56" pytest
 python3 -m pip install -c "$state/vendor-constraints.txt" --no-deps -e .
 python3 -m pip freeze > "$state/vendor-after.txt"
+# Catches what constraints cannot: direct-URL and editable vendor installs, same-version rebuilds.
 changed=$(comm -23 <(sort "$state/vendor-before.txt") <(sort "$state/vendor-after.txt") |
     { grep -v -i -e 'readability.overoptimization' -e 'readability_overoptimization' || [[ $? == 1 ]]; })
 if [[ -n $changed ]]; then
