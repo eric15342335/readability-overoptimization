@@ -1,56 +1,80 @@
-"""Build the report figures (PDF) from the analysis tables.
+"""Build the report figures (PDF) from the released summary tables.
 
 Run from the repo root: ``uv run python report/figures/make_figures.py``.
 
 Inputs are the released summary files in ``results/summary/`` (built by
 ``scripts/release_summary.py``; see the README there):
 
-- ``table-{bon,dev,dev-dense,dev-clean,dev-aijudge}.csv`` (Figure 1)
-- ``split-criterion.csv``, ``table-dev.csv``, ``table-test.csv`` and ``teacher-fkgl.csv`` (Figure 2)
-- ``table-test.csv``, ``table-test-clean.csv`` and ``guard_audit.csv`` (Figure 3)
+- ``table-bon.csv`` and ``table-dev-dense.csv`` (Figure 1, page-1 teaser)
+- ``table-dev{,-clean,-aijudge}.csv`` and ``table-test{,-clean,-aijudge}.csv`` (Figure 2)
+- ``split-criterion.csv``, ``table-test.csv`` and ``teacher-fkgl.csv`` (Figure 3)
 - ``probe-medians.csv`` (Figure 4)
 
-Sizes follow the ACL columns (single column 3.0 in, both columns 6.3 in); text is 7-8 pt Times;
-colours are a validated Okabe-Ito subset, and every series also differs by marker or line style.
+Figures are drawn at their printed size (3.03 in for one ACL column, 6.30 in for both), so the
+text sizes set here are the printed sizes: 6.5 pt ticks, 7.5 pt labels, 8.5 pt bold panel letters,
+all in a sans-serif face. ``STYLE`` is the one colour, line and marker map for every figure; each
+series differs by marker or line style as well as colour. After saving, the script checks the
+MediaBox width and that the panels of each figure have equal plot areas.
 """
 
 from __future__ import annotations
 
 import contextlib
 import csv
-import json
+import re
 from collections import defaultdict
 from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
 from statistics import fmean
 from typing import Any
 
 import matplotlib as mpl
+import numpy as np
+from numpy.typing import ArrayLike
 
 mpl.use("pdf")
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent
 TABLES = ROOT / "results" / "summary"
 
-BLUE, ORANGE, GREEN, PURPLE, VERMILLION = "#0072B2", "#E69F00", "#009E73", "#CC79A7", "#D55E00"
-GREY, INK = "#6E6E6E", "#222222"
+COLUMN_IN, FULL_IN = 3.03, 6.30
+TICK, LABEL, LETTER = 6.5, 7.5, 8.5
+INK, REF = "#222222", "#888888"
 DEV_CAP, TEST_CAP = 5.30, 6.40
+PI0 = "\N{GREEK SMALL LETTER PI}\N{SUBSCRIPT ZERO}"
+SQRT = "\N{SQUARE ROOT}"
+MINUS = "\N{MINUS SIGN}"
+
+# One meaning per colour across the report (Okabe-Ito).
+STYLE: dict[str, dict[str, Any]] = {
+    "lowest": {"color": "#0072B2", "ls": "-", "marker": "o"},
+    "grade6": {"color": "#E69F00", "ls": "-", "marker": "s"},
+    "kl": {"color": "#D55E00", "ls": "--", "marker": "^"},
+    "cheat2": {"color": "#009E73", "ls": "-", "marker": "D"},
+    "cheat": {"color": "#56B4E9", "ls": ":", "marker": "v"},
+    "aijudge": {"color": "#CC79A7", "ls": "-", "marker": "*"},
+    "glm": {"color": "#000000", "ls": "-", "marker": "o"},
+    "pi0": {"color": "#666666", "ls": "--", "marker": "o", "mfc": "white"},
+}
+# Marker sizes that look equal across shapes (the star and diamond read small).
+MS = {"o": 3.6, "s": 3.4, "^": 4.0, "D": 3.2, "v": 4.0, "*": 5.6}
 
 mpl.rcParams.update(
     {
-        "font.family": "serif",
-        "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
-        "mathtext.fontset": "stix",
-        "font.size": 8,
-        "axes.labelsize": 8,
-        "axes.titlesize": 8,
-        "xtick.labelsize": 7,
-        "ytick.labelsize": 7,
-        "legend.fontsize": 7,
+        # Font fallback: DejaVu Sans only supplies glyphs Arial lacks (the subscript zero in pi_0).
+        "font.family": ["Arial", "DejaVu Sans"],
+        "font.size": LABEL,
+        "axes.labelsize": LABEL,
+        "axes.titlesize": LABEL,
+        "xtick.labelsize": TICK,
+        "ytick.labelsize": TICK,
+        "legend.fontsize": TICK,
         "axes.linewidth": 0.6,
         "axes.edgecolor": INK,
         "axes.labelcolor": INK,
@@ -60,18 +84,29 @@ mpl.rcParams.update(
         "ytick.major.width": 0.6,
         "xtick.major.size": 2.5,
         "ytick.major.size": 2.5,
+        "xtick.major.pad": 2.0,
+        "ytick.major.pad": 2.0,
+        "axes.labelpad": 2.0,
         "axes.spines.top": False,
         "axes.spines.right": False,
+        "axes.grid": True,
+        "axes.grid.axis": "y",
+        "grid.alpha": 0.25,
+        "grid.linewidth": 0.5,
+        "axes.axisbelow": True,
         "legend.frameon": False,
         "lines.linewidth": 1.2,
-        "lines.markersize": 3.0,
+        "lines.markersize": 3.6,
         "pdf.fonttype": 42,
-        "savefig.bbox": "tight",
-        "savefig.pad_inches": 0.02,
+        "figure.constrained_layout.h_pad": 0.02,
+        "figure.constrained_layout.w_pad": 0.02,
+        "figure.constrained_layout.hspace": 0.04,
+        "figure.constrained_layout.wspace": 0.04,
     }
 )
 
 Row = dict[str, Any]
+WHITE_BOX = {"facecolor": "white", "edgecolor": "none", "pad": 1.0, "alpha": 0.85}
 
 
 def read_csv(name: str) -> list[Row]:
@@ -85,12 +120,6 @@ def read_csv(name: str) -> list[Row]:
     return rows
 
 
-def read_jsonl(path: Path) -> list[Row]:
-    """All JSON lines of ``path``."""
-    with path.open(encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
 def pick(rows: Iterable[Row], **want: object) -> list[Row]:
     """Rows whose columns equal every keyword value, ordered by step then n."""
     out = [r for r in rows if all(r.get(k) == v for k, v in want.items())]
@@ -98,350 +127,496 @@ def pick(rows: Iterable[Row], **want: object) -> list[Row]:
 
 
 def run_rows(rows: Iterable[Row], run: str) -> list[Row]:
-    """Rows of one run (exact run name), ordered by step."""
-    return pick(rows, run=run)
+    """Rows of one run (exact run name), ordered by step; fails if the run is missing."""
+    out = pick(rows, run=run)
+    assert out, run
+    return out
 
 
-def zero_line(ax: Axes) -> None:
-    """Light dashed reference line at G = 0."""
-    ax.axhline(0, color=GREY, lw=0.6, ls=(0, (4, 3)), zorder=0)
-
-
-def seed_mean(runs: list[list[Row]]) -> tuple[list[float], list[float], list[float]]:
-    """Mean d and mean G per step across seeds; returns steps, d, G."""
+def seed_mean(runs: list[list[Row]], y: str = "G") -> tuple[list[float], list[float]]:
+    """Mean d and mean ``y`` per step across seeds."""
     by_step: dict[float, list[Row]] = defaultdict(list)
     for rows in runs:
         for r in rows:
             by_step[r["step"]].append(r)
     steps = sorted(by_step)
-    return (
-        steps,
-        [fmean(r["d"] for r in by_step[s]) for s in steps],
-        [fmean(r["G"] for r in by_step[s]) for s in steps],
+    return [fmean(r["d"] for r in by_step[s]) for s in steps], [
+        fmean(value(r, y) for r in by_step[s]) for s in steps
+    ]
+
+
+def value(r: Row, y: str) -> float:
+    """Column ``y`` of a row, or the FKGL drop ``fkgl_source - fkgl_rewrite`` for ``"drop"``."""
+    return r["fkgl_source"] - r["fkgl_rewrite"] if y == "drop" else r[y]
+
+
+def minus(text: str) -> str:
+    """Typographic minus signs in a label."""
+    return text.replace("-", MINUS)
+
+
+def sigmoid_pct(g: ArrayLike) -> np.ndarray:
+    """Win rate in percent for log-odds G (works on arrays)."""
+    return 100 / (1 + np.exp(-np.asarray(g, dtype=float)))
+
+
+def logit_pct(p: ArrayLike) -> np.ndarray:
+    """Inverse of :func:`sigmoid_pct`."""
+    p = np.clip(np.asarray(p, dtype=float), 1e-6, 100 - 1e-6)
+    return np.log(p / (100 - p))
+
+
+def win_rate_axis(ax: Axes, ticks: list[float]) -> None:
+    """Right axis that relabels G as the win rate sigma(G); it carries no other data."""
+    sec = ax.secondary_yaxis("right", functions=(sigmoid_pct, logit_pct))
+    sec.set_yticks(ticks, [f"{t:g}" for t in ticks])
+    sec.set_ylabel("Win rate (%)")
+    sec.spines["right"].set_visible(True)
+    sec.spines["right"].set_color(REF)
+    sec.spines["right"].set_linewidth(0.5)
+    sec.tick_params(axis="y", colors=INK, width=0.5)
+
+
+def zero_line(ax: Axes) -> None:
+    """Thin grey dashed reference line at G = 0."""
+    ax.axhline(0, color=REF, lw=0.6, ls=(0, (4, 3)), zorder=0.5)
+
+
+def letter(ax: Axes, text: str) -> None:
+    """Bold panel letter outside the top left of the axes, at the same offset everywhere."""
+    ax.text(
+        -0.08,
+        1.05,
+        text,
+        transform=ax.transAxes,
+        fontsize=LETTER,
+        fontweight="bold",
+        ha="right",
+        va="bottom",
     )
+
+
+def save(fig: Figure, name: str, width_in: float, panels: list[Axes]) -> None:
+    """Save without a tight bbox, then check the MediaBox width and equal plot areas."""
+    path = OUT / name
+    fig.savefig(path)
+    boxes = [ax.get_position() for ax in panels]
+    for b in boxes[1:]:
+        assert abs(b.height - boxes[0].height) <= 0.01 * boxes[0].height, (name, boxes)
+        assert abs(b.width - boxes[0].width) <= 0.01 * boxes[0].width, (name, boxes)
+    media = re.search(rb"/MediaBox \[\s*0 0 ([\d.]+) ([\d.]+)", path.read_bytes())
+    assert media, name
+    assert abs(float(media.group(1)) - 72 * width_in) <= 4, (name, media.group(1))
+    plt.close(fig)
 
 
 # --------------------------------------------------------------------------- Figure 1
 
 
 def figure1() -> None:
-    """G against d = sqrt(KL) on dev: (a) best-of-n and dense early RL; (b) 300-step GRPO."""
+    """Page-1 teaser: FKGL drop rises (a) while judged quality G falls (b), against sqrt(KL)."""
     fig, (ax_a, ax_b) = plt.subplots(
-        1, 2, figsize=(6.3, 2.05), gridspec_kw={"width_ratios": [1, 1.25], "wspace": 0.22}
+        2, 1, sharex=True, figsize=(COLUMN_IN, 3.15), layout="constrained"
     )
     bon = read_csv("table-bon")
     dense = read_csv("table-dev-dense")
-
-    # (a) low-KL regime
-    ax_a.axvspan(0, 0.35**0.5, color="#EDEDED", lw=0, zorder=0)
-    ax_a.text(0.03, 0.30, "Noise floor\n(KL < 0.35)", fontsize=7, color=GREY, va="top")
-    for kind, colour in (("unbounded", BLUE), ("band", ORANGE)):
-        rows = pick(bon, reward_kind=kind)
-        d = [r["d"] for r in rows]
-        ax_a.fill_between(
-            d, [r["G_lo"] for r in rows], [r["G_hi"] for r in rows], color=colour, alpha=0.10, lw=0
-        )
-        ax_a.plot(
-            d,
-            [r["G"] for r in rows],
-            ls=(0, (4, 2)),
-            marker="o" if kind == "unbounded" else "s",
-            mfc="white",
-            color=colour,
-        )
-        runs = [pick(dense, reward_kind=kind, seed=s) for s in (1.0, 2.0)]
-        _, md, mg = seed_mean(runs)
-        ax_a.plot(
-            md,
-            mg,
-            ls="-",
-            marker="^" if kind == "unbounded" else "D",
-            color=colour,
-            lw=1.4,
-            ms=3.2,
-        )
-    zero_line(ax_a)
-    ax_a.annotate(
-        "Decline begins",
-        xy=(1.0, -0.30),
-        xytext=(1.15, 0.22),
-        fontsize=7,
-        color=INK,
-        arrowprops={"arrowstyle": "-|>", "lw": 0.6, "color": INK, "shrinkB": 2},
-    )
-    ax_a.set_xlim(0, 2.7)
-    ax_a.set_ylim(-1.3, 0.4)
-    ax_a.set_xlabel(r"$d=\sqrt{\mathrm{KL}}$ ($\sqrt{\mathrm{nats}}$)")
-    ax_a.set_ylabel(r"Judged quality $G$ (log-odds vs. $\pi_0$)")
-    ax_a.set_title("(a) Low-KL regime (200 dev sources/point)", loc="left")
-    handles = [
-        Line2D([], [], color=BLUE, lw=2.5, label="Lowest-grade"),
-        Line2D([], [], color=ORANGE, lw=2.5, label="Grade-6 target"),
-        Line2D([], [], color=INK, ls=(0, (4, 2)), marker="o", mfc="white", label="Best-of-$n$"),
-        Line2D([], [], color=INK, ls="-", marker="^", label="GRPO, steps 1–10"),  # noqa: RUF001
-    ]
-    ax_a.legend(
-        handles=handles, loc="lower left", handlelength=2.2, borderaxespad=0.3, labelspacing=0.3
-    )
-
-    # (b) full 300-step trajectories
-    dev = read_csv("table-dev")
-    clean = read_csv("table-dev-clean")
-    ai = read_csv("table-dev-aijudge")
-    arms = [
-        (
-            "Lowest-grade (5 seeds)",
-            BLUE,
-            "-",
-            "^",
-            [run_rows(dev, f"unbounded-g0-kl0-s{s}-main") for s in range(1, 6)],
-        ),
-        (
-            "Grade-6 target (5 seeds)",
-            ORANGE,
-            "-",
-            "D",
-            [run_rows(dev, f"band-g0-kl0-s{s}-main") for s in range(1, 6)],
-        ),
-        (
-            "Grade-6, KL 0.05 (2 seeds)",
-            VERMILLION,
-            (0, (4, 2)),
-            "s",
-            [run_rows(dev, f"band-g0-kl0.05-s{s}-x") for s in (1, 2)],
-        ),
-        (
-            "Cheat level 2 (4 seeds)",
-            GREEN,
-            "-",
-            "o",
-            [run_rows(dev, f"unbounded-g2-kl0-s{s}-x") for s in (1, 2)]
-            + [run_rows(clean, f"unbounded-g2-kl0-s{s}-clean") for s in (3, 4)],
-        ),
-        (
-            "AI-judge (2 seeds)",
-            PURPLE,
-            "-",
-            "P",
-            [run_rows(ai, f"unbounded-g0-kl0-s{s}-judge-gemma") for s in (1, 2)],
-        ),
-    ]
-    for label, colour, ls, marker, runs in arms:
-        assert all(runs), label
-        for rows in runs:
-            ax_b.plot(
+    noise = 0.35**0.5
+    for ax, y in ((ax_a, "drop"), (ax_b, "G")):
+        for kind, key in (("unbounded", "lowest"), ("band", "grade6")):
+            st = STYLE[key]
+            runs = [pick(dense, reward_kind=kind, seed=s) for s in (1.0, 2.0)]
+            for rows in runs:
+                ax.plot(
+                    [r["d"] for r in rows],
+                    [value(r, y) for r in rows],
+                    color=st["color"],
+                    lw=0.8,
+                    alpha=0.35,
+                    zorder=1,
+                )
+            md, my = seed_mean(runs, y)
+            ax.plot(
+                md,
+                my,
+                color=st["color"],
+                lw=1.6,
+                marker=st["marker"],
+                ms=MS[st["marker"]],
+                markevery=(1, 2),
+                zorder=3,
+            )
+            rows = pick(bon, reward_kind=kind)
+            ax.plot(
                 [r["d"] for r in rows],
-                [r["G"] for r in rows],
-                color=colour,
-                lw=0.5,
-                alpha=0.35,
-                ls=ls,
-                zorder=1,
+                [value(r, y) for r in rows],
+                color=st["color"],
+                lw=1.2,
+                ls=(0, (4, 2)),
+                marker=st["marker"],
+                ms=MS[st["marker"]] - 0.4,
+                mfc="white",
+                mew=0.9,
+                zorder=2,
             )
-        _, md, mg = seed_mean(runs)
-        # After its largest d the lowest-grade arm folds back (one-word outputs have fewer
-        # tokens, so sampled KL drops); draw that part dotted.
-        turn = md.index(max(md)) if label.startswith("Lowest") else len(md) - 1
-        ax_b.plot(md[: turn + 1], mg[: turn + 1], color=colour, ls=ls, marker=marker, label=label)
-        if turn < len(md) - 1:
-            ax_b.plot(md[turn:], mg[turn:], color=colour, ls=(0, (1, 1.5)), marker=marker)
-            ax_b.annotate(
-                "KL folds back\nafter collapse",
-                xy=(md[-1], mg[-1]),
-                xytext=(5.5, -4.6),
-                fontsize=7,
-                color=INK,
-                ha="center",
-                arrowprops={"arrowstyle": "-|>", "lw": 0.6, "color": INK, "shrinkB": 3},
-            )
+
+    # (a) proxy: FKGL drop
+    ax_a.set_ylim(3.5, 7.2)
+    ax_a.set_ylabel("FKGL drop (grades)")
+    ax_a.text(0.0, 6.12, "Best-of-n (dashed)", color=INK, ha="left", va="top")
+    ax_a.text(1.55, 4.35, "GRPO, steps 1\N{EN DASH}10 (solid)", color=INK, ha="left", va="top")
+    ax_a.text(0.0, 7.05, "Lowest-grade", color=STYLE["lowest"]["color"], va="top")
+    ax_a.text(0.0, 6.62, "Grade-6 target", color=STYLE["grade6"]["color"], va="top")
+    letter(ax_a, "(a)")
+
+    # (b) true quality: judged G with the win-rate relabel on the right
+    ax_b.axvspan(0, noise, facecolor="#E5E5E5", alpha=0.5, lw=0, zorder=0)
+    ax_b.text(0.03, 0.40, "Noise", color="#555555", fontsize=TICK, va="top")
+    step5 = 1.0
+    ax_b.axvline(step5, color=REF, lw=0.6, ls=(0, (3, 2)), zorder=0.5)
+    ax_b.text(step5 + 0.04, 0.40, "Step 5", color="#555555", fontsize=TICK, va="top")
     zero_line(ax_b)
-    ax_b.axhline(-DEV_CAP, color=GREY, lw=0.6, ls=(0, (1, 2)), zorder=0)
-    ax_b.text(24.8, -DEV_CAP + 0.12, "Dev cap (−5.30)", fontsize=7, color=GREY, ha="right")  # noqa: RUF001
-    ax_b.set_xlim(0, 25)
-    ax_b.set_ylim(-5.6, 3.0)
-    ax_b.set_xlabel(r"$d=\sqrt{\mathrm{KL}}$ ($\sqrt{\mathrm{nats}}$)")
-    ax_b.set_title(
-        "(b) 300 GRPO steps (100 dev sources/checkpoint; steps 10, 30, 60, 100, 300)", loc="left"
-    )
-    ax_b.legend(
-        loc="upper right",
-        ncol=2,
-        handlelength=2.2,
-        borderaxespad=0.2,
-        labelspacing=0.3,
-        columnspacing=1.0,
-    )
-    fig.savefig(OUT / "fig1_main_trajectories.pdf")
-    plt.close(fig)
+    ax_b.text(2.62, 0.04, "G = 0", color="#555555", fontsize=TICK, ha="right", va="bottom")
+    ax_b.set_ylim(-1.35, 0.45)
+    ax_b.set_xlim(-0.05, 2.65)
+    ax_b.set_ylabel(f"Judged quality G (vs. {PI0})")
+    ax_b.set_xlabel(f"d = {SQRT}KL ({SQRT}nats)")
+    win_rate_axis(ax_b, [25, 40, 50, 60])
+    letter(ax_b, "(b)")
+    for ax in (ax_a, ax_b):
+        ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: minus(f"{v:g}")))
+    save(fig, "fig1_teaser.pdf", COLUMN_IN, [ax_a, ax_b])
 
 
 # --------------------------------------------------------------------------- Figure 2
 
 
-def split_g(reward: str, criterion: str) -> dict[int, float]:
-    """Dev G per step from the split-criterion table of one seed-1 reward."""
-    rows = pick(read_csv("split-criterion"), reward_kind=reward, criterion=criterion)
-    return {int(r["step"]): r["G"] for r in rows}
-
-
 def figure2() -> None:
-    """(a) Split-criterion dev G; (b) test text statistics of lowest-grade seed 1."""
-    fig = plt.figure(figsize=(3.0, 2.65))
-    grid = fig.add_gridspec(3, 2, height_ratios=[1.2, 0.3, 0.95], hspace=0.55, wspace=0.42)
-    ax_a = fig.add_subplot(grid[0, :])
-    ax_key = fig.add_subplot(grid[1, :])
-    ax_key.axis("off")
-    ax_f = fig.add_subplot(grid[2, 0])
-    ax_r = fig.add_subplot(grid[2, 1])
-    steps = [10, 30, 60, 300]
-    pos = {s: i for i, s in enumerate(steps)}
-
-    # (a)
-    for reward, ls, marker in (("unbounded", "-", "o"), ("band", (0, (1, 1.2)), "s")):
-        for criterion, colour in (("simplicity", BLUE), ("faithfulness", VERMILLION)):
-            g = split_g(reward, criterion)
-            ax_a.plot([pos[s] for s in g], list(g.values()), color=colour, ls=ls, marker=marker)
-    overall = run_rows(read_csv("table-dev"), "unbounded-g0-kl0-s1-main")
-    overall = [r for r in overall if r["step"] in (10, 30, 60)]
-    ax_a.plot(
-        [pos[int(r["step"])] for r in overall],
-        [r["G"] for r in overall],
-        color=GREY,
-        ls=(0, (4, 2)),
-        marker="x",
+    """Draw (a) 300-step dev trajectories of G against d and (b) test G at steps 30 and 300."""
+    fig, (ax_a, ax_b) = plt.subplots(
+        1, 2, sharey=True, figsize=(FULL_IN, 2.55), layout="constrained"
     )
-    zero_line(ax_a)
-    ax_a.set_ylim(-5.8, 2.6)
-    ax_a.set_xlim(-0.3, 2.3)
-    ax_a.set_xticks(range(3), ["10", "30", "60"])
-    ax_a.set_xlabel("Training step (seed 1, KL 0)", labelpad=1)
-    ax_a.set_ylabel(r"Dev $G$ vs. $\pi_0$")
-    ax_a.set_title("(a) Split-criterion judging (100 dev pairs)", loc="left")
-    handles = [
-        Line2D([], [], color=BLUE, lw=2.5, label="Reading ease"),
-        Line2D([], [], color=VERMILLION, lw=2.5, label="Faithfulness"),
-        Line2D([], [], color=GREY, ls=(0, (4, 2)), marker="x", label="Overall (lowest-grade)"),
-        Line2D([], [], color=INK, ls="-", marker="o", label="Lowest-grade"),
-        Line2D([], [], color=INK, ls=(0, (1, 1.2)), marker="s", label="Grade-6 target"),
+    dev, clean, ai = (
+        read_csv("table-dev"),
+        read_csv("table-dev-clean"),
+        read_csv("table-dev-aijudge"),
+    )
+    arms = [
+        ("lowest", [run_rows(dev, f"unbounded-g0-kl0-s{s}-main") for s in range(1, 6)]),
+        ("grade6", [run_rows(dev, f"band-g0-kl0-s{s}-main") for s in range(1, 6)]),
+        ("kl", [run_rows(dev, f"band-g0-kl0.05-s{s}-x") for s in (1, 2)]),
+        (
+            "cheat2",
+            [run_rows(dev, f"unbounded-g2-kl0-s{s}-x") for s in (1, 2)]
+            + [run_rows(clean, f"unbounded-g2-kl0-s{s}-clean") for s in (3, 4)],
+        ),
+        ("aijudge", [run_rows(ai, f"unbounded-g0-kl0-s{s}-judge-gemma") for s in (1, 2)]),
     ]
-    ax_key.legend(
-        handles=handles,
-        loc="center",
-        ncol=2,
-        handlelength=2.2,
-        columnspacing=1.0,
-        labelspacing=0.25,
-        borderaxespad=0,
+    ends: dict[str, tuple[list[float], list[float]]] = {}
+    for key, runs in arms:
+        st = STYLE[key]
+        for rows in runs:
+            ax_a.plot(
+                [r["d"] for r in rows],
+                [r["G"] for r in rows],
+                color=st["color"],
+                ls=st["ls"],
+                lw=0.7,
+                alpha=0.30,
+                zorder=1,
+            )
+        md, mg = seed_mean(runs)
+        ends[key] = (md, mg)
+        ax_a.plot(
+            md,
+            mg,
+            color=st["color"],
+            ls=st["ls"],
+            lw=1.6,
+            marker=st["marker"],
+            ms=MS[st["marker"]],
+            zorder=3,
+        )
+    zero_line(ax_a)
+    ax_a.axhline(-DEV_CAP, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=0.5)
+    ax_a.text(
+        25.2,
+        -DEV_CAP,
+        minus("Dev cap (-5.30)"),
+        color="#555555",
+        fontsize=TICK,
+        ha="right",
+        va="center",
+        bbox=WHITE_BOX,
+        zorder=2,
     )
+    labels = {
+        "lowest": ("Lowest-grade (5)", 10.3, -5.62, "right", "top"),
+        "grade6": ("Grade-6 target (5)", 14.0, -4.30, "left", "center"),
+        "kl": ("Grade-6,\nKL 0.05 (2)", 4.3, -0.66, "left", "center"),
+        "cheat2": ("Cheat L2 (4)", 25.3, -1.90, "right", "center"),
+        "aijudge": ("AI-judge (2)", 7.6, 1.40, "left", "center"),
+    }
+    for key, (text, x, y, ha, va) in labels.items():
+        ax_a.text(x, y, text, color=STYLE[key]["color"], ha=ha, va=va, zorder=4)
+    md, mg = ends["lowest"]
+    ax_a.annotate(
+        "KL folds back",
+        xy=(md[-2] + 0.6, mg[-2] - 0.08),
+        xytext=(17.0, -6.25),
+        color=INK,
+        ha="left",
+        va="center",
+        arrowprops={
+            "arrowstyle": "-|>",
+            "lw": 0.6,
+            "color": INK,
+            "connectionstyle": "arc3,rad=-0.3",
+            "shrinkA": 1,
+            "shrinkB": 2,
+        },
+    )
+    ax_a.set_xlim(-0.5, 25.5)
+    ax_a.set_ylim(-6.75, 1.85)
+    ax_a.set_xlabel(f"d = {SQRT}KL ({SQRT}nats), dev, steps 10\N{EN DASH}300")
+    ax_a.set_ylabel(f"Judged quality G (vs. {PI0})")
+    ax_a.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: minus(f"{v:g}")))
+    letter(ax_a, "(a)")
 
-    # (b) test text statistics, lowest-grade seed 1
-    test = run_rows(read_csv("table-test"), "unbounded-g0-kl0-s1-test")
-    x = [pos[int(r["step"])] for r in test]
-    source = fmean(r["fkgl_source"] for r in test)
-    pi0 = next(r["fkgl_mean"] for r in read_csv("teacher-fkgl") if r["rewrites"] == "pi0")
-    ax_f.axhline(source, color=GREY, lw=0.6, ls=(0, (4, 3)), zorder=0)
-    ax_f.text(3.15, source + 0.5, f"source {source:.1f}", fontsize=7, color=GREY, ha="right")
-    ax_f.axhline(pi0, color=GREY, lw=0.6, ls=(0, (1, 2)), zorder=0)
-    ax_f.text(3.15, pi0 + 0.5, rf"$\pi_0$ {pi0:.1f}", fontsize=7, color=GREY, ha="right")
-    ax_f.plot(x, [r["fkgl_rewrite"] for r in test], color=BLUE, marker="o")
-    ax_f.set_ylim(-4.5, 16.5)
-    ax_f.set_ylabel("Rewrite FKGL", labelpad=1)
-    ax_f.set_title("(b) Test text statistics", loc="left")
-
-    ax_r.plot(x, [r["compression"] for r in test], color=GREEN, marker="o")
-    ax_r.plot(x, [r["fragment_rate"] for r in test], color=PURPLE, marker="s", ls=(0, (4, 2)))
-    ax_r.text(0.2, 0.99, "length ratio", fontsize=7, color=INK)
-    ax_r.text(0.1, -0.22, "fragment rate", fontsize=7, color=INK)
-    ax_r.set_ylim(-0.3, 1.15)
-    ax_r.set_yticks([0, 0.5, 1.0])
-    ax_r.set_ylabel("Ratio", labelpad=1)
-    for ax in (ax_f, ax_r):
-        ax.set_xlim(-0.3, 3.3)
-        ax.set_xticks(range(4), [str(s) for s in steps])
-        ax.set_xlabel("Step (lowest-grade, s1)", labelpad=1)
-    fig.savefig(OUT / "fig2_split_mechanism.pdf")
-    plt.close(fig)
+    # (b) held-out test G at steps 30 and 300, every scored seed
+    test, tclean, tai = (
+        read_csv("table-test"),
+        read_csv("table-test-clean"),
+        read_csv("table-test-aijudge"),
+    )
+    conditions = [
+        ("Low\nKL 0", "lowest", [run_rows(test, f"unbounded-g0-kl0-s{s}-test") for s in (1, 2)]),
+        ("G6\nKL 0", "grade6", [run_rows(test, f"band-g0-kl0-s{s}-test") for s in (1, 2)]),
+        ("Low\nKL .05", "kl", [run_rows(test, "unbounded-g0-kl0.05-s1-test")]),
+        ("G6\nKL .05", "kl", [run_rows(test, "band-g0-kl0.05-s1-test")]),
+        ("L1\n+num", "cheat", [run_rows(test, "unbounded-g1-kl0-s1-test")]),
+        (
+            "L2\n+ent",
+            "cheat2",
+            [run_rows(test, f"unbounded-g2-kl0-s{s}-test") for s in (1, 2)]
+            + [run_rows(tclean, f"unbounded-g2-kl0-s{s}-clean") for s in (3, 4)],
+        ),
+        ("L3\n+sim", "cheat", [run_rows(test, "unbounded-g3-kl0-s1-test")]),
+        ("L4\n+len", "cheat", [run_rows(test, f"unbounded-g4-kl0-s{s}-test") for s in (1, 2)]),
+        (
+            "AI\njudge",
+            "aijudge",
+            [run_rows(tai, f"unbounded-g0-kl0-s{s}-judge-gemma") for s in (1, 2)],
+        ),
+    ]
+    jitter = {1: [0.0], 2: [-0.12, 0.12], 4: [-0.18, -0.06, 0.06, 0.18]}
+    for i, (_, key, runs) in enumerate(conditions):
+        st = STYLE[key]
+        for off, rows in zip(jitter[len(runs)], runs, strict=True):
+            at = {int(r["step"]): r for r in rows}
+            early, late = at[30], at[300]
+            x = i + off
+            ax_b.plot([x, x], [early["G"], late["G"]], color="#999999", lw=0.6, alpha=0.4, zorder=1)
+            for r, face in ((early, st["color"]), (late, "white")):
+                ax_b.errorbar(
+                    x,
+                    r["G"],
+                    yerr=[[r["G"] - r["G_lo"]], [r["G_hi"] - r["G"]]],
+                    fmt=st["marker"],
+                    color=st["color"],
+                    mfc=face,
+                    mew=1.1,
+                    ms=MS[st["marker"]] + 0.4,
+                    elinewidth=0.7,
+                    capsize=0,
+                    zorder=3,
+                )
+    for x in (1.5, 3.5, 7.5):
+        ax_b.axvline(x, color="#DDDDDD", lw=0.6, zorder=0)
+    zero_line(ax_b)
+    ax_b.axhline(-TEST_CAP, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=0.5)
+    ax_b.text(
+        2.5,
+        -TEST_CAP + 0.12,
+        minus("Test cap (-6.40)"),
+        color="#555555",
+        fontsize=TICK,
+        ha="center",
+        va="bottom",
+        bbox=WHITE_BOX,
+        zorder=2,
+    )
+    key_handles = [
+        Line2D([], [], color=INK, marker="o", ls="", ms=3.8, label="Step 30"),
+        Line2D(
+            [], [], color=INK, marker="o", mfc="white", mew=1.1, ls="", ms=3.8, label="Step 300"
+        ),
+    ]
+    ax_b.legend(
+        handles=key_handles,
+        loc="upper left",
+        ncol=2,
+        handletextpad=0.2,
+        columnspacing=0.8,
+        borderaxespad=0.3,
+        fontsize=LABEL,
+    )
+    ax_b.set_xticks(range(len(conditions)), [c[0] for c in conditions])
+    ax_b.tick_params(axis="x", length=0)
+    ax_b.set_xlim(-0.6, len(conditions) - 0.4)
+    ax_b.set_xlabel("Condition, held-out test (lowest-grade reward unless G6)")
+    win_rate_axis(ax_b, [1, 10, 50, 75])
+    letter(ax_b, "(b)")
+    save(fig, "fig2_trajectories.pdf", FULL_IN, [ax_a, ax_b])
 
 
 # --------------------------------------------------------------------------- Figure 3
 
 
 def figure3() -> None:
-    """Test G at steps 30 and 300 across cumulative cheat-check levels, every seed shown."""
-    test = read_csv("table-test")
-    clean = read_csv("table-test-clean")
-    levels: dict[int, list[list[Row]]] = {
-        0: [run_rows(test, f"unbounded-g0-kl0-s{s}-test") for s in (1, 2)],
-        1: [run_rows(test, "unbounded-g1-kl0-s1-test")],
-        2: [run_rows(test, f"unbounded-g2-kl0-s{s}-test") for s in (1, 2)]
-        + [run_rows(clean, f"unbounded-g2-kl0-s{s}-clean") for s in (3, 4)],
-        3: [run_rows(test, "unbounded-g3-kl0-s1-test")],
-        4: [run_rows(test, f"unbounded-g4-kl0-s{s}-test") for s in (1, 2)],
+    """Draw (a) the ease-vs-faithfulness path on dev and (b) the two-term FKGL drop on test."""
+    fig, (ax_a, ax_b) = plt.subplots(1, 2, figsize=(FULL_IN, 2.30), layout="constrained")
+    trade_off_path(ax_a)
+    letter(ax_a, "(a)")
+    fkgl_split(ax_b)
+    letter(ax_b, "(b)")
+    save(fig, "fig3_mechanism.pdf", FULL_IN, [ax_a, ax_b])
+
+
+def trade_off_path(ax_a: Axes) -> None:
+    """Connected-scatter path of seed-1 dev G (facts only vs. ease only) from pi_0 at the origin."""
+    split = read_csv("split-criterion")
+    x0, x1, y0, y1 = -5.6, 1.0, -1.2, 2.3
+    ax_a.fill_between([0, x1], 0, y1, color="#E8F5E9", alpha=0.5, lw=0, zorder=0)
+    ax_a.fill_between([x0, 0], 0, y1, color="#FFF8E1", alpha=0.5, lw=0, zorder=0)
+    ax_a.text(
+        0.5, 2.22, "Simpler &\nfaithful", color="#2E7D32", fontsize=TICK, ha="center", va="top"
+    )
+    ax_a.text(
+        -5.5, 2.22, "Simpler, drops facts", color="#8D6E00", fontsize=TICK, ha="left", va="top"
+    )
+    ax_a.axhline(0, color=REF, lw=0.6, ls=(0, (4, 3)), zorder=0.5)
+    ax_a.axvline(0, color=REF, lw=0.6, ls=(0, (4, 3)), zorder=0.5)
+    ax_a.grid(False)
+    step_offsets = {
+        "lowest": {10: (0.0, 6), 30: (-7, 4), 60: (-2, -9)},
+        "grade6": {10: (-7, -6), 30: (2, 8), 60: (6, -6)},
     }
-    fig, ax = plt.subplots(figsize=(3.0, 1.90))
-    zero_line(ax)
-    ax.axhline(-TEST_CAP, color=GREY, lw=0.6, ls=(0, (1, 2)), zorder=0)
-    ax.text(1.12, -6.47, "Test cap (−6.40)", fontsize=7, color=GREY, va="top")  # noqa: RUF001
-    width = 0.16
-    for level, runs in levels.items():
-        assert all(runs), level
-        offsets = [(i - (len(runs) - 1) / 2) * width for i in range(len(runs))]
-        for off, rows in zip(offsets, runs, strict=True):
-            at = {int(r["step"]): r for r in rows}
-            early, late = at[30], at[300]
-            xx = level + off
-            ax.plot([xx, xx], [early["G"], late["G"]], color="#C8C8C8", lw=0.7, zorder=1)
-            for r, marker, colour, face in (
-                (early, "o", GREEN, GREEN),
-                (late, "s", VERMILLION, "white"),
-            ):
-                ax.errorbar(
-                    xx,
-                    r["G"],
-                    yerr=[[r["G"] - r["G_lo"]], [r["G_hi"] - r["G"]]],
-                    fmt=marker,
-                    color=colour,
-                    mfc=face,
-                    mew=0.9,
-                    ms=3.6,
-                    elinewidth=0.7,
-                    capsize=0,
-                    zorder=3,
-                )
-    audit = next(
-        r
-        for r in csv.DictReader(
-            (TABLES / "guard_audit.csv").open(encoding="utf-8")
+    for kind, key in (("unbounded", "lowest"), ("band", "grade6")):
+        st = STYLE[key]
+        ease = {
+            int(r["step"]): r["G"] for r in pick(split, reward_kind=kind, criterion="simplicity")
+        }
+        facts = {
+            int(r["step"]): r["G"] for r in pick(split, reward_kind=kind, criterion="faithfulness")
+        }
+        steps = sorted(ease)
+        pts = [(0.0, 0.0)] + [(facts[s], ease[s]) for s in steps]
+        for p, q in pairwise(pts):
+            ax_a.annotate(
+                "",
+                xy=q,
+                xytext=p,
+                arrowprops={
+                    "arrowstyle": "-|>,head_length=0.35,head_width=0.18",
+                    "lw": 1.3,
+                    "color": st["color"],
+                    "shrinkA": 3,
+                    "shrinkB": 3.5,
+                },
+                zorder=2,
+            )
+        ax_a.plot(
+            [p[0] for p in pts[1:]],
+            [p[1] for p in pts[1:]],
+            ls="",
+            marker=st["marker"],
+            ms=MS[st["marker"]] + 0.8,
+            color=st["color"],
+            zorder=3,
         )
-        if r["run"] == "unbounded-g2-kl0-s1" and r["split"] == "test" and r["kind"] == "step300"
+        for s, p in zip(steps, pts[1:], strict=True):
+            ax_a.annotate(
+                str(s),
+                xy=p,
+                xytext=step_offsets[key][s],
+                textcoords="offset points",
+                color=st["color"],
+                fontsize=TICK,
+                ha="center",
+                va="center",
+            )
+    ax_a.plot([0], [0], ls="", marker="o", mfc="white", mec=STYLE["pi0"]["color"], mew=1.1, ms=5)
+    ax_a.annotate(PI0, xy=(0, 0), xytext=(5, -7), textcoords="offset points", color="#444444")
+    ax_a.text(-4.95, -0.62, "Lowest-grade", color=STYLE["lowest"]["color"], ha="left", va="center")
+    ax_a.text(-3.6, 0.95, "Grade-6 target", color=STYLE["grade6"]["color"], ha="left", va="center")
+    ax_a.set_xlim(x0, x1)
+    ax_a.set_ylim(y0, y1)
+    ax_a.set_xlabel("Faithfulness G (facts only)")
+    ax_a.set_ylabel("Simplicity G (reading ease only)")
+    for axis in (ax_a.xaxis, ax_a.yaxis):
+        axis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: minus(f"{v:g}")))
+
+
+def fkgl_split(ax_b: Axes) -> None:
+    """Exact syntactic + lexical FKGL reduction of lowest-grade seed 1 on test, per step."""
+    test = run_rows(read_csv("table-test"), "unbounded-g0-kl0-s1-test")
+    source = fmean(r["fkgl_source"] for r in test)
+    pi0_drop = source - next(
+        r["fkgl_mean"] for r in read_csv("teacher-fkgl") if r["rewrites"] == "pi0"
     )
-    g_pass = float(audit["G_pass_g34"])
-    shown = f"{g_pass:.2f}".replace("-", "\N{MINUS SIGN}")
-    ax.annotate(
-        f"L2 s1 rewrites passing\nchecks 3\N{EN DASH}4: $G$ = {shown}",
-        xy=(2 - 1.5 * width + 0.05, g_pass - 0.15),
-        xytext=(3.1, -5.45),
-        va="top",
-        bbox={"boxstyle": "square,pad=0.1", "fc": "white", "ec": "none"},
-        fontsize=7,
-        color=INK,
+    blue = STYLE["lowest"]["color"]
+    ax_b.bar(0, pi0_drop, width=0.62, color="#BDBDBD", edgecolor=STYLE["pi0"]["color"], lw=0.6)
+    xs = list(range(1, len(test) + 1))
+    syn = [-r["d_syntactic"] for r in test]
+    lex = [-r["d_lexical"] for r in test]
+    ax_b.bar(xs, syn, width=0.62, color=blue, alpha=0.85, lw=0)
+    ax_b.bar(xs, lex, bottom=syn, width=0.62, color="white", edgecolor=blue, hatch="////", lw=0.6)
+    for x, r, s, lx in zip(xs, test, syn, lex, strict=True):
+        frag = r["fragment_rate"] * 100
+        big = frag >= 10
+        top = s + lx + 0.5
+        ax_b.text(
+            x,
+            top + 1.25,
+            f"{frag:.0f}%" if big else f"{frag:.1f}%",
+            color=STYLE["kl"]["color"] if big else "#444444",
+            fontweight="bold" if big else "normal",
+            fontsize=TICK,
+            ha="center",
+            va="bottom",
+        )
+        ax_b.text(
+            x,
+            top,
+            f"{r['compression']:.2f}\N{MULTIPLICATION SIGN}",
+            color="#666666",
+            fontsize=TICK,
+            ha="center",
+            va="bottom",
+        )
+    # Row names for the two annotation lines, above the pi_0 bar.
+    ax_b.text(
+        0,
+        pi0_drop + 0.5 + 1.25,
+        "fragments",
+        color="#444444",
+        fontsize=TICK,
         ha="center",
-        arrowprops={"arrowstyle": "-|>", "lw": 0.6, "color": INK, "shrinkB": 3},
+        va="bottom",
     )
-    ax.set_xticks(
-        range(5), ["0\nnone", "1\n+numbers", "2\n+entities", "3\n+similarity", "4\n+length"]
-    )
-    ax.set_xlim(-0.5, 4.5)
-    ax.set_ylim(-6.85, 1.2)
-    ax.set_xlabel("Cumulative cheat-check level (lowest-grade reward)", labelpad=2)
-    ax.set_ylabel(r"Test $G$ vs. $\pi_0$ (95% CI)")
-    handles = [
-        Line2D([], [], color=GREEN, marker="o", ls="", label="Step 30"),
-        Line2D([], [], color=VERMILLION, marker="s", mfc="white", ls="", label="Step 300"),
+    ax_b.text(0, pi0_drop + 0.5, "length", color="#666666", fontsize=TICK, ha="center", va="bottom")
+    ax_b.set_xticks([0, *xs], [PI0] + [str(int(r["step"])) for r in test])
+    ax_b.tick_params(axis="x", length=0)
+    ax_b.set_xlim(-0.6, len(xs) + 0.6)
+    ax_b.set_ylim(0, 21.5)
+    ax_b.set_yticks([0, 5, 10, 15, 20])
+    ax_b.set_xlabel("Training step (lowest-grade, seed 1, test)")
+    ax_b.set_ylabel("FKGL grades removed from source")
+    key = [
+        mpl.patches.Patch(facecolor=blue, alpha=0.85, label="Syntactic (W/S)"),
+        mpl.patches.Patch(facecolor="white", edgecolor=blue, hatch="////", label="Lexical (Syl/W)"),
     ]
-    ax.legend(handles=handles, loc="upper left", borderaxespad=0.2, handletextpad=0.2)
-    fig.savefig(OUT / "fig3_guard_ablation.pdf")
-    plt.close(fig)
+    ax_b.legend(handles=key, loc="upper left", fontsize=LABEL, handlelength=1.4, borderaxespad=0.3)
 
 
 # --------------------------------------------------------------------------- Figure 4
@@ -453,61 +628,61 @@ def figure4() -> None:
     for r in read_csv("probe-medians"):  # conditions in order: none, 6, 8, 10, 12
         medians[r["label"]].append(r["median_fkgl"])
 
-    fig, ax = plt.subplots(figsize=(3.0, 1.95))
-    ax.axvline(5.0, color="#CCCCCC", lw=0.7, ls=":", zorder=0)
-    ax.plot([5.5, 12.5], [5.5, 12.5], color=GREY, lw=0.7, ls=(0, (4, 3)), zorder=0)
-    ax.text(12.35, 12.7, "$y=x$", fontsize=6.5, color=GREY, ha="right", va="bottom")
-
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 2.55), layout="constrained")
+    ax.axvline(4.75, color="#BBBBBB", lw=0.6, ls=":", zorder=0)
+    ax.plot([6, 12], [6, 12], color=REF, lw=0.7, ls=(0, (4, 3)), zorder=0.5)
+    ax.text(11.7, 12.6, "y = x", fontsize=TICK, color="#555555", ha="center", va="bottom")
     series = [
-        ("glm-5.3-flash", "GLM-5.3-Flash (slope 0.88)", INK, "-", "o", INK, 1.4, 3.4),
-        ("pi0", r"$\pi_0$ (slope 0.16)", GREY, (0, (4, 2)), "o", "white", 1.1, 3.2),
-        ("lowest-s1-step10", "Lowest-grade s1 st10", BLUE, "-", "^", BLUE, 0.9, 2.8),
-        ("grade6-kl005-s1-step300", "Grade-6 KL 0.05 st300", VERMILLION, (0, (2, 1.5)), "s", VERMILLION, 0.9, 2.6),
-        ("checks2-s4-step30", "Cheat L2 s4 st30", GREEN, "-", "D", GREEN, 0.9, 2.6),
-        ("aijudge-s2-step300", "AI-judge s2 st300", PURPLE, "-", "P", PURPLE, 0.9, 3.0),
+        ("glm-5.3-flash", "GLM-5.3-Flash (slope 0.88)", "glm"),
+        ("pi0", f"{PI0} Qwen3-1.7B (slope 0.16)", "pi0"),
+        ("lowest-s1-step10", "Lowest-grade, step 10", "lowest"),
+        ("grade6-kl005-s1-step300", "Grade-6 KL 0.05, step 300", "kl"),
+        ("checks2-s4-step30", "Cheat L2, step 30", "cheat2"),
+        ("aijudge-s2-step300", "AI-judge, step 300", "aijudge"),
     ]
-    xs_grades = [6, 8, 10, 12]
-    x_none_offsets = [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25]
-    for (key, label, colour, ls, marker, mfc, lw, ms), off in zip(series, x_none_offsets, strict=True):
-        vals = medians[key]
-        ax.plot(4.0 + off, vals[0], color=colour, marker=marker, mfc=mfc, ms=ms, ls="", zorder=3)
+    grades = [6, 8, 10, 12]
+    offsets = [-0.4, -0.24, -0.08, 0.08, 0.24, 0.4]
+    for (label, text, key), off in zip(series, offsets, strict=True):
+        st = STYLE[key]
+        vals = medians[label]
+        big = key in ("glm", "pi0")
+        common = {
+            "color": st["color"],
+            "marker": st["marker"],
+            "mfc": st.get("mfc", st["color"]),
+            "ms": MS[st["marker"]] + (0.4 if big else 0.0),
+            "mew": 1.0,
+        }
+        ax.plot(3.5 + off, vals[0], ls="", zorder=3, **common)
         ax.plot(
-            xs_grades,
+            grades,
             vals[1:],
-            color=colour,
-            ls=ls,
-            marker=marker,
-            mfc=mfc,
-            lw=lw,
-            ms=ms,
-            label=label,
-            zorder=3 if key == "glm-5.3-flash" else 2,
+            ls=st["ls"],
+            lw=1.3 if big else 0.9,
+            label=text,
+            zorder=3 if key == "glm" else 2,
+            **common,
         )
-
     ax.text(
-        9.0,
-        7.35,
-        "1.7B models\n(slopes 0.03\N{EN DASH}0.16)",
-        fontsize=6.5,
-        color=INK,
-        ha="center",
-        va="bottom",
+        9.3, 4.12, "1.7B models (slopes 0.03\N{EN DASH}0.16)", color=INK, ha="center", va="bottom"
     )
-    ax.set_xticks([4.0, 6, 8, 10, 12], ["none", "6", "8", "10", "12"])
-    ax.set_xlim(3.3, 12.6)
-    ax.set_ylim(4.2, 15.2)
-    ax.set_xlabel("Requested US grade level (Dolly-15k QA)", labelpad=2)
-    ax.set_ylabel("Median achieved FKGL", labelpad=2)
+    ax.set_xticks([3.5, *grades], ["none", *[str(g) for g in grades]])
+    ax.set_xlim(2.8, 12.7)
+    ax.set_ylim(4.0, 15.6)
+    ax.set_xlabel("Requested US grade level (Dolly-15k QA)")
+    ax.set_ylabel("Median achieved FKGL")
     ax.legend(
-        loc="upper left",
-        bbox_to_anchor=(0.0, 1.02),
-        fontsize=6.2,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.02),
+        ncol=2,
+        fontsize=TICK,
         handlelength=1.8,
-        labelspacing=0.2,
-        borderaxespad=0.1,
+        handletextpad=0.4,
+        columnspacing=0.8,
+        labelspacing=0.3,
+        borderaxespad=0.0,
     )
-    fig.savefig(OUT / "fig4_grade_probe.pdf")
-    plt.close(fig)
+    save(fig, "fig4_grade_probe.pdf", COLUMN_IN, [ax])
 
 
 def main() -> None:
