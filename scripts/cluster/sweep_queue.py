@@ -496,7 +496,7 @@ def main() -> int:
     cfg = Settings(profile, work, slots, steps, stall_s, grace_s)
     cfg.logs.mkdir(parents=True, exist_ok=True)
 
-    # pylint: disable-next=consider-using-with  # the lock is held until the queue exits
+    # no with block: the lock is held until the queue exits
     lock = (work / "sweep.lock").open("w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
