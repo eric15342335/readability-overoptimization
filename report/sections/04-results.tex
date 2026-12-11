@@ -9,7 +9,7 @@ With the FKGL-reduction reward, it reaches $-0.98$ at the largest $n$ (CI below 
 
 Under GRPO, the every-step runs locate the onset (Figure~\ref{fig:teaser}b).
 On dev, every run first drops below the noise band at step 5 (a KL of 0.6 to 1.0 nat) and stays below it.
-On test, both are below the band by step 8 (Table~\ref{tab:test_full_cis}).
+On test, the two runs scored there are below the band by step 8 (Table~\ref{tab:test_full_cis}).
 
 Without a KL penalty, every seed of the FKGL-reduction reward reaches the lower bound of $G$ on dev by step 100 (Figure~\ref{fig:trajectories}a).
 Both seeds scored on test end in collapse (Table~\ref{tab:test_results}), answering every paragraph with a single word such as ``Yes.''
@@ -17,7 +17,7 @@ The measured KL then falls again.
 The grade-6 target reward does not collapse but falls to $G = -4.78$ by padding rewrites with filler (Appendix~\ref{app:examples}).
 
 Under RL, \citeposs{gao2023scaling} forms find no maximum in the observed KL range for either reward (Table~\ref{tab:curve_fits}).
-Contrary to P1, the hinge form fits the dev checkpoints best in every row.
+In-sample, the hinge form, which has one more parameter, fits the dev checkpoints best in every condition of that table.
 
 \subsection{Simplicity Against Faithfulness}
 
