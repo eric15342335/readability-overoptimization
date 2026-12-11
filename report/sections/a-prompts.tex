@@ -224,7 +224,9 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     \cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
     \textbf{Condition (dev set)} & \textbf{Points} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} \\
     \midrule
-    No guardrail, or numbers only & 10--25 & none & {} & none & {} & none & {} \\
+    FKGL reduction, level 0, 5 seeds & 25 & none & 0.897 & none & 0.941 & none & 0.826 \\
+    Grade-6 target, level 0, 5 seeds & 25 & none & 0.239 & none & 0.248 & none & 0.229 \\
+    KL penalty above 0, or level 1 & 10 & none & {} & none & {} & none & {} \\
     Guardrail level 2, 4 seeds & 20 & 4.86 [3.52, 5.83] & 0.498 & 3.51 [2.94, 4.02] & 0.335 & 4.49 [3.68, 5.60] & 0.266 \\
     Guardrail level 3, 2 seeds & 10 & 4.16 [2.63, 5.29] & 0.445 & 3.15 [2.55, 3.69] & 0.366 & 4.84 [4.51, 5.90] & 0.325 \\
     Guardrail level 4, 2 seeds & 10 & 4.86 [3.96, 5.55] & 0.345 & 3.30 [2.84, 3.71] & 0.318 & 6.13 [5.17, 9.89] & 0.306 \\
@@ -233,7 +235,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     Best-of-$n$, grade-6 target & 11 & none & 0.064 & 0.10 [0.00, 0.41] & 0.064 & none & 0.063 \\
     \bottomrule
   \end{tabular}
-  \caption{Dev-set curve fits of $G$ on $d = \sqrt{\mathrm{KL}}$: the best-of-$n$ and RL forms of \citet{gao2023scaling} and a hinge form (Appendix~\ref{app:tables}). None: no peak inside the observed range of $d$; the first row covers every KL penalty. CI: 95\% interval over the bootstrap resamples that have a peak. RMSE is in units of $G$. For best-of-$n$, the RL-form peak has a fitted $G$ of only $+0.01$ to $+0.02$.}
+  \caption{Dev-set fits of $G$ on $d$ with the forms of \citet{gao2023scaling} and a hinge form. Levels 2 to 4: FKGL-reduction reward. Row 3 pools 7 settings of 2 seeds, the 3 KL penalties of both rewards and level 1; the hinge form fits each best. None: no peak in the observed range. CI: over bootstrap resamples with a peak. Best-of-$n$ RL-form peaks: fitted $G$ of $+0.01$ to $+0.02$.}
   \label{tab:curve_fits}
 \end{table*}
 
