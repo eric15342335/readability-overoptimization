@@ -3,13 +3,16 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
-  \caption{FKGL drop keeps rising while judged quality stays in or below the noise band, falling below it from KL 0.6 to 1 nat. (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~Judged quality \G on 200 dev pairs per point; right axis: win rate. Dashed lines show best-of-$n$; solid lines show GRPO steps 1 to 10, thin for single seeds and thick for their mean. Grey band: the noise band (Section~\ref{sec:setup}). Dotted line: mean $d$ at step 5.}
+  \caption{FKGL drop keeps rising while judged quality stays in or below the noise band, falling below it from KL 0.6 to 1 nat. (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~Judged quality \G, 200 dev pairs per point. Dashed lines: best-of-$n$. Solid lines: GRPO steps 1 to 10, thin for single seeds, thick for their mean. Grey band: noise band (Section~\ref{sec:setup}).}
   \label{fig:teaser}
 \end{figure}
 
-Large language models (LLMs) answer questions for many readers of English as a second language, yet their default style is dense: asked open questions with no target grade, a large hosted LLM writes at a median Flesch-Kincaid grade of 14.3, about second-year university text (Section~\ref{sec:probes}).
-We first fixed this at reply time: a tool scores the readability of a draft, and a prompt makes the assistant revise until the scores reach first-year undergraduate level.
-We now ask whether a model can learn this itself, with the readability formula as the reward in reinforcement learning (RL).
+Our goal is clearer communication between large language models (LLMs) and their readers, many of whom read English as a second language.
+Default LLM answers are dense: asked open questions with no target grade, a large hosted LLM writes at a median Flesch-Kincaid grade of 14.26, about second-year university text (Section~\ref{sec:probes}).
+
+We first addressed this with an agent skill of our own: after the assistant drafts a reply, it computes the draft's grade level and revises until the score is below grade 10 (first-year undergraduate).
+A grade formula is only one cheap measure of a readable reply; it cannot see whether a reply leads with what the reader needs or leaves out needless detail.
+It was the check we already used, so our first question was whether a model can learn it, with the formula as the reward in reinforcement learning (RL).
 
 Prompted LLMs miss requested reading levels \cite{imperial-tayyar-madabushi-2023-flesch,rooein2023know}, and a formula reward is cheap and needs no labels.
 But the formula sees only sentence and word length, so a policy can lower it by deleting content, a form of reward hacking.
@@ -24,8 +27,9 @@ where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
 The formula is linear, so any FKGL change splits exactly into a sentence-length part and a word-length part.
 We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization (GRPO) \cite{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
 Judged quality \G is the log-odds that a separate LLM judge prefers the trained model's rewrite over the starting model's.
+Prompting alone already brings the starting model to dev FKGL 9.54, under grade 10; RL is meant to lower the grade further without losing facts and to make plain writing a habit, which Section~\ref{sec:probes} tests.
 
-We pre-registered four predictions in the project proposal:
+The project proposal stated four predictions:
 \begin{itemize}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
   \item[(P1)] Without guardrails, judged quality rises and then falls as $d$ grows, under best-of-$n$ and RL; \citeposs{gao2023scaling} fitted forms beat a piecewise-linear (hinge) form on held-out checkpoints.
@@ -34,9 +38,8 @@ We pre-registered four predictions in the project proposal:
   \item[(P4)] A curve fitted on the first 100 steps predicts the KL at which to stop.
 \end{itemize}
 
-Figure~\ref{fig:teaser} refutes the rising phase of P1: judged quality falls below the starting model once the KL reaches 0.6 to 1 nat.
-The results refine P2, as rewrites lose facts long before sentence fragments appear by step 60.
-
-They also refine P3: guardrails that include named-entity recall give a temporary improvement at step 30 that is gone by step 100.
-With a different LLM judge's rating as the reward, judged quality never falls below the starting model on the development set.
+Figure~\ref{fig:teaser} refutes the rise in P1: judged quality never rises above the noise band, the range a second starting-model sample reaches, and falls below it once the KL reaches 0.6 to 1 nat.
+P2 holds in part: rewrites lose facts long before sentence fragments appear.
+P3 also holds in part: guardrails that include named-entity recall give a temporary improvement at step 30 that is gone by step 100.
+With a different LLM judge's rating as the reward, judged quality never falls below the noise band on the development set.
 P4 was not tested (Appendix~\ref{app:record}).
