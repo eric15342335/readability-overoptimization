@@ -685,37 +685,36 @@ def figure4() -> None:
     ax.axvline(4.75, color="#BBBBBB", lw=0.6, ls=":", zorder=0)
     ax.plot([6, 12], [6, 12], color=REF, lw=0.7, ls=(0, (4, 3)), zorder=0.5)
     ax.text(11.7, 12.6, "y = x", fontsize=TICK, color="#555555", ha="center", va="bottom")
-    series = [
-        ("glm-5.3-flash", "GLM-5.3-Flash (slope 0.88)", "glm"),
-        ("pi0", f"{PI0} Qwen3-1.7B (slope 0.16)", "pi0"),
-        ("lowest-s1-step10", "Lowest-grade, step 10", "lowest"),
-        ("grade6-kl005-s1-step300", "Grade-6 KL 0.05, step 300", "kl"),
-        ("checks2-s4-step30", "Cheat L2, step 30", "cheat2"),
-        ("aijudge-s2-step300", "AI-judge, step 300", "aijudge"),
-    ]
+    # GLM and pi_0 are drawn as lines; the four RL checkpoints lie within 0.3 grades of each other,
+    # so they are drawn as one band (their min-max), with a bar of the same range at "none".
     grades = [6, 8, 10, 12]
-    offsets = [-0.4, -0.24, -0.08, 0.08, 0.24, 0.4]
-    for (label, text, key), off in zip(series, offsets, strict=True):
+    rl = ["lowest-s1-step10", "grade6-kl005-s1-step300", "checks2-s4-step30", "aijudge-s2-step300"]
+    lo = np.min([medians[k] for k in rl], axis=0)
+    hi = np.max([medians[k] for k in rl], axis=0)
+    band = {"color": "#9E9E9E", "alpha": 0.45, "lw": 0}
+    ax.fill_between(grades, lo[1:], hi[1:], zorder=1, **band)
+    ax.plot(
+        [3.8, 3.8], [lo[0], hi[0]], color=band["color"], alpha=0.6, lw=4.5, solid_capstyle="butt"
+    )
+    handles = [
+        Patch(facecolor=band["color"], alpha=band["alpha"], label="4 RL checkpoints (range)")
+    ]
+    for (label, text, key), x in (
+        (("glm-5.3-flash", "GLM-5.3-Flash (slope 0.88)", "glm"), 3.2),
+        (("pi0", f"{PI0} Qwen3-1.7B (slope 0.16)", "pi0"), 3.5),
+    ):
         st = STYLE[key]
         vals = medians[label]
-        big = key in ("glm", "pi0")
         common = {
             "color": st["color"],
             "marker": st["marker"],
             "mfc": st.get("mfc", st["color"]),
-            "ms": MS[st["marker"]] + (0.4 if big else 0.0),
+            "ms": MS[st["marker"]] + 0.4,
             "mew": 1.0,
         }
-        ax.plot(3.5 + off, vals[0], ls="", zorder=3, **common)
-        ax.plot(
-            grades,
-            vals[1:],
-            ls=st["ls"],
-            lw=1.3 if big else 0.9,
-            label=text,
-            zorder=3 if key == "glm" else 2,
-            **common,
-        )
+        ax.plot(x, vals[0], ls="", zorder=3, **common)
+        (line,) = ax.plot(grades, vals[1:], ls=st["ls"], lw=1.3, label=text, zorder=3, **common)
+        handles.insert(len(handles) - 1, line)
     ax.text(
         9.3, 4.12, "1.7B models (slopes 0.03\N{EN DASH}0.16)", color=INK, ha="center", va="bottom"
     )
@@ -725,6 +724,7 @@ def figure4() -> None:
     ax.set_xlabel("Requested US grade level (Dolly-15k QA)")
     ax.set_ylabel("Median achieved FKGL")
     ax.legend(
+        handles=handles,
         loc="lower center",
         bbox_to_anchor=(0.5, 1.02),
         ncol=2,
