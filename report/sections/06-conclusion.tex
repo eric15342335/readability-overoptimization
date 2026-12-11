@@ -1,21 +1,18 @@
 \section{Conclusion}
 
 For \qwenpolicyname rewriting English Wikipedia paragraphs, RL on FKGL did not durably improve judged quality over the prompted starting model.
-Without guardrails, judged quality matches the starting model for the first 4 steps and falls below it from step 5, as the lower FKGL comes from dropped facts.
-
-With guardrails that include named-entity recall, judged quality was higher than the starting model's in most runs at step 30, and every run fell below it on the development set by step 100.
-With the LLM-judge reward, FKGL fell and judged quality never dropped below the starting model.
-Neither the starting model nor its RL checkpoints follow a requested grade level when asked for one.
-
-For the goal that motivated this study, answers that readers of English as a second language can follow, FKGL remains useful for monitoring outputs; as the only training reward, it lowered the grade by removing facts.
-Two next steps follow: train with a judge-based reward while keeping FKGL as a constraint, and test what human readers understand.
+Without guardrails, judged quality falls below the starting model from step 5 because the rewrites drop facts.
+Guardrails that include named-entity recall give a temporary improvement at step 30 that is gone by step 100.
+The LLM-judge reward lowered FKGL without falling below the starting model, and no 1.7B model followed a requested grade level.
+For readers of English as a second language, FKGL remains useful for monitoring outputs; as the only training reward, it lowered the grade by removing facts.
+Next steps are a judge-based reward with FKGL as a constraint, and tests of what human readers understand.
 
 \section*{Limitations}
 
 \begin{itemize}
-  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
   \item Scope: one 1.7B model, one training domain (Wikipedia) and one formula (FKGL). Checkpoints store no optimizer state, so a restarted run resumes with a fresh Adam optimizer.
-  \item Quality measurement: \G compares each rewrite with one fixed sample of the starting model and cannot pass $\pm\Gboundtest$ on the test set, its value when every pair is lost or won. Best-of-$n$ uses an upper bound on KL, while RL uses sampled KL, which falls again after collapse.
-  \item Guardrails: they were added cumulatively, not one at a time. The similarity guardrail's full-credit threshold (cosine 0.8) was set on one paragraph. The planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn was dropped because it could not be calibrated. The fragment detector misses lone subordinate clauses.
+  \item Quality measurement: \G compares each rewrite with one fixed starting-model sample and cannot pass $\pm\Gboundtest$ on the test set. Best-of-$n$ uses an upper bound on KL; RL uses sampled KL, which falls again after collapse.
+  \item Guardrails: added cumulatively, not one at a time; the similarity threshold (cosine 0.8) was set on one paragraph; the fragment detector misses lone subordinate clauses.
   \item Judges and raters: the second judge, \qwenjudgename, comes from the policy's model family; one person provides the human labels; per-criterion judging was not run on the LLM-judge runs, whose gains may partly reflect preferences that LLM judges share.
 \end{itemize}
