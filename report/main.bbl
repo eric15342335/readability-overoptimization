@@ -1,4 +1,4 @@
-\begin{thebibliography}{26}
+\begin{thebibliography}{27}
 \providecommand{\natexlab}[1]{#1}
 
 \bibitem[{Agrawal and Carpuat(2023)}]{agrawal-carpuat-2023-controlling}
@@ -15,13 +15,15 @@ Sweta Agrawal and Marine Carpuat. 2024.
 \newblock \emph{Transactions of the Association for Computational Linguistics},
   12:432--448.
 
-\bibitem[{Beirami et~al.(2024)Beirami, Agarwal, Berant, D'Amour, Eisenstein,
+\bibitem[{Beirami et~al.(2025)Beirami, Agarwal, Berant, D'Amour, Eisenstein,
   Nagpal, and Suresh}]{beirami2024theoretical}
 Ahmad Beirami, Alekh Agarwal, Jonathan Berant, Alexander D'Amour, Jacob
-  Eisenstein, Chirag Nagpal, and Ananda~Theertha Suresh. 2024.
+  Eisenstein, Chirag Nagpal, and Ananda~Theertha Suresh. 2025.
 \newblock \href {https://arxiv.org/abs/2401.01879} {Theoretical guarantees on
   the best-of-$n$ alignment policy}.
-\newblock \emph{Preprint}, arXiv:2401.01879.
+\newblock In \emph{Proceedings of the 42nd International Conference on Machine
+  Learning}, volume 267 of \emph{Proceedings of Machine Learning Research},
+  pages 3580--3602.
 
 \bibitem[{Conover et~al.(2023)Conover, Hayes, Mathur, Xie, Wan, Shah, Ghodsi,
   Wendell, Zaharia, and Xin}]{conover2023dolly}
@@ -81,8 +83,8 @@ Joseph~Marvin Imperial and Harish Tayyar~Madabushi. 2023.
 J.~Peter Kincaid, Robert~P. Fishburne, Richard~L. Rogers, and Brad~S. Chissom.
   1975.
 \newblock Derivation of new readability formulas (automated readability index,
-  fog count and flesch reading ease formula) for navy enlisted personnel.
-\newblock Technical Report Report 8-75, Naval Technical Training Command,
+  fog count and {Flesch} reading ease formula) for {Navy} enlisted personnel.
+\newblock Research Branch Report 8-75, Naval Technical Training Command,
   Research Branch.
 
 \bibitem[{Kwon et~al.(2023)Kwon, Li, Zhuang, Sheng, Zheng, Yu, Gonzalez, Zhang,
@@ -114,6 +116,13 @@ Harrison Lee, Samrat Phatale, Hassan Mansoor, Thomas Mesnard, Johan Ferret,
 \newblock In \emph{Proceedings of the 41st International Conference on Machine
   Learning (ICML 2024)}, volume 235 of \emph{Proceedings of Machine Learning
   Research}, pages 26874--26901.
+
+\bibitem[{Li et~al.(2023)Li, Zhang, Zhang, Long, Xie, and Zhang}]{li2023gte}
+Zehan Li, Xin Zhang, Yanzhao Zhang, Dingkun Long, Pengjun Xie, and Meishan
+  Zhang. 2023.
+\newblock \href {https://arxiv.org/abs/2308.03281} {Towards general text
+  embeddings with multi-stage contrastive learning}.
+\newblock \emph{Preprint}, arXiv:2308.03281.
 
 \bibitem[{Moskovitz et~al.(2024)Moskovitz, Singh, Strouse, Sandholm,
   Salakhutdinov, Dragan, and McAleer}]{moskovitz2024confronting}
@@ -198,17 +207,18 @@ Haining Wang, Jason Clark, Hannah McKelvey, Leila Sterman, Zheng Gao, Zuoyu
   its ivory tower: Improving accessibility with reinforcement learning}.
 \newblock \emph{Scientometrics}, 130(8):4519--4543.
 
-\bibitem[{Warner et~al.(2024)Warner, Chaffin, Clavi{\'e}, Weller,
-  Hallstr{\"o}m, Taghadouini, Gallagher, Raja, Ladhak, Aarsen, Cooper, Adams,
+\bibitem[{Warner et~al.(2025)Warner, Chaffin, Clavi{\'e}, Weller,
+  Hallstr{\"o}m, Taghadouini, Gallagher, Biswas, Ladhak, Aarsen, Cooper, Adams,
   Howard, and Poli}]{warner2024modernbert}
 Benjamin Warner, Antoine Chaffin, Benjamin Clavi{\'e}, Orion Weller, Oskar
-  Hallstr{\"o}m, Said Taghadouini, Alexis Gallagher, Raja Raja, Faisal Ladhak,
-  Tom Aarsen, Nathan Cooper, Griffin Adams, Jeremy Howard, and Iacopo Poli.
-  2024.
+  Hallstr{\"o}m, Said Taghadouini, Alexis Gallagher, Raja Biswas, Faisal
+  Ladhak, Tom Aarsen, Nathan Cooper, Griffin Adams, Jeremy Howard, and Iacopo
+  Poli. 2025.
 \newblock \href {https://arxiv.org/abs/2412.13663} {Smarter, better, faster,
   longer: A modern bidirectional encoder for fast, memory efficient, and long
   context finetuning and inference}.
-\newblock \emph{Preprint}, arXiv:2412.13663.
+\newblock In \emph{Proceedings of the 63rd Annual Meeting of the Association
+  for Computational Linguistics (Volume 1: Long Papers)}.
 
 \bibitem[{Zheng et~al.(2023)Zheng, Chiang, Sheng, Zhuang, Wu, Zhuang, Lin, Li,
   Li, Xing, Zhang, Gonzalez, and Stoica}]{zheng2023judging}
