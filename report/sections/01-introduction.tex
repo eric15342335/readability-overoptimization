@@ -3,7 +3,7 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
-  \caption{FKGL drop keeps rising while judged quality stays flat, then falls from KL 0.6 to 1 nat. (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~Judged quality \G; right axis: win rate. Dashed lines: best-of-$n$. Solid lines: GRPO steps 1 to 10; thin lines are seeds, thick lines their mean. Blue: FKGL-reduction reward; orange: grade-6 target reward. Grey band: KL below 0.35 nats. Dotted line: step 5.}
+  \caption{FKGL drop keeps rising while judged quality stays flat, then falls from KL 0.6 to 1 nat. (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~Judged quality \G, 200 dev pairs per point; right axis: win rate. Dashed lines: best-of-$n$. Solid lines: GRPO steps 1 to 10; thin: seeds, thick: their mean. Grey band: KL below 0.35 nats. Dotted line: mean $d$ at step 5.}
   \label{fig:teaser}
 \end{figure}
 
@@ -27,7 +27,7 @@ Judged quality \G is the log-odds that a separate LLM judge prefers the trained 
 
 We pre-registered four predictions in the project proposal:
 \begin{itemize}
-  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
   \item[(P1)] Without guardrails, judged quality rises and then falls as $d$ grows, under best-of-$n$ and RL; \citeposs{gao2023scaling} fitted forms beat a piecewise-linear (hinge) form on held-out checkpoints.
   \item[(P2)] The decline coincides with rising sentence fragments and omitted facts.
   \item[(P3)] Guardrails, penalties for rewrites that lose facts or shrink too much, move the peak to a higher KL without preventing the decline.

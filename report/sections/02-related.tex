@@ -1,4 +1,5 @@
 \section{Related Work}
+\label{sec:related}
 
 \paragraph{Reward over-optimization.}
 \citet{gao2023scaling} fitted the gold reward as $d(\alpha - \beta d)$ under best-of-$n$ and $d(\alpha - \beta \ln d)$ under RL, with $d = \sqrt{\KL}$ and fitted constants $\alpha, \beta$.
@@ -9,14 +10,7 @@ Reward-model ensembles reduce this over-optimization \cite{coste2024reward}.
 Artificial edits, such as random periods, lower FKGL without simplifying the text \cite{tanprasert-kauchak-2021-flesch}.
 A reward based only on the Automated Readability Index (ARI) led to over-compressed summaries, and validation readability declined after a plateau \cite{wang2025science}.
 GRPO raised a Japanese readability score in translation while lowering its second reward, the translation metric BLEURT \cite{ichihara2026mogrpo}.
-We add:
-\begin{itemize}
-  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
-  \item checkpoints at every step from 1 to 10;
-  \item simplicity and faithfulness judged apart;
-  \item a cumulative ablation of guardrails;
-  \item a pre-registered held-out test set.
-\end{itemize}
+We add checkpoints at every step from 1 to 10, separate judging of simplicity and faithfulness, a cumulative ablation of guardrails, and a pre-registered held-out test set.
 
 \paragraph{Readability control.}
 \citet{laban-etal-2021-keep} trained an unsupervised GPT-2 medium simplifier by RL on the product of simplicity, fluency and salience rewards, with brevity and inaccuracy guardrails; their guardrail penalizes added entities, ours dropped ones.
