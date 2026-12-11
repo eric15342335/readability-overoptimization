@@ -336,12 +336,12 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
     \textbf{Failure} & \multicolumn{6}{l@{}}{\textbf{Excerpt}} \\
     \midrule
     Early omission & \multicolumn{6}{l@{}}{drops a clause the starting model keeps, such as \emph{``replacing Jillian Michaels''} (dev)} \\
-    One-word collapse & \multicolumn{6}{l@{}}{\texttt{" fly."} (seed 1) and \texttt{"Yes."} (seed 2); on dev, \texttt{"dog."} and \texttt{"pe."}} \\
+    One-word collapse & \multicolumn{6}{l@{}}{\emph{``\ fly.''} (seed 1) and \emph{``Yes.''} (seed 2); on dev, \emph{``dog.''} and \emph{``pe.''}} \\
     Filler & \multicolumn{6}{l@{}}{\emph{``Okay, let's make this easier to understand.''}} \\
-    Short repeated sentences & \multicolumn{6}{l@{}}{\emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''}} \\
+    Short repeated sentences & \multicolumn{6}{l@{}}{\emph{``Francisco d'Anconia is a man. \dots{} It is used in roads. It is used in trains. It is used in houses. \dots''}} \\
     \bottomrule
   \end{tabular}
-  \caption{Four checkpoints, all with KL penalty 0, show typical failures. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts come from the test set unless marked dev.}
+  \caption{Checkpoints with KL penalty 0 show four typical failures. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts come from the test set unless marked dev.}
   \label{tab:examples}
 \end{table*}
 
