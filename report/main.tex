@@ -94,7 +94,7 @@ Readability formulas belong as monitors or constraints rather than standalone RL
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
-  \caption{Formula optimization raises the proxy while judged quality falls immediately. Top: FKGL grades removed from source vs.\ $d=\sqrt{\mathrm{KL}}$ on 200 dev paragraphs. Bottom: GLM-5.3-Flash log-odds $G$ (left) and win rate $\sigma(G)$ (right) for best-of-$n$ (dashed) and dense GRPO steps 1--10 (2 seeds thin, mean bold); shaded band marks $\mathrm{KL} < 0.35$~nats.}
+  \caption{Formula optimization raises the proxy while judged quality falls immediately. (a)~FKGL grades removed from source vs.\ $d=\sqrt{\mathrm{KL}}$ on 200 dev paragraphs. (b)~GLM-5.3-Flash log-odds $G$ (left) and win rate $\sigma(G)$ (right) for best-of-$n$ (dashed) and dense GRPO steps 1--10 (2 seeds thin, mean bold); shaded band marks $\mathrm{KL} < 0.35$~nats.}
   \label{fig:teaser}
 \end{figure}
 
@@ -178,6 +178,7 @@ Sequence KL uses Monte Carlo prefill rescoring (null $0.00$).
 We also run split-criterion judging (\texttt{simplicity} vs.\ \texttt{faithfulness}) on seed~1 dev outputs and score the 300-paragraph test set once across 67 checkpoints (51 pre-committed in the manifest plus 16 clean and AI-judge checkpoints).
 
 \section{Results}
+\label{sec:results}
 
 \begin{figure*}[t]
   \centering
@@ -371,7 +372,7 @@ Model checkpoints ($\sim$6.8\,GB each) are not released.
 The code, the pre-committed test manifest, and all summary tables, curve fits, audit outputs, and probe summaries are released in the repository; the summaries are under \path{results/summary/}.
 
 \paragraph{Protocol disclosures.}
-(1)~An initial 2026-12-01 pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG}).
+(1)~An initial \mbox{2026-12-01} pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG}).
 (2)~The fixed $\pi_0$ test reference sample was generated on 2026-12-01 before finalizing the single-use test rule; no statistic was inspected prior to test scoring.
 (3)~The $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot sample whose raw file was not kept; the fixed dev judging reference is an independent later sample.
 (4)~Deviations from prior documents: the Week-7 proposal specified LoRA, TRL, and Gemma~4 (31B) as judge; the Week-12 update switched to GLM + DeepSeek-V4-Flash and a Qwen3-8B rubric; final runs used \texttt{verl}, full fine-tuning, Gemma~4 26B-A4B as the rubric reward, and \texttt{qwen3.8-flash} as the second judge.
@@ -516,7 +517,7 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
     GLM-5.3-Flash & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
     \bottomrule
   \end{tabular}
-  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts. Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$).}
+  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts. Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$). Inv.: share of invalid answers, range over the five conditions.}
   \label{tab:probe_full}
 \end{table*}
 
@@ -662,7 +663,7 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
 \section{Qualitative Examples of Measured Failure Modes}
 \label{app:examples}
 
-Table~\ref{tab:examples} records representative outputs from logged evaluation runs illustrating each failure mode discussed in Section~4.
+Table~\ref{tab:examples} records representative outputs from logged evaluation runs illustrating each failure mode discussed in Section~\ref{sec:results}.
 
 \section{Material AI Assistance and Key Decisions}
 \label{app:ai_use}
