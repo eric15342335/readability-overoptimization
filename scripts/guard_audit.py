@@ -1,11 +1,10 @@
-"""Audit retrospective guard pass rates and judged quality on guard-ablation trajectories.
+"""Score all four guards on the guard-ablation runs, and split judged quality by guards 3 and 4.
 
-In this project, a guard-level k training run only enforced the first k guards from
-``GUARD_ORDER`` (numbers, entities, similarity, length). This script evaluates all four guards on
-every dev and test rewrite from the guard-level 1-4 runs so we can see how often rewrites would
-have tripped Guards 3 and 4 even when those guards were inactive, and how judged quality G (the
-log-odds that the judge panel prefers a rewrite over the starting model's rewrite) splits between
-rewrites that pass both Guards 3 and 4 versus those that fail either one.
+A guard-level k training run trained with only the first k guards of ``GUARD_ORDER`` (numbers,
+entities, similarity, length). This script scores all four guards on every dev and test rewrite of
+the guard-level 1-4 runs. It reports how often the rewrites fail guards 3 and 4 in runs that trained
+without them, and the judged quality G (the log-odds that the judge panel prefers a rewrite to the
+starting model's rewrite) of the rewrites that pass both guards and of those that fail either one.
 
     uv run python scripts/guard_audit.py [--out results/guard_audit.csv]
 """
@@ -52,7 +51,7 @@ BATCH_SIZE = 64
 
 @dataclass(frozen=True)
 class RunFile:
-    """Store one rewrite JSONL file together with the run metadata parsed from its filename."""
+    """One rewrite JSONL file and the run settings parsed from its name."""
 
     path: Path
     split: str
@@ -61,13 +60,13 @@ class RunFile:
 
     @property
     def run(self) -> str:
-        """Return the canonical run name shared across dev, late, and test files."""
+        """Return the run name, which the dev, late and test files of one run share."""
         return f"unbounded-g{self.guards}-kl0-s{self.seed}"
 
 
 @dataclass(frozen=True)
 class RewriteRow:
-    """Store one rewrite paired with its panel verdict from the sibling verdict file."""
+    """One rewrite and its panel verdict from the verdicts file beside it."""
 
     source: str
     rewrite: str
@@ -88,7 +87,7 @@ def discover_files() -> list[RunFile]:
 
 
 def load_file_groups(path: Path) -> dict[str, list[RewriteRow]]:
-    """Read one rewrite file, join its sibling verdicts file, and group rows by checkpoint kind."""
+    """Read one rewrite file with the verdicts file beside it, grouped by checkpoint kind."""
     verdicts = _rows_before_torn_tail(path.with_name(path.stem + ".verdicts.jsonl"))[0]
     panels: dict[tuple[str, int, str], float | None] = {
         (v["kind"], v["n"], v["source"]): v["panel"] for v in verdicts
@@ -104,10 +103,10 @@ def load_file_groups(path: Path) -> dict[str, list[RewriteRow]]:
 def score_pairs(
     pairs: Iterable[tuple[str, str]], batch_size: int = BATCH_SIZE
 ) -> dict[tuple[str, str], dict[str, float]]:
-    """Compute all four guard factors once per unique (source, rewrite) pair.
+    """Return the four guard factors of each distinct (source, rewrite) pair.
 
-    Embeddings for the similarity guard are batched across every unique text using the cached CPU
-    embedder from ``rewards.py`` so each source and rewrite is encoded only once.
+    The similarity guard uses the cached CPU embedder of ``rewards.py``, which encodes every
+    distinct text once, in batches.
     """
     unique_pairs = list(dict.fromkeys(pairs))
     if not unique_pairs:
@@ -135,7 +134,7 @@ def summarize_group(
     rows: Sequence[RewriteRow],
     cache: Mapping[tuple[str, str], Mapping[str, float]],
 ) -> AuditRow:
-    """Build one audit table row for a single run file and checkpoint kind."""
+    """Build the audit table row of one run file and checkpoint kind."""
     factors = [cache[(row.source, row.rewrite)] for row in rows]
     judged = [
         (row.panel, factor)
@@ -177,18 +176,18 @@ def _g34_columns(judged: list[tuple[float, Mapping[str, float]]]) -> AuditRow:
 
 
 def _step_key(kind: str) -> tuple[int, str]:
-    """Sort step kinds like step10, step30, and step100 numerically before any other kinds."""
+    """Sort key that puts step kinds (step10, step30, step100) in step order, before other kinds."""
     match = STEP_KIND.fullmatch(kind)
     return (int(match[1]), kind) if match else (10**9, kind)
 
 
 def _fmt_g(value: float) -> str:
-    """Format a log-odds score G for the terminal table, using a dash when undefined."""
+    """Format G for the terminal table, as a dash when it is undefined."""
     return "     -" if math.isnan(value) else f"{value:+6.2f}"
 
 
 def print_table(rows: Sequence[AuditRow]) -> None:
-    """Print a compact summary of guard fail rates and split G scores to standard output."""
+    """Print the guard fail rates and the split G of every row."""
     header = (
         f"{'split':<5} {'run':<19} {'kind':<7} {'n':>4} "
         f"{'f_num':>5} {'f_ent':>5} {'f_sim':>5} {'f_len':>5} "
@@ -209,7 +208,7 @@ def print_table(rows: Sequence[AuditRow]) -> None:
 
 
 def main() -> None:
-    """Parse command-line options, run the guard audit, write the CSV, and print a table."""
+    """Run the guard audit, write the CSV and print the table."""
     parser = argparse.ArgumentParser(
         description="Audit all four guards and split judged quality G on guard-ablation runs."
     )
@@ -217,7 +216,7 @@ def main() -> None:
         "--out",
         type=Path,
         default=Path("results/guard_audit.csv"),
-        help="Destination CSV path for the full audit table.",
+        help="CSV file for the full audit table.",
     )
     args = parser.parse_args()
 

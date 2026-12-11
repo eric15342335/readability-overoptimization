@@ -39,8 +39,8 @@ preflight() {
     local gpus
     # mx-smi -L lists every card in the host; the ones another tenant holds read
     # "Not Available(MetaX Sysfs File Unaccessible)". Count only what this container can open.
-    # grep -c exits 1 on a count of zero, so take the count on its own line: inside the earlier
-    # `a || b` the zero case ran the fallback too and killed the script before the message below.
+    # grep -c exits 1 on a count of zero, so each count gets its own `|| true`. Chained as `a || b`,
+    # a count of zero would run b too and stop the script before the message below.
     if mx-smi -L > /dev/null 2>&1; then
         gpus=$(mx-smi -L 2> /dev/null | grep -c 'Available (UUID') || true
     else
