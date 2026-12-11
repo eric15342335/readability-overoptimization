@@ -4,7 +4,7 @@
 \paragraph{Reward over-optimization.}
 \citet{gao2023scaling} fitted the gold reward as $d(\alpha - \beta d)$ under best-of-$n$ and $d(\alpha - \beta \ln d)$ under RL, with $d = \sqrt{\KL}$ and fitted constants $\alpha, \beta$.
 Reward-model ensembles reduce this over-optimization \cite{coste2024reward}.
-\citet{moskovitz2024confronting} found that held-out scores rise and then fall when one component reward, such as the translation metric METEOR, is optimized alone.
+In dialogue generation, \citet{moskovitz2024confronting} found that held-out scores rise and then fall when one component reward, such as METEOR, is optimized alone.
 
 \paragraph{Reward hacking of readability formulas.}
 Artificial edits, such as random periods, lower FKGL without simplifying the text \cite{tanprasert-kauchak-2021-flesch}.
