@@ -106,7 +106,8 @@ enable_error_code = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["textstat.*", "spacy.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*"]
+# textstat and datasets ship no type information; the [models] extras may not be installed.
+module = ["textstat.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*"]
 ignore_missing_imports = true
 
 [tool.pylint.main]
