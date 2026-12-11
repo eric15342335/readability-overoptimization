@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_FROZEN: "1" # every uv command uses uv.lock as it is and never rewrites it
+
+jobs:
+  lint:
+    name: Lint (ruff, pyscn, shellcheck, shfmt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_NO_SYNC: "1" # keep the dev-only environment below; a plain `uv run` would sync torch
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # These tools read the source only, so they need neither the package nor torch.
+      - run: uv sync --only-group dev
+      - run: uv run ruff check src scripts tests report
+      - run: uv run ruff format --check src scripts tests report
+      - run: uv run pyscn check src scripts tests report
+      # The flags the scripts are formatted with; the vendored toolkit stays byte for byte.
+      - name: shellcheck and shfmt
+        run: |
+          mapfile -t files < <(git ls-files '*.sh' ':!:scripts/cluster/toolkit/**')
+          uv run shellcheck "${files[@]}"
+          uv run shfmt -i 4 -ci -sr -d "${files[@]}"
+
+  test:
+    name: Types, pylint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # The default groups include local-gpu: rewards.py imports torch and sentence-transformers at
+      # module level, so mypy, pylint and the tests need them. uv.lock pins the CUDA 12.8 torch
+      # build; it installs and imports fine on a runner without a GPU.
+      - run: uv sync
+      # textstat counts syllables with NLTK's cmudict and would otherwise fetch it on first use.
+      - run: uv run python -m nltk.downloader -d "$HOME/nltk_data" cmudict
+      - run: uv run mypy
+      - run: uv run pylint src scripts tests report
+      - run: uv run pytest
+
+  report:
+    name: Report PDF and checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build report/main.pdf with latexmk (TeX Live)
+        uses: xu-cheng/latex-action@v4
+        with:
+          root_file: main.tex
+          working_directory: report
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # Reads the fresh main.pdf and main.log; needs only pymupdf from the dev group.
+      - run: uv run --only-group dev python report/check_report.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: report
+          path: |
+            report/main.pdf
+            report/main.log
+          if-no-files-found: ignore
