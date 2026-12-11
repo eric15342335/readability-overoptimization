@@ -4,7 +4,7 @@
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{fig2_trajectories.pdf}
-  \caption{Without guardrails, judged quality falls under both FKGL rewards; guardrails with entity recall improve it briefly; the LLM-judge reward stays at or above zero on dev. (a)~100 pairs per checkpoint; thin lines: single seeds (Table~\ref{tab:runs}); thick lines: their mean. (b)~300 pairs per checkpoint, grouped by reward; 1 to 4: guardrail levels; filled markers: step 30; open: step 300; bars: 95\% CIs. Dotted lines: lower bound of $G$.}
+  \caption{Without guardrails, judged quality falls under both FKGL rewards; guardrails with entity recall improve it briefly; the LLM-judge reward never falls below the noise band on dev. (a)~100 pairs per checkpoint; thin lines show single seeds (Table~\ref{tab:runs}) and thick lines their mean. (b)~300 pairs per checkpoint, grouped by reward and guardrail level (Section~\ref{sec:setup}). Filled markers show step 30 and open markers step 300; bars are 95\% CIs. Grey bands: the noise band of each set. Dotted lines: lower bound of $G$.}
   \label{fig:trajectories}
 \end{figure*}
 
@@ -65,7 +65,7 @@ The grade-6 target reward does not collapse but falls to $G = -4.78$ by padding 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{fig3_mechanism.pdf}
-  \caption{RL on the FKGL rewards drops facts long before it breaks sentences. (a)~Seed 1 on dev, 100 pairs per checkpoint, judged for simplicity and for faithfulness separately; numbers: training steps; bars: 95\% CIs. (b)~FKGL drop on the test set under the FKGL-reduction reward, seed 1; the starting model's bar shows the total only.}
+  \caption{RL on the FKGL rewards drops facts long before it breaks sentences. (a)~Seed 1 on dev, 100 pairs per checkpoint, judged for simplicity and for faithfulness separately. Numbers give the training step; arrows join consecutive checkpoints; bars are 95\% CIs. (b)~FKGL drop on the test set under the FKGL-reduction reward, seed 1; the starting model's bar shows the total only.}
   \label{fig:mechanism}
 \end{figure*}
 

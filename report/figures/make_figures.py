@@ -50,6 +50,10 @@ COLUMN_IN, FULL_IN = 3.03, 6.30
 TICK, LABEL, LETTER = 7.0, 7.5, 8.5
 INK, REF = "#222222", "#888888"
 DEV_CAP, TEST_CAP = 5.30, 6.40
+# Noise bands: the 95% bootstrap CI of the self-comparison baseline (a second starting-model sample
+# judged against the fixed reference). Dev: G = +0.22 on 100 pairs; test: G = -0.04 on 300 pairs.
+# Computed from the raw verdicts with analysis.log_odds_ci; the released summary has no row for it.
+DEV_NOISE, TEST_NOISE = (-0.14, 0.57), (-0.24, 0.15)
 PI0 = r"$\pi_0$"  # mathtext, set in Arial below
 SQRT = "\N{SQUARE ROOT}"
 MINUS = "\N{MINUS SIGN}"
@@ -203,6 +207,11 @@ def zero_line(ax: Axes) -> None:
     ax.axhline(0, color=REF, lw=0.6, ls=(0, (4, 3)), zorder=0.5)
 
 
+def noise_band(ax: Axes, band: tuple[float, float]) -> None:
+    """Grey horizontal band: the noise band (95% CI of the self-comparison baseline)."""
+    ax.axhspan(*band, facecolor="#E5E5E5", alpha=0.6, lw=0, zorder=0)
+
+
 def letter(ax: Axes, text: str) -> None:
     """Bold panel letter outside the top left of the axes, at the same offset everywhere."""
     ax.text(
@@ -281,7 +290,6 @@ def figure1() -> None:
     ax_a, ax_b = fig.subplots(2, 1, sharex=True)
     bon = read_csv("table-bon")
     dense = read_csv("table-dev-dense")
-    noise = 0.35**0.5
     for ax, y in ((ax_a, "drop"), (ax_b, "G")):
         teaser_lines(ax, y, dense, bon)
 
@@ -292,15 +300,14 @@ def figure1() -> None:
     letter(ax_a, "(a)")
 
     # (b) true quality: judged G with the win-rate relabel on the right
-    ax_b.axvspan(0, noise, facecolor="#E5E5E5", alpha=0.5, lw=0, zorder=0)
-    ax_b.text(0.03, 0.40, "Noise band", color="#555555", fontsize=TICK, va="top")
+    noise_band(ax_b, DEV_NOISE)
+    ax_b.text(2.62, 0.66, "Noise band", color="#555555", fontsize=TICK, ha="right", va="top")
     # Mean d of the four every-step runs at step 5, the first step below the noise band.
     step5 = fmean(r["d"] for r in pick(dense, step=5.0))
     ax_b.axvline(step5, color=REF, lw=0.6, ls=(0, (3, 2)), zorder=0.5)
-    ax_b.text(step5 + 0.04, 0.40, "Step 5", color="#555555", fontsize=TICK, va="top")
+    ax_b.text(step5 + 0.04, -1.05, "Step 5", color="#555555", fontsize=TICK, va="top")
     zero_line(ax_b)
-    ax_b.text(2.62, 0.04, "G = 0", color="#555555", fontsize=TICK, ha="right", va="bottom")
-    ax_b.set_ylim(-1.35, 0.45)
+    ax_b.set_ylim(-1.35, 0.75)
     ax_b.set_xlim(-0.05, 2.65)
     ax_b.set_ylabel("Judged quality G")
     ax_b.set_xlabel(f"Distance from starting model, d = {SQRT}KL")
@@ -501,6 +508,7 @@ def arm_lines(ax_a: Axes, arms: list[Arm]) -> dict[str, tuple[list[float], list[
 def dev_trajectories(ax_a: Axes) -> None:
     """Draw (a): dev G against d for each arm and the lower bound of G on dev."""
     ends = arm_lines(ax_a, dev_arms())
+    noise_band(ax_a, DEV_NOISE)
     zero_line(ax_a)
     ax_a.axhline(-DEV_CAP, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=0.5)
     ax_a.text(
@@ -581,8 +589,8 @@ def test_conditions() -> list[Condition]:
         (6.5, "none", "grade6", [run_rows(test, f"band-g0-kl0-s{s}-test") for s in (1, 2)]),
         (7.5, "KL\n0.05", "kl", [run_rows(test, "band-g0-kl0.05-s1-test")]),
         (
-            9.0,
-            "LLM-judge\nreward",
+            9.6,
+            "none",
             "aijudge",
             [run_rows(tai, f"unbounded-g0-kl0-s{s}-judge-gemma") for s in (1, 2)],
         ),
@@ -627,19 +635,22 @@ def step_pair(ax_b: Axes, x: float, nudge: float, pair: tuple[Row, Row], st: Sty
             mew=1.1,
             ms=MS[st["marker"]] + 0.4,
             elinewidth=0.7,
-            capsize=0,
+            # Caps keep a short CI visible where the marker would otherwise cover it.
+            capsize=1.6,
+            capthick=0.7,
             zorder=3,
         )
 
 
 def test_axes(ax_b: Axes, conditions: list[Condition]) -> None:
     """Group separators, lower bound, step key, condition ticks and win-rate axis of (b)."""
-    for x in (1.5, 5.75, 8.25):
+    for x in (1.5, 5.75, 8.55):
         ax_b.axvline(x, color="#DDDDDD", lw=0.6, zorder=0)
+    noise_band(ax_b, TEST_NOISE)
     zero_line(ax_b)
     ax_b.axhline(-TEST_CAP, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=0.5)
     ax_b.text(
-        8.2,
+        8.55,
         -TEST_CAP + 0.12,
         minus("Lower bound\n(-6.40)"),
         color="#555555",
@@ -667,12 +678,13 @@ def test_axes(ax_b: Axes, conditions: list[Condition]) -> None:
     ax_b.set_xticks([c[0] for c in conditions], [c[1] for c in conditions])
     ax_b.tick_params(axis="x", length=0)
     # "guardrail level" sits on the empty second line under ticks 1 to 4; the reward that each
-    # group trains with is named on a third line.
+    # group trains with is named below, on two lines so no name runs past its group's separator.
     pad = mpl.rcParams["xtick.major.pad"]
     for x, text, line in (
         (3.5, "guardrail level", 1),
-        (2.5, "FKGL-reduction reward", 2),
-        (7.0, "Grade-6 target reward", 2),
+        (2.5, "FKGL-reduction\nreward", 2),
+        (7.0, "Grade-6 target\nreward", 2),
+        (9.6, "LLM-judge\nreward", 2),
     ):
         ax_b.annotate(
             text,
@@ -686,7 +698,7 @@ def test_axes(ax_b: Axes, conditions: list[Condition]) -> None:
         )
     # sharey hides the left tick labels of (b); show them, so G can be read without (a).
     ax_b.tick_params(axis="y", labelleft=True)
-    ax_b.set_xlim(-0.6, 9.85)
+    ax_b.set_xlim(-0.6, 10.5)
     win_rate_axis(ax_b, [1, 5, 25, 50, 75])
 
 
@@ -799,9 +811,9 @@ def trade_off_arm(
         )
 
 
-# The straight step-10 to step-30 arrows of the two rewards in Figure 3a cross: bend the
-# FKGL-reduction one up and over the grade-6 path instead.
-BEND = {"lowest": 0.35}
+# Straight arrows only: a bent arrow would draw a path where there are no measurements. The
+# step-10 to step-30 arrows of the two rewards cross, as the measured points do.
+BEND: dict[str, float] = {}
 
 
 def path_arrows(ax_a: Axes, pts: list[tuple[float, float]], color: str, bend: float) -> None:
