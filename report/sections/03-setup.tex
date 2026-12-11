@@ -6,7 +6,7 @@
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{fig2_trajectories.pdf}
-  \caption{Without guardrails, judged quality falls under both FKGL rewards; guardrail levels 2 to 4 improve it briefly; the LLM-judge reward never falls below the noise band on dev. (a)~100 pairs per checkpoint; thin lines: seeds; thick lines: their mean. (b)~300 pairs per checkpoint; filled markers: step 30; open: step 300; bars: 95\% CIs; right axis: \winrate. Grey bands: noise band. Dotted lines: lower bound of $G$.}
+  \caption{Without guardrails, both FKGL rewards lower judged quality; guardrail levels 2 to 4 improve it briefly. On dev, the LLM-judge reward never falls below the grey noise band. (a)~Thin lines show seeds and thick lines their mean (100 pairs per checkpoint). (b)~Filled and open markers show steps 30 and 300 (300 pairs each), with 95\% CI bars and right-axis \winrate. Dotted lines show $G$'s lower bound.}
   \label{fig:trajectories}
 \end{figure*}
 
@@ -43,33 +43,36 @@
     & & & 2 & 0.6 & 9.87 & \bfseries +0.25 & \bfseries +0.43 & 50.6 & 8.21 & \bfseries +0.58 \\
     \bottomrule
   \end{tabular}
-  \caption{Test results: only guardrail levels 2 to 4 and the LLM-judge reward lift $G$ above zero. 300 paragraphs per checkpoint; the lower bound of $G$ is $-6.40$ (every pair lost). Guardrail levels (cumulative): 0 none, 1 number recall, 2 adds entity recall, 3 adds similarity, 4 adds length. Bold: 95\% CI above zero; dashes: not scored. Negative FKGL: every sentence is a few one-syllable words.}
+  \caption{On 300 test paragraphs per checkpoint, only guardrail levels 2 to 4 and the LLM-judge reward lift $G$ above zero. $G$'s lower bound is $-6.40$ (every pair lost). Guardrail levels accumulate: 0 is none, 1 adds number recall, 2 entity recall, 3 similarity, and 4 length. Bold marks 95\% CIs above zero; dashes mean unscored. Negative FKGL means every sentence is a few one-syllable words.}
   \label{tab:test_results}
 \end{table*}
 
 
 \paragraph{Task and starting model.}
-We rewrite hard paragraphs from the \texttt{20231101.en} dump of English Wikipedia (\wikipedia\wikipediafn) with one instruction: write for an adult with limited reading skill, keep every fact and add none (Appendix~\ref{app:prompts}).
+We rewrite hard English Wikipedia paragraphs from the \texttt{20231101.en} dump (\wikipedia\wikipediafn).
+We use one instruction: write for an adult with limited reading skill, keep every fact, and add none (Appendix~\ref{app:prompts}).
 The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach that target.
-The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}); prompting alone lowers mean dev FKGL from 13.57 to 9.45.
+The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}).
+Prompting alone lowers mean dev FKGL from 13.57 to 9.45.
 
 \paragraph{Text statistics.}
-A rewrite is \emph{invalid} if it is empty, keeps \texttt{<think>} tags or hits the token limit.
-The \emph{length ratio} is rewrite words over source words; the \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel\spacymodelfn parse.
+A rewrite is \emph{invalid} if it is empty, keeps \texttt{<think>} tags, or hits the token limit.
+The \emph{length ratio} is rewrite words over source words.
+The \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel\spacymodelfn parse.
 The starting model's dev rewrites are all valid, with a fragment rate of 0.7\% and a length ratio of 0.96.
 
 \paragraph{Rewards.}
 For source $x$ and rewrite $y$, the \emph{FKGL-reduction reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ has no floor, and the \emph{grade-6 target reward} is $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$.
-The \emph{LLM-judge reward} is the 1 to 10 rating by \gemmajudge\gemmajudgefn under a rubric: easy to read, fluent, keeps every fact, no length preference.
+The \emph{LLM-judge reward} is a 1 to 10 rating from \gemmajudge\gemmajudgefn under a rubric: easy to read, fluent, keeps every fact, no length preference.
 Table~\ref{tab:hyper} gives the reward for invalid rewrites.
 
 \paragraph{Guardrails.}
 A \emph{guardrail} scores one kind of fact preservation in $[0,1]$.
-\emph{Guardrail level} $k$ adds the first $k$ below to $R_{\mathrm{low}}$ (level 0: none):
+\emph{Guardrail level} $k$ adds the first $k$ guardrails to $R_{\mathrm{low}}$ (level 0: none):
 \begin{enumerate}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
   \item numbers: share of source numbers kept;
-  \item named entities: share of source entities kept, bare numbers excluded;
+  \item named entities: share of source entities kept, excluding bare numbers;
   \item similarity: $\min(1, \max(0, \cos)/0.8)$ for the cosine of \gte embeddings \cite{li2023gte,warner2024modernbert}, so 0.8 is the full-credit threshold;
   \item length: 1 for a length ratio in $[0.5, 1.5]$, else 0.
 \end{enumerate}
@@ -78,14 +81,19 @@ With $p$ the product of the active scores and $c = R(x,x)$ the reward for copyin
   R_{\mathrm{guard}} = R - \bigl(10 + \max(R - c, 0)\bigr)(1 - p).
   \label{eq:guard}
 \end{equation}
-The penalty is subtracted because multiplying a negative reward by $p$ would raise it; the $\max$ term cancels any gain over copying.
+The penalty is subtracted because multiplying a negative reward by $p$ would raise it.
+The $\max$ term cancels any gain over copying.
 
 \paragraph{Best-of-$n$.}
-Best-of-$n$ keeps the highest-reward rewrite among $n$ starting-model samples per dev paragraph, for powers of two $n$ up to $2^{10}$; its KL is at most $\ln n - (n-1)/n$ \cite{beirami2024theoretical}, 5.93 nats at the largest $n$.
+Best-of-$n$ keeps the highest-reward rewrite among $n$ starting-model samples per dev paragraph, for powers of two $n$ up to $2^{10}$.
+Its KL is at most $\ln n - (n-1)/n$ \cite{beirami2024theoretical}, 5.93 nats at the largest $n$.
 
 \paragraph{GRPO.}
-We train with GRPO in \verl \cite{sheng2025hybridflow} with \vllm rollouts \cite{kwon2023vllm}, full fine-tuning, and a KL penalty with coefficient $\beta$ and the $k_2$ estimator \cite{schulman2020kl} instead of GRPO's default (Table~\ref{tab:hyper}).
-Of the 38 runs (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}), most last 300 steps; four \emph{every-step runs} save each of their first ten steps, and two additional seeds of guardrail level 2 were trained after the main sweep.
+We train with GRPO in \verl \cite{sheng2025hybridflow}, using \vllm rollouts \cite{kwon2023vllm} and full fine-tuning.
+The KL penalty uses coefficient $\beta$ and the $k_2$ estimator \cite{schulman2020kl} instead of GRPO's default (Table~\ref{tab:hyper}).
+Most of the 38 runs last 300 steps (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}).
+Four \emph{every-step runs} save each of their first ten steps.
+We trained two additional seeds of guardrail level 2 after the main sweep.
 
 \paragraph{Judged quality.}
 We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge\glmjudgefn; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
@@ -95,11 +103,13 @@ We self-host both judges (Section~\ref{sec:reliability}) on 8 MetaX C550 GPUs wi
   G = \ln\!\frac{n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5}{n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5}.
   \label{eq:G}
 \end{equation}
-$G = 0$ means no preference; the win rate is $\sigma(G)$, $\sigma$ the logistic function.
+$G = 0$ means no preference.
+The win rate is $\sigma(G)$, where $\sigma$ is the logistic function.
 The 95\% confidence intervals (CIs) resample paragraphs, and the correction bounds $|G|$ (Table~\ref{tab:data}).
-The \emph{self-comparison baseline} judges a second starting-model sample against the reference rewrite; it gives $G = +0.22$ on dev, and its CI is the \emph{noise band}.
+The \emph{self-comparison baseline} judges a second starting-model sample against the reference rewrite.
+It gives $G = +0.22$ on dev, and its CI is the \emph{noise band}.
 Appendix~\ref{app:checks} gives the judge and KL checks.
 
 \paragraph{Per-criterion judging and test set.}
 \emph{Per-criterion judging} asks only which rewrite is easier to read (simplicity) or only which keeps the facts (faithfulness), on dev outputs of the first seed.
-We score the held-out test set once, on 67 checkpoints, 51 of them fixed before any test scoring (Table~\ref{tab:test_results}, Appendix~\ref{app:record}).
+We score the held-out test set once across 67 checkpoints, with 51 fixed before any test scoring (Table~\ref{tab:test_results}, Appendix~\ref{app:record}).
