@@ -100,7 +100,7 @@ PRIVATE_PATTERNS: list[tuple[str, str]] = [
 ]
 IPV4 = r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"
 IPV4_ALLOWED_CONTEXT = r"(?i)maca\s?$"  # MACA 3.8.0.9 is a version string, not an address
-USER_HOST_ALLOWED = r"(?i)@(?:m\.)?fudan\.edu\.cn$"
+USER_HOST_ALLOWED = r"(?i)@(?:(?:m\.)?fudan\.edu\.cn|connect\.hku\.hk)$"  # author mail
 
 # File names that belong in command boxes or the one data-availability sentence only.
 FILE_NAME_RE = (
