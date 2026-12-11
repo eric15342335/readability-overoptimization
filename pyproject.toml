@@ -58,11 +58,21 @@ default-groups = ["dev", "local-gpu"]  # this PC is the CUDA dev box; clusters u
 
 [tool.uv.sources]
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
-torch = [{ index = "pytorch-cu128", group = "local-gpu" }]
+# CUDA torch on this Windows PC; CPU torch on Linux, which only CI syncs (CUDA Linux hosts use
+# setup_cuda_host.sh, the clusters their image), so CI skips some 3 GB of CUDA wheels.
+torch = [
+    { index = "pytorch-cu128", group = "local-gpu", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cpu", group = "local-gpu", marker = "sys_platform == 'linux'" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cu128"
 url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [build-system]
