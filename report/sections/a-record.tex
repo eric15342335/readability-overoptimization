@@ -1,11 +1,12 @@
 \section{Reproducibility}
 \label{app:record}
 
-This appendix is the experiment record: the runs and their settings, how the study departed from the proposal, the compute it used, where the code and data are, and the commands that rerun it.
+This appendix is the experiment record: the runs, settings, deviations from the proposal, and compute used.
+It also states where the code and data are and gives the commands to rerun the study.
 
 \paragraph{Runs and settings.}
-Table~\ref{tab:runs} lists the 38 GRPO runs behind the results, with the script settings that select each run.
-Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab:data} the data splits.
+Table~\ref{tab:runs} lists the 38 GRPO runs behind the results and the script settings that select each run.
+Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data} gives the data splits.
 
 \begin{table}[!ht]
   \centering
@@ -20,7 +21,7 @@ Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab
     Test & 300 & 14.00 & 300 & 6.40 \\
     \bottomrule
   \end{tabular}
-  \caption{Data splits: paragraphs of 70 to 160 words, FKGL of at least 10 and a final period, one per article, split by a hash of the article ID, so splits share no article. Dev uses 100 pairs for 300-step runs, 200 for the others. Training (3,598 distinct texts) is not judged.}
+  \caption{Splits share no article: a hash of the article ID assigns each article to one split, with one paragraph per article. Each paragraph has 70 to 160 words, FKGL of at least 10, and a final period. Dev uses 100 pairs for 300-step runs and 200 for the others. Training (3,598 distinct texts) is not judged.}
   \label{tab:data}
 \end{table}
 
@@ -55,7 +56,7 @@ Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab
     Judged test paragraphs & 300 \\
     \bottomrule
   \end{tabular}
-  \caption{Settings shared by all 38 runs. Best-of-$n$ is judged on all 200 dev paragraphs. FSDP: \pytorch's fully sharded data-parallel training.}
+  \caption{All 38 runs share these settings. Best-of-$n$ is judged on all 200 dev paragraphs. FSDP is \pytorch's fully sharded data-parallel training.}
   \label{tab:hyper}
 \end{table}
 
@@ -87,24 +88,33 @@ Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab
     Total & & & & & 38 & \\
     \bottomrule
   \end{tabular}
-  \caption{The 38 GRPO runs. Seeds 3 and 4 of guardrail level 2 are the two additional seeds, trained from step 0 after the main sweep. $^{\dagger}$Every-step runs, which save a checkpoint at each step. Script setting: the reward kind (\texttt{unbounded} or \texttt{band}) or the environment variable that selects the run in the training scripts.}
+  \caption{We trained 38 GRPO runs. Guardrail level 2 seeds 3 and 4 are the two additional seeds, trained from step 0 after the main sweep. Every-step runs ($^{\dagger}$) save a checkpoint at each step. Script setting is the reward kind (\texttt{unbounded} or \texttt{band}) or the environment variable selecting the run in the training scripts.}
   \label{tab:runs}
 \end{table*}
 
 \paragraph{Deviations from the proposal.}
-These items let a reader judge whether the held-out test set stayed untouched and where the study changed its plans.
+The deviations let readers judge whether the held-out test set stayed untouched and where the study changed its plans.
 \begin{enumerate}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
-  \item We discarded an early pilot sweep because runs that shared a node could silently load each other's weights. Every reported run was trained after the fix.
-  \item The starting model's reference rewrites for the test set were sampled before we fixed the rule that the test set is scored only once. No test statistic was computed before that single scoring.
-  \item Of the 67 test checkpoints, 51 were fixed by step number before any checkpoint was scored on the test set. The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
-  \item The agreement between the two judges is computed on the part of the second judge's run that had finished at the time of writing (Table~\ref{tab:judge_validation}).
-  \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point, and judging the early checkpoints already shows the best one.
-  \item P1's comparison of the curve forms on held-out checkpoints was not run; Table~\ref{tab:curve_fits} reports the fit error on the fitted dev checkpoints only.
-  \item We replaced LoRA with full fine-tuning: on 2026-12-01 an A/B test showed that the LoRA path (rank 16) of the \vllm rollout stalled \verl training on the MetaX C550, while the same setup with full fine-tuning trained. Compute was available, so we did not debug LoRA.
-  \item The command that served \gemmajudgename for the LLM-judge reward was not recorded; box~6 runs a script that rebuilds it with \vllmname defaults.
-  \item The planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn was dropped because it could not be calibrated.
-  \item The motivation in the introduction, plainer text for readers, is new in this report; the proposal framed the study as a question about RL methods. The research questions did not change.
+  \item We discarded an early pilot sweep because runs sharing a node could silently load each other's weights.
+        Every reported run was trained after the fix.
+  \item We sampled the starting model's test-set reference rewrites before setting the rule that the test set is scored only once.
+        No test statistic was computed before that single scoring.
+  \item Of the 67 test checkpoints, 51 were fixed by step number before any test scoring.
+        The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
+  \item Agreement between the two judges is computed on the part of the second judge's run finished at the time of writing (Table~\ref{tab:judge_validation}).
+  \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point.
+        Judging the early checkpoints already shows the best one.
+  \item We did not run P1's comparison of curve forms on held-out checkpoints.
+        Table~\ref{tab:curve_fits} reports fit error on the fitted dev checkpoints only.
+  \item We replaced LoRA with full fine-tuning after a 2026-12-01 A/B test on the MetaX C550.
+        The LoRA path (rank 16) of the \vllm rollout stalled \verl training, while the same setup with full fine-tuning trained.
+        Compute was available, so we did not debug LoRA.
+  \item The command serving \gemmajudgename for the LLM-judge reward was not recorded; box~6 runs a script that rebuilds it with \vllmname defaults.
+  \item We dropped the planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn because it could not be calibrated.
+  \item The introduction's motivation, plainer text for readers, is new in this report.
+        The proposal framed the study as a question about RL methods.
+        The research questions did not change.
 \end{enumerate}
 Table~\ref{tab:deviations} lists the design changes from the proposal through the progress update to the final study.
 
@@ -130,12 +140,13 @@ Table~\ref{tab:deviations} lists the design changes from the proposal through th
     Hardware & one RTX 3090 & MetaX C550, Alibaba PPU & MetaX C550 nodes \\
     \bottomrule
   \end{tabular}
-  \caption{Design changes from the proposal to the final study. Models that were planned but never used are named in plain text. SFT: supervised fine-tuning; LoRA: low-rank adaptation.}
+  \caption{The design changed from proposal to final study. Models planned but never used appear in plain text. SFT is supervised fine-tuning; LoRA is low-rank adaptation.}
   \label{tab:deviations}
 \end{table*}
 
 \paragraph{Compute resources.}
-Table~\ref{tab:compute} gives the GPU and judge time a full rerun costs, and Table~\ref{tab:environment} the hardware and software.
+Table~\ref{tab:compute} gives the GPU and judge time for a full rerun.
+Table~\ref{tab:environment} lists the hardware and software.
 
 \begin{table}[!ht]
   \centering
@@ -156,7 +167,7 @@ Table~\ref{tab:compute} gives the GPU and judge time a full rerun costs, and Tab
     Primary judge, wall-clock time$^{*}$ & 24 hours \\
     \bottomrule
   \end{tabular}
-  \caption{Compute of the study. Per-item times were measured with 4 runs at once on one node; a run's time is 300 steps at 14 s plus validation and checkpoint saves. $^{*}$Estimates from those rates; the LLM-judge and additional-seed runs were not timed. Each judgment is 2 judge calls, at about 1.25 calls per second; the total includes pilot judging.}
+  \caption{Per-item compute times were measured with 4 runs at once on one node. A run takes 300 steps at 14 s plus validation and checkpoint saves. Starred estimates ($^{*}$) use those rates; the LLM-judge and additional-seed runs were not timed. Each judgment is 2 judge calls at about 1.25 calls per second; the total includes pilot judging.}
   \label{tab:compute}
 \end{table}
 
@@ -205,7 +216,7 @@ Table~\ref{tab:compute} gives the GPU and judge time a full rerun costs, and Tab
     Text statistics & \textstatname 0.7.13, \spacyname 3.8.18 \\
     \bottomrule
   \end{tabular}
-  \caption{Hardware and software environment of all reported experiments. Library and model names link to their source pages.}
+  \caption{All reported experiments used this hardware and software. Library and model names link to their source pages.}
   \label{tab:environment}
 \end{table*}
 
@@ -214,10 +225,13 @@ The code, the list of test checkpoints fixed before scoring, and the summary tab
 Model checkpoints (6.8\,GB each), the raw rewrites and the judge verdicts are not released.
 
 \paragraph{Reproduction steps.}
-The boxes below rerun the study in order, with step costs from Table~\ref{tab:compute}.
-Boxes 4 to 8 and 16 run on the GPU node; the others run in one shell on a PC with \uvname and \href{https://gitforwindows.org/}{Git Bash} or Linux; box~2 downloads models with the \href{https://huggingface.co/docs/huggingface_hub/guides/cli}{\texttt{hf}} command-line tool.
+The boxes rerun the study in order, with step costs in Table~\ref{tab:compute}.
+Boxes 4 to 8 and 16 run on the GPU node.
+The others run in one shell on a PC with \uvname and \href{https://gitforwindows.org/}{Git Bash} or Linux.
+Box~2 downloads models with the \href{https://huggingface.co/docs/huggingface_hub/guides/cli}{\texttt{hf}} command-line tool.
 Replace each \texttt{'...'} with your own value.
-Box~8 runs for hours, so start it inside \href{https://github.com/tmux/tmux}{\texttt{tmux}} or \href{https://www.gnu.org/software/screen/}{\texttt{screen}}; box~20 labels pairs in \labelstudio\labelstudiofn.
+Box~8 runs for hours, so start it inside \href{https://github.com/tmux/tmux}{\texttt{tmux}} or \href{https://www.gnu.org/software/screen/}{\texttt{screen}}.
+Box~20 labels pairs in \labelstudio\labelstudiofn.
 
 \begin{cmdbox}[1. PC: clone, install and test]
 # Fill in each '...'
