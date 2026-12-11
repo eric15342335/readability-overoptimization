@@ -1,0 +1,29 @@
+<View>
+  <Header value="Source"/>
+  <Text name="source" value="$original"/>
+  <View style="display:flex;gap:24px">
+    <View style="flex:1">
+      <Header value="Rewrite A"/>
+      <Text name="a" value="$a"/>
+      <Choices name="fact_a" toName="a" choice="multiple">
+        <Choice value="A gets a fact wrong" hotkey="q"/>
+      </Choices>
+    </View>
+    <View style="flex:1">
+      <Header value="Rewrite B"/>
+      <Text name="b" value="$b"/>
+      <Choices name="fact_b" toName="b" choice="multiple">
+        <Choice value="B gets a fact wrong" hotkey="w"/>
+      </Choices>
+    </View>
+  </View>
+  <Header value="Which rewrite would an adult with limited reading skill understand more easily?"/>
+  <Text name="rules" value="Count choppy or broken phrasing and any dropped, changed or added fact
+    against a rewrite. Do not prefer a rewrite for being longer or shorter.
+    Tie only when neither is clearly better."/>
+  <Choices name="pref" toName="source" choice="single-radio" required="true" showInline="true">
+    <Choice value="A" hotkey="1"/>
+    <Choice value="B" hotkey="2"/>
+    <Choice value="Tie" hotkey="3"/>
+  </Choices>
+</View>

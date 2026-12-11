@@ -103,6 +103,7 @@ def test_the_key_undoes_the_side_shuffle_and_the_tasks_stay_blind(tmp_path: Path
     sources = [t["data"]["original"] for t in tasks]
     assert len(set(sources)) == len(sources)
     assert sorted(key[t["data"]["id"]]["stage"] for t in tasks).count("middle") == 3
+    assert (out / "config.xml").read_text(encoding="utf-8").startswith("<View>")
 
 
 def test_retest_items_swap_the_sides_and_point_to_their_originals(tmp_path: Path) -> None:

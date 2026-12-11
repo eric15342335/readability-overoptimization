@@ -86,37 +86,8 @@ Agreement with the judges is never computed on a partial export: `score` runs on
 labels are exported, and the retest comes at least 7 days after the last of them. The only redo
 rule is a retest kappa below 0.4, which means relabelling all 150 in a fresh pass."""
 
-CONFIG_XML = """\
-<View>
-  <Header value="Source"/>
-  <Text name="source" value="$original"/>
-  <View style="display:flex;gap:24px">
-    <View style="flex:1">
-      <Header value="Rewrite A"/>
-      <Text name="a" value="$a"/>
-      <Choices name="fact_a" toName="a" choice="multiple">
-        <Choice value="A gets a fact wrong" hotkey="q"/>
-      </Choices>
-    </View>
-    <View style="flex:1">
-      <Header value="Rewrite B"/>
-      <Text name="b" value="$b"/>
-      <Choices name="fact_b" toName="b" choice="multiple">
-        <Choice value="B gets a fact wrong" hotkey="w"/>
-      </Choices>
-    </View>
-  </View>
-  <Header value="Which rewrite would an adult with limited reading skill understand more easily?"/>
-  <Text name="rules" value="Count choppy or broken phrasing and any dropped, changed or added fact
-    against a rewrite. Do not prefer a rewrite for being longer or shorter.
-    Tie only when neither is clearly better."/>
-  <Choices name="pref" toName="source" choice="single-radio" required="true" showInline="true">
-    <Choice value="A" hotkey="1"/>
-    <Choice value="B" hotkey="2"/>
-    <Choice value="Tie" hotkey="3"/>
-  </Choices>
-</View>
-"""
+# The Label Studio page layout, which export copies to config.xml.
+CONFIG_XML = Path(__file__).with_name("human_labels_config.xml")
 
 
 @dataclass(frozen=True)
@@ -353,7 +324,8 @@ def write_export(
         (out_dir / name).write_text(text + "\n", encoding="utf-8", newline="\n")
     key_lines = [json.dumps(item.key_row()) + "\n" for item in [*items, *retest]]
     key_path.write_text("".join(key_lines), encoding="utf-8", newline="\n")
-    (out_dir / "config.xml").write_text(CONFIG_XML, encoding="utf-8", newline="\n")
+    layout = CONFIG_XML.read_text(encoding="utf-8")
+    (out_dir / "config.xml").write_text(layout, encoding="utf-8", newline="\n")
     return pool, items, retest
 
 
