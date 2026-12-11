@@ -167,13 +167,13 @@ These tables hold the numbers behind the main-text tables and figures, so a read
   \centering
   \tablesize
   \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l @{\hspace{14pt}} c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
+  \begin{tabular}{@{}c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l @{\hspace{22pt}} c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
     \toprule
     \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} \\
     \midrule
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Self-comparison baseline}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 1}} \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{Self-comparison baseline}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 1}} \\
     & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ & 1 & 10 & 3.8 & 9.10 & -0.68 & $[-0.90,\; -0.47]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0}} & 1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{FKGL reduction, KL penalty 0}} & 1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
     1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ & 1 & 100 & 231.3 & 2.21 & -6.40 & $[-6.40,\; -6.40]$ \\
     1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ & 1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ \\
     1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 2}} \\
@@ -182,7 +182,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ & 1 & 100 & 150.9 & 5.45 & -0.66 & $[-0.86,\; -0.46]$ \\
     2 & 60 & 225.0 & 0.14 & -6.40 & $[-6.40,\; -6.40]$ & 1 & 300 & 403.5 & 1.95 & -4.31 & $[-5.30,\; -3.81]$ \\
     2 & 300 & 87.0 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ & 2 & 30 & 6.5 & 9.55 & \bfseries +0.65 & $[+0.44,\; +0.86]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0}} & 2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{Grade-6 target, KL penalty 0}} & 2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
     1 & 10 & 7.6 & 8.55 & -1.10 & $[-1.36,\; -0.88]$ & 3 & 10 & 0.5 & 9.55 & -0.10 & $[-0.29,\; +0.09]$ \\
     1 & 30 & 87.1 & 5.62 & -2.98 & $[-3.48,\; -2.62]$ & 3 & 30 & 8.2 & 9.14 & \bfseries +0.34 & $[+0.14,\; +0.54]$ \\
     1 & 60 & 95.8 & 5.68 & -3.37 & $[-4.08,\; -2.91]$ & 3 & 100 & 171.0 & 4.93 & -1.49 & $[-1.75,\; -1.23]$ \\
@@ -191,23 +191,23 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ & 4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
     2 & 60 & 71.8 & 6.35 & -2.79 & $[-3.23,\; -2.42]$ & 4 & 100 & 157.4 & 6.46 & -0.77 & $[-1.01,\; -0.55]$ \\
     2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ & 4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.02}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 3}} \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{FKGL reduction, KL penalty 0.02}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 3}} \\
     1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ & 1 & 10 & 0.4 & 9.65 & +0.16 & $[-0.04,\; +0.36]$ \\
     1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ & 1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.05}} & 1 & 100 & 165.5 & 6.39 & -0.82 & $[-1.04,\; -0.60]$ \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{FKGL reduction, KL penalty 0.05}} & 1 & 100 & 165.5 & 6.39 & -0.82 & $[-1.04,\; -0.60]$ \\
     1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ & 1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
     1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 4}} \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.02}} & 1 & 10 & 0.2 & 9.75 & +0.06 & $[-0.13,\; +0.25]$ \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{Grade-6 target, KL penalty 0.02}} & 1 & 10 & 0.2 & 9.75 & +0.06 & $[-0.13,\; +0.25]$ \\
     1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ & 1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
     1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ & 1 & 100 & 150.3 & 6.42 & -0.73 & $[-0.94,\; -0.54]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.05}} & 1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{Grade-6 target, KL penalty 0.05}} & 1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
     1 & 30 & 8.8 & 8.26 & -0.71 & $[-0.92,\; -0.50]$ & 2 & 30 & 9.5 & 9.49 & \bfseries +0.51 & $[+0.31,\; +0.72]$ \\
     1 & 300 & 11.6 & 7.91 & -0.41 & $[-0.62,\; -0.22]$ & 2 & 300 & 372.0 & 2.01 & -5.01 & $[-6.40,\; -4.31]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Every-step run, FKGL reduction}} & \multicolumn{6}{@{}l}{\textit{LLM-judge reward}} \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{Every-step run, FKGL reduction}} & \multicolumn{6}{@{}l}{\textit{LLM-judge reward}} \\
     1 & 3 & 0.1 & 9.59 & -0.17 & $[-0.36,\; +0.03]$ & 1 & 10 & 0.2 & 9.59 & -0.11 & $[-0.31,\; +0.10]$ \\
     1 & 5 & 1.0 & 9.31 & -0.36 & $[-0.57,\; -0.16]$ & 1 & 30 & 0.3 & 9.75 & -0.09 & $[-0.28,\; +0.10]$ \\
     1 & 8 & 2.0 & 9.21 & -0.52 & $[-0.73,\; -0.32]$ & 1 & 100 & 6.4 & 9.67 & \bfseries +0.29 & $[+0.09,\; +0.49]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Every-step run, grade-6 target}} & 1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
+    \multicolumn{6}{@{}l@{\hspace{22pt}}}{\textit{Every-step run, grade-6 target}} & 1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
     1 & 3 & 0.1 & 9.59 & -0.09 & $[-0.29,\; +0.12]$ & 2 & 10 & 0.1 & 9.72 & +0.03 & $[-0.17,\; +0.23]$ \\
     1 & 5 & 0.6 & 9.44 & -0.21 & $[-0.42,\; -0.01]$ & 2 & 30 & 0.6 & 9.87 & \bfseries +0.25 & $[+0.05,\; +0.47]$ \\
     1 & 8 & 1.4 & 9.27 & -0.47 & $[-0.69,\; -0.26]$ & 2 & 100 & 5.4 & 9.50 & \bfseries +0.43 & $[+0.23,\; +0.64]$ \\
