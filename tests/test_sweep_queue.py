@@ -141,6 +141,7 @@ def test_kill_group_kills_a_child_that_left_the_job_process_group() -> None:
         ["bash", "-c", f"{sys.executable} -c '{child}' & wait"], start_new_session=True
     )
     deadline = time.monotonic() + 10
+    moved: list[int] = []
     while time.monotonic() < deadline:
         # pylint: disable-next=no-member  # os.getpgid is POSIX only
         moved = [p for p in sq.session_pids(proc.pid) if os.getpgid(p) != proc.pid]
