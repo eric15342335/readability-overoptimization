@@ -44,7 +44,7 @@ At step 30 on test, five of the seven runs at these levels score above the start
 Level 1 never does, and the two higher levels bring no consistent gain over level 2.
 
 On dev, level 2 peaks above the noise band by step 60 in all four seeds.
-The three fitted forms peak at a KL of 12 to 24 nats (Table~\ref{tab:curve_fits}).
+The three fitted forms peak at a KL of 12 to 24 nats, the square of the peak $d$ (Table~\ref{tab:curve_fits}).
 
 By step 100, every guardrail run is below the starting model on dev, as is every run scored on test at that step (Table~\ref{tab:test_results}).
 On test, runs at levels 2 to 4 end training at $-5.0$ to $-3.4$.
@@ -54,10 +54,11 @@ In a guardrail audit, rewrites that pass the similarity and length guardrails sc
 \paragraph{KL penalty.}
 A KL penalty slows KL growth but never makes judged quality positive (Table~\ref{tab:test_results}).
 On dev with the FKGL-reduction reward, a 0.005 coefficient (not scored on test) still ends at the lower bound of $G$, as with no penalty.
-A 0.05 coefficient keeps KL to at most 26 nats and prevents collapse, but every scored checkpoint stays below zero.
+A 0.05 coefficient keeps KL low and prevents collapse, but every scored checkpoint stays below zero.
+A 0.02 coefficient ends in between on both sets (Table~\ref{tab:test_full_cis}).
 
 \paragraph{LLM-judge reward.}
-Over 300 steps, the LLM-judge reward never falls below the noise band on dev, and both seeds end above it (Figure~\ref{fig:trajectories}a, Table~\ref{tab:test_results}).
+Over 300 steps, the LLM-judge reward never falls below the noise band on dev, and both seeds end above it (Figure~\ref{fig:trajectories}a).
 Their FKGL ends 1.5 to 2.1 grades below the starting model's.
 
 \subsection{Evaluation Reliability}
