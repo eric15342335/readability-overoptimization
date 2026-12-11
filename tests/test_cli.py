@@ -324,6 +324,7 @@ def test_describe_runs_nli_with_the_given_settings(
 
     monkeypatch.setattr(nli, "pipeline", load)
     # A fresh cache, so no model loaded by another test is reused; monkeypatch restores the old one.
+    # pylint: disable-next=protected-access
     monkeypatch.setattr(nli, "_classifier", cache(nli._classifier.__wrapped__))
     row = {"kind": "k", "n": 1, "source": "It met. It talked.", "rewrite": "It met."}
     path = _write_jsonl(tmp_path / "rows.jsonl", [row])

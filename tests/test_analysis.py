@@ -60,6 +60,7 @@ def test_run_name_is_parsed_from_the_path_and_rows_are_grouped(tmp_path: Path) -
     first = rows[0]
     assert (first.run, first.reward_kind, first.guards) == (RUN, "unbounded", 0)
     assert (first.kl_coef, first.seed, first.step) == (0.001, 1, 30)
+    # pylint: disable-next=protected-access  # the grouping has no public accessor
     assert [(k, len(g)) for (_, k, _), g in analysis._groups(rows).items()] == [
         ("step30", 2),
         ("step90", 2),
@@ -142,7 +143,7 @@ def test_files_without_verdicts_give_empty_g(tmp_path: Path) -> None:
     (row,) = analysis.table(analysis.load_rows([path]))
     assert math.isnan(row["G"])
     assert (row["pairs"], row["unparsed"]) == (0, 0)
-    assert analysis.points(analysis.load_rows([path])) == []
+    assert not analysis.points(analysis.load_rows([path]))
 
 
 D = np.linspace(0.25, 2.0, 8)
