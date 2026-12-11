@@ -1,12 +1,11 @@
 \begin{abstract}
-Reinforcement learning (RL) with rule-based rewards is an appealing way to make language models easier to read, yet optimizing a surface formula invites reward hacking.
-We test whether the rise-then-fall over-optimization curves of \citet{gao2023scaling} hold when an instruction-tuned starting model (Qwen3-1.7B, thinking off) is optimized on Flesch--Kincaid Grade Level (FKGL) over English Wikipedia paragraphs.
-Across best-of-$n$ ($n \le 1{,}024$) and 38 GRPO runs varying reward shape, KL penalties, four cumulative cheat checks, and an AI-judge rubric, unguarded formula optimization never lifts judged quality $G$ (both-orders log-odds against the starting model) reliably above the null baseline.
-Quality stays near zero below $\mathrm{KL} = 0.35$~nats and declines from $\mathrm{KL} \approx 1$~nat.
-Split-criterion judging shows reading ease wins in $80$--$87\%$ of pairs through step~30 while faithfulness drops from step~10, well before fragments appear.
-Only adding entity recall atop numbers opens a brief positive window (test $G = +0.34$ to $+0.65$ at step~30) that vanishes by step~100, while KL regularization slows drift without turning quality positive.
-By contrast, a holistic Gemma~4 26B-A4B rubric lowers FKGL by $1.5$--$1.9$ further grades without collapsing over 300 steps.
-On an out-of-domain Dolly-15k probe, GLM-5.3-Flash tracks grades 6--12 (slope $0.88$), whereas Qwen3-1.7B and tested RL checkpoints stay flat (slopes $0.03$--$0.16$).
-Partial cross-judge agreement on 37 test checkpoints is high (Spearman $r = 0.992$); full coverage and a 150-pair blind human audit are \PENDING{qwen full-run numbers and human labels}.
-Readability formulas belong as monitors or constraints rather than standalone RL objectives.
+Default answers from large language models (LLMs) can be too dense for readers of English as a second language.
+Reinforcement learning (RL) on a readability formula could fix this without labels, but invites reward hacking.
+We test whether the rise-then-fall over-optimization curves of \citet{gao2023scaling} hold when \qwenpolicy learns to lower the Flesch-Kincaid Grade Level (FKGL) of \href{https://modelscope.cn/datasets/wikimedia/wikipedia}{English Wikipedia} paragraphs.
+We compare best-of-$n$ with Group Relative Policy Optimization (GRPO) runs that vary the reward, a Kullback-Leibler (KL) penalty, and guardrails against reward hacking.
+Without guardrails, judged quality never rises: it falls below the starting model once the KL reaches 0.6 to 1 nat, as rewrites drop facts while staying grammatical.
+Guardrails that include named-entity recall give a temporary improvement at step 30 that is gone by step 100.
+With an LLM judge's rating as the reward, FKGL falls and judged quality never drops below the starting model in 300 steps.
+Neither the starting model nor our RL checkpoints follow a requested grade level, while \glmjudge does (0.88 output grades per requested grade).
+FKGL alone is a poor RL reward in this setting.
 \end{abstract}
