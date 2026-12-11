@@ -39,6 +39,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from readability_overoptimization import metrics as m
 from readability_overoptimization.analysis import write_csv
 from readability_overoptimization.rows import _jsonl, _rows_before_torn_tail
 
@@ -595,6 +596,71 @@ def _retest_rows(
     ]
 
 
+def entity_drop(source: str, rewrite: str) -> bool:
+    """Return whether the entity guard (guard 2) finds a source entity missing from the rewrite.
+
+    This is ``rewards.GUARDS["entities"] < 1``, written with ``metrics`` so that the script does
+    not load torch. The match is exact on lower-cased spaCy entities, so a reworded name counts as
+    dropped: the flag is a rough signal, not a gold fact check.
+    """
+    return m.recall(m.entities(rewrite), m.entities(source)) < 1.0
+
+
+def _share(flags: NDArray[np.bool_]) -> float:
+    """Return the share of True values, or NaN with no values."""
+    return float(flags.mean()) if flags.size else math.nan
+
+
+def _flag_codes(flags: NDArray[np.bool_]) -> NDArray[np.int_]:
+    """Code yes and no as 0 and 2; the plain kappa only asks whether two codes match."""
+    return np.where(flags, 0, 2).astype(np.int_)
+
+
+def fact_audit_rows(
+    ticks: NDArray[np.bool_],
+    drops: NDArray[np.bool_],
+    seed: int,
+    sides: Sequence[str] = ("trained", "reference"),
+) -> list[MetricRow]:
+    """Compare the human "gets a fact wrong" ticks with the entity check, per side and pooled.
+
+    ``ticks`` and ``drops`` hold one row per item and one column per side, in ``sides`` order.
+    The tick rate given an entity drop is a rough recall, and the tick rate without one a rough
+    false-alarm rate: a tick can also mark a changed or added fact, or a dropped fact that is not
+    a named entity, which the entity check cannot see.
+    """
+    rows: list[MetricRow] = []
+    groups = [(side, [i]) for i, side in enumerate(sides)] + [("all", list(range(ticks.shape[1])))]
+    for group, cols in groups:
+        t, d = ticks[:, cols].ravel(), drops[:, cols].ravel()
+        tc, dc = _flag_codes(t), _flag_codes(d)
+        rows += [
+            _row("fact_tick_rate_entity_drop", group, int(d.sum()), _share(t[d])),
+            _row("fact_tick_rate_no_entity_drop", group, int((~d).sum()), _share(t[~d])),
+            _row("fact_ticks_without_entity_drop", group, int(t.sum()), _share(~d[t])),
+            _row(
+                "fact_entity_kappa",
+                group,
+                int(t.size),
+                cohen_kappa(tc, dc),
+                bootstrap_ci(tc, dc, cohen_kappa, seed),
+            ),
+        ]
+    return rows
+
+
+def pair_texts(key_rows: Sequence[Mapping[str, Any]], pool_dir: Path) -> list[tuple[str, str, str]]:
+    """Return the source, the trained rewrite and the reference rewrite of each key row."""
+    files: dict[str, list[dict[str, Any]]] = {}
+    texts = []
+    for row in key_rows:
+        if row["file"] not in files:
+            files[row["file"]] = list(_jsonl(pool_dir / row["file"]))
+        raw = files[row["file"]][int(row["row"])]
+        texts.append((str(raw["source"]), str(raw["rewrite"]), str(raw["reference"])))
+    return texts
+
+
 def _main_columns(
     key: Mapping[str, Mapping[str, Any]], labels: Mapping[str, Label]
 ) -> tuple[list[str], list[str], list[str], list[float], list[tuple[bool, bool]]]:
@@ -627,14 +693,24 @@ def score_labels(
     pool_dir: Path,
     retest_path: Path | None = None,
     seed: int = SEED,
+    drop: Callable[[str, str], bool] = entity_drop,
 ) -> list[MetricRow]:
-    """Join the labels, the key and the GLM verdicts, and compute every agreement figure."""
+    """Join the labels, the key and the GLM verdicts, and compute every agreement figure.
+
+    ``drop`` flags a rewrite that drops a fact of the source; the fact-box audit compares the
+    human ticks with it.
+    """
     key = read_key(key_path)
     check_glm_classes(key, pool_dir)
     labels = read_labels(export_path)
-    rows = compute_scores(*_main_columns(key, labels), seed)
+    columns = _main_columns(key, labels)
+    rows = compute_scores(*columns, seed)
     if retest_path is not None:
         rows.extend(_retest_rows(key, labels, retest_path, seed))
+    main_rows = [row for i, row in key.items() if "retest_of" not in row and i in labels]
+    drops = [(drop(s, t), drop(s, r)) for s, t, r in pair_texts(main_rows, pool_dir)]
+    ticks = np.asarray(columns[4], dtype=bool).reshape(-1, 2)
+    rows.extend(fact_audit_rows(ticks, np.asarray(drops, dtype=bool).reshape(-1, 2), seed))
     return rows
 
 

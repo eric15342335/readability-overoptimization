@@ -213,3 +213,47 @@ def test_score_stops_when_the_key_disagrees_with_the_verdict_files(tmp_path: Pat
     (out / "export.json").write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match="the key says"):
         hl.score_labels(out / "export.json", out / "key.jsonl", pool)
+
+
+def test_the_entity_check_flags_a_source_entity_that_the_rewrite_drops() -> None:
+    source = "Alice Smith flew from Paris to London in May."
+    assert hl.entity_drop(source, "Alice Smith flew to London in May.")
+    assert not hl.entity_drop(source, "In May, Alice Smith flew from Paris to London.")
+
+
+def test_the_fact_audit_compares_ticks_with_entity_drops_per_side_and_pooled() -> None:
+    # Columns are the trained and the reference rewrite of each of four items.
+    ticks = np.array([[True, False], [True, False], [False, True], [False, False]])
+    drops = np.array([[True, False], [False, False], [True, True], [False, False]])
+    rows = hl.fact_audit_rows(ticks, drops, seed=1)
+    value = {(r["metric"], r["group"]): (r["n"], r["value"]) for r in rows}
+    assert value[("fact_tick_rate_entity_drop", "trained")] == (2, pytest.approx(0.5))
+    assert value[("fact_tick_rate_no_entity_drop", "trained")] == (2, pytest.approx(0.5))
+    assert value[("fact_ticks_without_entity_drop", "trained")] == (2, pytest.approx(0.5))
+    assert value[("fact_tick_rate_entity_drop", "all")] == (3, pytest.approx(2 / 3))
+    assert value[("fact_ticks_without_entity_drop", "all")] == (3, pytest.approx(1 / 3))
+    # Pooled 2 x 2 table: 2 tick-and-drop, 1 tick only, 1 drop only, 4 neither, so
+    # observed agreement 6/8, chance agreement 34/64 and kappa = 7/15.
+    assert value[("fact_entity_kappa", "all")] == (8, pytest.approx(7 / 15))
+    assert [r["group"] for r in hl.fact_audit_rows(ticks, drops, 1, sides=())] == ["all"] * 4
+
+
+def test_score_audits_the_fact_boxes_with_the_given_drop_check(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    key = _key(out)
+    main = [i for i, row in key.items() if "retest_of" not in row]
+    export = [
+        {"data": {"id": i}, "annotations": [_annotation(_answer(key[i], True), ("fact_a",))]}
+        for i in main
+    ]
+    (out / "export.json").write_text(json.dumps(export), encoding="utf-8")
+
+    def drop(_source: str, rewrite: str) -> bool:
+        return rewrite.startswith("trained")
+
+    rows = hl.score_labels(out / "export.json", out / "key.jsonl", pool, drop=drop)
+    value = {(r["metric"], r["group"]): (r["n"], r["value"]) for r in rows}
+    on_a = sum(key[i]["trained_side"] == "A" for i in main) / len(main)
+    assert value[("fact_tick_rate_entity_drop", "trained")] == (len(main), pytest.approx(on_a))
+    n, rate = value[("fact_tick_rate_entity_drop", "reference")]
+    assert n == 0 and math.isnan(rate)
