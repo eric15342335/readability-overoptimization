@@ -86,7 +86,8 @@ max-args = 7
 max-positional-args = 7
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN", "PLR2004"]
+# D: test names say what they check. ANN401: fakes and verl tokenizers stand in for untyped objects.
+"tests/**" = ["D", "ANN401"]
 
 [tool.mypy]
 strict = true
