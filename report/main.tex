@@ -52,12 +52,6 @@
   coltitle=black,
   colbacktitle=black!8
 }
-% Paths used inside captions (\path is fragile in moving arguments).
-\urldef{\PathTestTables}\path{results/summary/table-test*.csv}
-\urldef{\PathFits}\path{results/summary/fit-*.jsonl}
-\urldef{\PathProbeSummary}\path{results/summary/probe-summary.csv}
-\urldef{\PathProbeMedians}\path{probe-medians.csv}
-\urldef{\PathJudgeAgreement}\path{results/summary/judge-agreement.csv}
 % Every table is set at 8 pt (acl.sty makes \footnotesize 9 pt and \scriptsize 7 pt).
 \newcommand{\tablesize}{\fontsize{8}{9.5}\selectfont}
 \graphicspath{{figures/}}
@@ -268,7 +262,7 @@ Across all four level-2 seeds, test quality is reliably positive at step thirty,
 Adding embedding similarity or length checks gives no consistent further gain.
 
 Every checked run turns negative by step one hundred and collapses by the end of training (Table~\ref{tab:test_results}).
-Our check audit (\path{results/summary/guard_audit.csv}) shows dev quality turns negative while $89$--$99\%$ of rewrites still pass both similarity and length checks.
+Our check audit shows dev quality turns negative while $89$--$99\%$ of rewrites still pass both similarity and length checks.
 Even late test rewrites that pass those checks score $-4.14$ because the policy preserves named entities while shattering prose into repetitive micro-sentences (Appendix~\ref{app:examples}).
 
 \paragraph{KL regularization.}
@@ -296,7 +290,7 @@ Because the rubric starts near its ceiling ($8.2$--$8.8$ out of ten), it avoids 
     Human vs.\ GLM (blind) & 150 & \multicolumn{2}{c}{\PENDING{\%, $\kappa$}} & --- \\
     \bottomrule
   \end{tabular}
-  \caption{Cross-judge agreement is high on 37 scored test checkpoints; full coverage and blind human validation are pending. Source: \PathJudgeAgreement{}.}
+  \caption{Cross-judge agreement is high on 37 scored test checkpoints; full coverage and blind human validation are pending.}
   \label{tab:judge_validation}
 \end{table}
 
@@ -320,7 +314,7 @@ Unprompted GLM writes densely at median FKGL $14.26$, matching the motivating ob
 Asked for grades six through twelve, GLM tracks the target closely (slope $0.88$), whereas the starting model and all four RL checkpoints collapse onto grades five through seven (slopes $0.03$--$0.16$).
 
 Wikipedia RL shifts unprompted chat readability only slightly below the starting model while leaving grade control flat (Table~\ref{tab:probe_full}).
-On the held-out Wikipedia test set, zero-shot GLM-5.3-Flash teacher rewrites reach mean FKGL $6.23$ versus $9.74$ for the starting model (\path{results/summary/teacher-fkgl.csv}); their \texttt{qwen3.8-flash} win score against the starting model is \PENDING{qwen verdict on teacher rewrites}.
+On the held-out Wikipedia test set, zero-shot GLM-5.3-Flash teacher rewrites reach mean FKGL $6.23$ versus $9.74$ for the starting model; their \texttt{qwen3.8-flash} win score against the starting model is \PENDING{qwen verdict on teacher rewrites}.
 
 \section{Discussion and Iteration}
 
@@ -369,10 +363,10 @@ Training ran at $\sim$14\,s/step with 4 concurrent runs ($\sim$1.5 card-hours pe
 Estimated cluster totals are $\sim$45 card-hours for the 30 main runs and $\sim$120 card-hours for 940 dev scorings.
 Hosted-API judging processed 52,930 GLM-5.3-Flash verdict rows (two calls per row) at $\sim$1.25 calls/s.
 Model checkpoints ($\sim$6.8\,GB each) are not released.
-All summary tables, curve fits, audit outputs, and probe summaries are released in the repository under \path{results/summary/} (\path{table-*.csv}, \path{fit-*.jsonl}, \path{guard_audit.csv}, \path{split-criterion.csv}, \path{judge-agreement.csv}, \path{probe-summary.csv}, \path{probe-medians.csv}, \path{teacher-fkgl.csv}); code lives under \path{src/} and \path{scripts/}, and the pre-committed test manifest is \path{.planning/2026-11-22-fkgl-overoptimization/test_manifest.txt}.
+The code, the pre-committed test manifest, and all summary tables, curve fits, audit outputs, and probe summaries are released in the repository; the summaries are under \path{results/summary/}.
 
 \paragraph{Protocol disclosures.}
-(1)~An initial 2026-12-01 pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG} in \path{scripts/cluster/provision.sh}).
+(1)~An initial 2026-12-01 pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG}).
 (2)~The fixed $\pi_0$ test reference sample was generated on 2026-12-01 before finalizing the single-use test rule; no statistic was inspected prior to test scoring.
 (3)~The $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot sample whose raw file was not kept; the fixed dev judging reference is an independent later sample.
 (4)~Deviations from prior documents: the Week-7 proposal specified LoRA, TRL, and Gemma~4 (31B) as judge; the Week-12 update switched to GLM + DeepSeek-V4-Flash and a Qwen3-8B rubric; final runs used \texttt{verl}, full fine-tuning, Gemma~4 26B-A4B as the rubric reward, and \texttt{qwen3.8-flash} as the second judge.
@@ -540,7 +534,7 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
     AI-judge (Gemma~4) & s2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
     \bottomrule
   \end{tabular}
-  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint; source: \PathTestTables{}). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
+  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
   \label{tab:test_full_cis}
 \end{table*}
 
@@ -566,7 +560,7 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
     AI-judge (2 seeds, 10 pts) & \texttt{hinge} & 2.18 & {---} & 0.175 \\
     \bottomrule
   \end{tabular}
-  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs from \PathFits{}. Only checked runs and the AI-judge exhibit interior peaks.}
+  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs. Only checked runs and the AI-judge exhibit interior peaks.}
   \label{tab:curve_fits}
 \end{table*}
 
@@ -588,7 +582,7 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
     GLM-5.3-Flash & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
     \bottomrule
   \end{tabular}
-  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts (sources: \PathProbeSummary{} and \PathProbeMedians{}). Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$).}
+  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts. Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$).}
   \label{tab:probe_full}
 \end{table*}
 
