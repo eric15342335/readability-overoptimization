@@ -17,9 +17,7 @@ from typing import Any
 
 import pymupdf
 
-# --------------------------------------------------------------------------------------------
 # Lists and limits the author may edit
-# --------------------------------------------------------------------------------------------
 
 STUDENT_ID = "23340240063"
 AFFILIATION = "Fudan University"
@@ -79,7 +77,7 @@ LINKED_NAMES = [
 
 # Proper names written with an en dash; any other word--word dash fails.
 ALLOWED_DASH_NAMES = ["Flesch--Kincaid"]
-# Allowed dash patterns, stated explicitly:
+# Allowed dash patterns:
 #   1. number ranges: 2--5, $1.5$--$1.9$, 80--87\%, 0.0--0.5\%, steps 1--10;
 #   2. the proper names in ALLOWED_DASH_NAMES;
 #   3. an empty table cell written as --- or {---} inside a tabular.
@@ -118,9 +116,7 @@ SANS_FONT = re.compile(
     r"opensans|roboto|lato|fira ?sans|noto ?sans|segoe|calibri|verdana"
 )
 
-# --------------------------------------------------------------------------------------------
 # Results and the check registry
-# --------------------------------------------------------------------------------------------
 
 
 @dataclass
@@ -166,9 +162,7 @@ def ok(name: str, evidence: str = "") -> Result:
     return Result("PASS", name, "", evidence)
 
 
-# --------------------------------------------------------------------------------------------
 # LaTeX source helpers
-# --------------------------------------------------------------------------------------------
 
 
 def strip_comments(tex: str) -> str:
@@ -246,9 +240,7 @@ def letter_words(s: str) -> list[str]:
     return re.findall(r"[a-z]+", s)
 
 
-# --------------------------------------------------------------------------------------------
 # PDF helpers
-# --------------------------------------------------------------------------------------------
 
 
 @dataclass
@@ -321,11 +313,6 @@ def is_heading(ln: Line) -> bool:
         and "Medi" in "".join(set(ln.fonts))
         and bool(re.match(r"^(?:\d+|[A-H])\s+[A-Z]", ln.text.strip()))
     )
-
-
-# --------------------------------------------------------------------------------------------
-# Context
-# --------------------------------------------------------------------------------------------
 
 
 @dataclass

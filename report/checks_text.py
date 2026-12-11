@@ -40,9 +40,7 @@ from checklib import (
 )
 from checks_layout import table_region
 
-# --------------------------------------------------------------------------------------------
-# Checks: prose
-# --------------------------------------------------------------------------------------------
+# Prose
 
 
 @check()
@@ -291,9 +289,7 @@ def links_first_mention(ctx: Ctx) -> list[Result]:
     return [*out, ok(name, f"linked at first mention: {linked}")]
 
 
-# --------------------------------------------------------------------------------------------
-# Checks: private paths and file names
-# --------------------------------------------------------------------------------------------
+# Private paths and file names
 
 
 def private_hits(text: str) -> list[str]:
@@ -368,9 +364,7 @@ def file_names_in_text(ctx: Ctx) -> list[Result]:
     ]
 
 
-# --------------------------------------------------------------------------------------------
-# Checks: build log and bibliography
-# --------------------------------------------------------------------------------------------
+# Build log and bibliography
 
 
 @check()
@@ -440,9 +434,7 @@ def pending(ctx: Ctx) -> list[Result]:
     return [Result("INFO", "pending", "", f"{src} \\PENDING in source; in PDF: {pages}")]
 
 
-# --------------------------------------------------------------------------------------------
-# Checks: structure required by the author
-# --------------------------------------------------------------------------------------------
+# Structure required by the author
 
 
 def list_spans(ctx: Ctx) -> list[tuple[int, int]]:
@@ -514,9 +506,7 @@ def environment_table(ctx: Ctx) -> list[Result]:
     return [bad(name, "", "no table whose caption names the environment or hardware")]
 
 
-# --------------------------------------------------------------------------------------------
-# Checks: command boxes
-# --------------------------------------------------------------------------------------------
+# Command boxes
 
 
 def shell_events(raw: str) -> list[tuple[int, str, str]]:

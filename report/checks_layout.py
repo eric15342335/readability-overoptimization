@@ -35,9 +35,7 @@ from checklib import (
     ok,
 )
 
-# --------------------------------------------------------------------------------------------
-# Checks: layout
-# --------------------------------------------------------------------------------------------
+# Pages and floats
 
 
 @check()
@@ -227,9 +225,7 @@ def float_near_mention(ctx: Ctx) -> list[Result]:
     return out or [ok(name, "every main-text float is on its first-mention page or the next")]
 
 
-# --------------------------------------------------------------------------------------------
-# Checks: tables
-# --------------------------------------------------------------------------------------------
+# Tables
 
 
 @dataclass
@@ -384,9 +380,7 @@ def tables_booktabs(ctx: Ctx) -> list[Result]:
     return out or [ok(name, "no \\hline, |, \\resizebox or \\scalebox")]
 
 
-# --------------------------------------------------------------------------------------------
-# Checks: figures and fonts
-# --------------------------------------------------------------------------------------------
+# Figures and fonts
 
 
 def figure_text(page: pymupdf.Page) -> tuple[Counter[float], set[str]]:

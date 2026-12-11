@@ -32,11 +32,6 @@ from checklib import CHECKS, Ctx, Result
 CHECK_MODULES = (checks_layout, checks_text)  # importing them registers their checks
 
 
-# --------------------------------------------------------------------------------------------
-# Runner
-# --------------------------------------------------------------------------------------------
-
-
 def run_checks(ctx: Ctx, warn: str) -> int:
     """Run every check, print the results, and return the exit code."""
     counts: Counter[str] = Counter()
