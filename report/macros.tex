@@ -1,0 +1,77 @@
+% macros.tex: shared names, links and symbols for the report, so every section spells them the same
+% way. main.tex inputs this file after acl.sty, which loads hyperref (dark-blue link text, no boxes).
+% Usage rules and the full table: .scratch/report/macros-guide.md.
+
+\usepackage{xspace}
+
+% \reportname{<key>}{<url>}{<printed name>} defines three commands:
+%   \<key>      the name in monospace, linked to <url> (first mention in a section group)
+%   \<key>name  the same name in monospace, no link (later mentions, tables, headings)
+%   \<key>fn    a footnote that prints <url>, for a reader of the printed copy
+% In PDF bookmarks (section titles) \<key> and \<key>name become the plain name and a space.
+\NewDocumentCommand{\reportname}{m m m}{%
+  \expandafter\NewDocumentCommand\csname #1\endcsname{}{\href{#2}{\texttt{#3}}\xspace}%
+  \expandafter\NewDocumentCommand\csname #1name\endcsname{}{\texttt{#3}\xspace}%
+  \expandafter\NewDocumentCommand\csname #1fn\endcsname{}{%
+    \footnote{\expandafter\url\expandafter{#2}}\xspace}%
+  \pdfstringdefDisableCommands{%
+    \expandafter\def\csname #1\endcsname{#3 }%
+    \expandafter\def\csname #1name\endcsname{#3 }%
+  }%
+}
+
+% Code repository. The repository name is not confirmed yet; change it here only.
+\newcommand{\repourl}{https://github.com/eric15342335/readability-overoptimization}
+\reportname{repo}{\repourl}{readability-overoptimization}
+
+% Models (ModelScope first; Hugging Face only where ModelScope has no copy).
+\reportname{qwenpolicy}{https://modelscope.cn/models/Qwen/Qwen3-1.7B}{Qwen3-1.7B}
+\reportname{glmjudge}{https://modelscope.cn/models/ZhipuAI/GLM-5.3-Flash}{GLM-5.3-Flash}
+% The API model qwen3.8-flash has no ModelScope page; its open weights are Qwen3.8-Flash-Next.
+\reportname{qwenjudge}{https://modelscope.cn/models/Qwen/Qwen3.8-Flash-Next}{qwen3.8-flash}
+\reportname{gemmajudge}{https://modelscope.cn/models/google/gemma-4-26B-A4B-it}{Gemma~4 26B-A4B}
+\reportname{gte}{https://modelscope.cn/models/iic/gte-modernbert-base}{gte-modernbert-base}
+% The full ID (too wide for a column) is DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary.
+\reportname{nlimodel}{https://huggingface.co/MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary}{DeBERTa-v3-xsmall}
+\reportname{spacymodel}{https://github.com/explosion/spacy-models/releases/tag/en_core_web_sm-3.8.0}{en\_core\_web\_sm}
+
+% Datasets.
+\reportname{wikipedia}{https://modelscope.cn/datasets/wikimedia/wikipedia}{wikimedia/wikipedia}
+\reportname{dolly}{https://modelscope.cn/datasets/AI-ModelScope/databricks-dolly-15k}{Dolly-15k}
+\reportname{cmudict}{https://github.com/cmusphinx/cmudict}{CMUdict}
+
+% Libraries and tools.
+\reportname{verl}{https://github.com/verl-project/verl}{verl}
+\reportname{verlmetax}{https://github.com/MetaX-MACA/verl-metax}{verl-metax}
+\reportname{vllm}{https://github.com/vllm-project/vllm}{vLLM}
+\reportname{vllmmetax}{https://github.com/MetaX-MACA/vLLM-metax}{vLLM-metax}
+\reportname{pytorch}{https://pytorch.org/}{PyTorch}
+\reportname{torchao}{https://github.com/pytorch/ao}{torchao}
+\reportname{transformers}{https://github.com/huggingface/transformers}{Transformers}
+\reportname{peft}{https://github.com/huggingface/peft}{PEFT}
+\reportname{hfdatasets}{https://github.com/huggingface/datasets}{Datasets}
+\reportname{sentencetransformers}{https://github.com/huggingface/sentence-transformers}{sentence-transformers}
+\reportname{textstat}{https://github.com/textstat/textstat}{textstat}
+\reportname{nltk}{https://www.nltk.org/}{NLTK}
+\reportname{spacy}{https://spacy.io/}{spaCy}
+\reportname{openaisdk}{https://github.com/openai/openai-python}{openai}
+\reportname{ray}{https://github.com/ray-project/ray}{Ray}
+\reportname{zeromq}{https://zeromq.org/}{ZeroMQ}
+\reportname{numpy}{https://numpy.org/}{NumPy}
+\reportname{scipy}{https://scipy.org/}{SciPy}
+\reportname{matplotlib}{https://matplotlib.org/}{Matplotlib}
+\reportname{uv}{https://docs.astral.sh/uv/}{uv}
+\reportname{labelstudio}{https://labelstud.io/}{Label Studio}
+
+% Symbols that drifted between sections (sweep.md section 1, T5, T8, T17, T39).
+\NewDocumentCommand{\G}{}{\ensuremath{G}\xspace}                 % judged quality
+\NewDocumentCommand{\winrate}{}{\ensuremath{\sigma(G)}\xspace}  % win rate from G
+\NewDocumentCommand{\pizero}{}{\ensuremath{\pi_0}\xspace}       % starting model, in math only
+\NewDocumentCommand{\KL}{}{\ensuremath{\mathrm{KL}}\xspace}
+\NewDocumentCommand{\spearman}{}{\ensuremath{\rho}\xspace}      % Spearman's rho
+% Bound of G with the +0.5 correction: ln(601) on 300 test pairs, ln(201) on 100 dev pairs.
+\newcommand{\Gboundtest}{6.40}
+\newcommand{\Gbounddev}{5.30}
+\pdfstringdefDisableCommands{%
+  \def\G{G }\def\winrate{sigma(G) }\def\pizero{pi0 }\def\KL{KL }\def\spearman{rho }%
+}
