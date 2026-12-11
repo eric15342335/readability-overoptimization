@@ -2,7 +2,7 @@
 \label{sec:related}
 
 \paragraph{Reward over-optimization.}
-\citet{gao2023scaling} fitted the gold reward as $d(\alpha - \beta d)$ under best-of-$n$ and $d(\alpha - \beta \ln d)$ under RL, with $d = \sqrt{\KL}$ and fitted constants $\alpha, \beta$.
+\citet{gao2023scaling} fitted the gold reward as $d(a - b d)$ under best-of-$n$ and $d(a - b \ln d)$ under RL, with $d = \sqrt{\KL}$ and fitted constants $a, b$.
 Reward-model ensembles reduce this over-optimization \cite{coste2024reward}.
 In dialogue generation, \citet{moskovitz2024confronting} found that held-out scores rise and then fall when one component reward (such as METEOR) is optimized alone.
 
@@ -26,4 +26,4 @@ Our 1.7B models also do not follow requested grades (Section~\ref{sec:probes}).
 Pairwise LLM judges show position bias \cite{zheng2023judging}, length bias \cite{dubois2024length}, and self-preference \cite{panickssery2024llm}.
 We therefore judge both presentation orders and add a second judge.
 In direct RL from AI feedback (d-RLAIF), an LLM's 1 to 10 rating is the reward \cite{lee2024rlaif}, as in our LLM-judge reward.
-\citet{agrawal-carpuat-2024-text} argue that reading comprehension tests meaning preservation better.
+\citet{agrawal-carpuat-2024-text} argue that reading comprehension tests meaning preservation more directly than current evaluations.
