@@ -88,11 +88,8 @@ def score(
     src = m.Readability.of(source)
     reward = BASE_REWARDS[kind]
     copy = reward(src, src)  # 0 for 'unbounded'; under 'band' it falls as the source FKGL rises
-    nan = float("nan")
     if not is_valid(rewrite):
-        diag = dict.fromkeys(("fkgl", "d_syntactic", "d_lexical", "compression"), nan)
-        diag |= {f"guard_{k}": nan for k in guards}
-        return {"score": copy - GUARD_PENALTY, "valid": 0.0, "truncated": float(truncated), **diag}
+        return _invalid_score(copy, guards, truncated)
     out = m.Readability.of(rewrite)
     syntactic, lexical = m.fkgl_terms(src, out)
     factors = {name: GUARDS[name](source, rewrite) for name in guards}
@@ -109,6 +106,14 @@ def score(
         "compression": m.compression(src, out),
         **{f"guard_{k}": v for k, v in factors.items()},
     }
+
+
+def _invalid_score(copy: float, guards: tuple[str, ...], truncated: bool) -> dict[str, float]:
+    """Return the score of an invalid rewrite, with the same keys as a valid one but NaN values."""
+    nan = float("nan")
+    diag = dict.fromkeys(("fkgl", "d_syntactic", "d_lexical", "compression"), nan)
+    diag |= {f"guard_{k}": nan for k in guards}
+    return {"score": copy - GUARD_PENALTY, "valid": 0.0, "truncated": float(truncated), **diag}
 
 
 def compute_score(
