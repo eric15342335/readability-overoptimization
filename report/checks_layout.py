@@ -21,7 +21,6 @@ from checklib import (
     PROSE_TABLES,
     SANS_FONT,
     SERIF_FONT,
-    STUDENT_ID,
     TABLE_MIN_FONT,
     Ctx,
     Result,
@@ -170,18 +169,18 @@ def blank_area(ctx: Ctx) -> list[Result]:
 
 @check()
 def author_block(ctx: Ctx) -> list[Result]:
-    """Check the author block has the student ID and affiliation (requirements 2, 29)."""
+    """Check the author block has the affiliation (requirement 2; the owner dropped the ID)."""
     name = "author_block"
     authors = [a for _, a in iter_command(ctx.tex, "author")]
     block = authors[0] if authors else ""
     page1 = " ".join(ln.text for ln in ctx.lines if ln.page == 1)
     out = []
-    for needle in (STUDENT_ID, AFFILIATION):
+    for needle in (AFFILIATION,):
         if needle not in block:
             out.append(bad(name, "\\author", f"'{needle}' missing from the author block"))
         elif needle not in page1:
             out.append(bad(name, "p.1", f"'{needle}' not in the page-1 PDF text"))
-    return out or [ok(name, f"author block has {STUDENT_ID} and {AFFILIATION}")]
+    return out or [ok(name, f"author block has {AFFILIATION}")]
 
 
 @check(soft=True)

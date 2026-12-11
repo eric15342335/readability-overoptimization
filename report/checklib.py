@@ -19,7 +19,6 @@ import pymupdf
 
 # Lists and limits the author may edit
 
-STUDENT_ID = "23340240063"
 AFFILIATION = "Fudan University"
 MAIN_TEXT_LAST_PAGE = 6
 BLANK_AREA_LIMIT = 0.25  # largest blank region as a fraction of the text area
