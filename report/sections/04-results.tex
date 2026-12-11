@@ -58,7 +58,7 @@ Its FKGL ends 1.5 to 2.1 grades below the starting model's.
 \subsection{Evaluation Reliability}
 \label{sec:reliability}
 
-Because every result rests on one judge, we repeat the test-set judging with \qwenjudge, an API model from another vendor (Table~\ref{tab:judge_validation} in Appendix~\ref{app:tables}).
+Because every result rests on one judge, we repeat the test-set judging with \qwenjudge, a model from another vendor (Table~\ref{tab:judge_validation} in Appendix~\ref{app:tables}).
 On the 41 test checkpoints both have scored, the two judges rank checkpoints almost identically (Spearman's $\rho = 0.992$) and agree on 84.3\% of verdicts.
 
 The second judge shares the starting model's Qwen family, and a judge may favour text from its own family, as LLM evaluators favour their own outputs \cite{panickssery2024llm}; so it serves only as a sensitivity check; its win rates for trained rewrites are 0.6 percentage points lower on average.

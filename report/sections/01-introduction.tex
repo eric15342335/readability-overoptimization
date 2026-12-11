@@ -8,7 +8,7 @@
 \end{figure}
 
 Our goal is clearer communication between large language models (LLMs) and their readers, many of whom read English as a second language.
-Default LLM answers are dense: asked open questions with no target grade, a large hosted LLM writes at a median Flesch-Kincaid grade of 14.26, about second-year university text (Section~\ref{sec:probes}).
+Default LLM answers are dense: asked open questions with no target grade, a large LLM writes at a median Flesch-Kincaid grade of 14.26, about second-year university text (Section~\ref{sec:probes}).
 
 We first addressed this with an agent skill of our own: after the assistant drafts a reply, it computes the draft's grade level and revises until the score is below grade 10 (first-year undergraduate).
 A grade formula is only one cheap measure of a readable reply; it cannot see whether a reply leads with what the reader needs or leaves out needless detail.

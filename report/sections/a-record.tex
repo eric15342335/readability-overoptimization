@@ -125,7 +125,7 @@ Table~\ref{tab:deviations} lists the design changes from the proposal through th
     Formula rewards & FKGL reduction & adds the grade-6 target & as in week 12 \\
     Guardrail penalty & multiplicative & subtractive & subtractive, added cumulatively (levels 1 to 4) \\
     LLM-judge reward & none & Qwen3-8B rubric & \gemmajudgename rubric \\
-    Judges & Gemma~4 31B, run locally & DeepSeek-V4-Flash, \glmjudgename & \glmjudgename, \qwenjudgename by API \\
+    Judges & Gemma~4 31B, run locally & DeepSeek-V4-Flash, \glmjudgename & \glmjudgename, \qwenjudgename, self-hosted \\
     Human labels & 150 pairs & 150 pairs & \PENDING{human labels} \\
     Hardware & one RTX 3090 & MetaX C550, Alibaba PPU & MetaX C550 nodes \\
     \bottomrule
@@ -135,7 +135,7 @@ Table~\ref{tab:deviations} lists the design changes from the proposal through th
 \end{table*}
 
 \paragraph{Compute resources.}
-Table~\ref{tab:compute} gives the GPU and API time a full rerun costs, and Table~\ref{tab:environment} the hardware and software.
+Table~\ref{tab:compute} gives the GPU and judge time a full rerun costs, and Table~\ref{tab:environment} the hardware and software.
 
 \begin{table}[!ht]
   \centering
@@ -156,7 +156,7 @@ Table~\ref{tab:compute} gives the GPU and API time a full rerun costs, and Table
     Primary judge, wall-clock time$^{*}$ & 24 hours \\
     \bottomrule
   \end{tabular}
-  \caption{Compute of the study. Per-item times were measured with 4 runs at once on one node; a run's time is 300 steps at 14 s plus validation and checkpoint saves. $^{*}$Estimates from those rates; the LLM-judge and additional-seed runs were not timed. Each judgment is 2 API calls, at about 1.25 calls per second; the total includes pilot judging.}
+  \caption{Compute of the study. Per-item times were measured with 4 runs at once on one node; a run's time is 300 steps at 14 s plus validation and checkpoint saves. $^{*}$Estimates from those rates; the LLM-judge and additional-seed runs were not timed. Each judgment is 2 judge calls, at about 1.25 calls per second; the total includes pilot judging.}
   \label{tab:compute}
 \end{table}
 
@@ -174,6 +174,7 @@ Table~\ref{tab:compute} gives the GPU and API time a full rerun costs, and Table
     Runs per GPU & one; up to 4 runs at once \\
     Scoring GPUs & the same node, then a second C550 node with 4 GPUs \\
     Host memory & 1,502\,GB on the 8-GPU node \\
+    Judge serving & both evaluation judges self-hosted on 8 MetaX C550 GPUs: W8A8 INT8 weights, \sglang, OpenAI-compatible endpoint \\
     \midrule
     \multicolumn{2}{@{}l}{\textit{Software on the GPU node}} \\
     Container image & \texttt{metax-verl-0.9.0-maca3.8.0.9-torch2.10-py312-ubuntu24.04-amd64}, the public MetaX image \\
@@ -192,13 +193,13 @@ Table~\ref{tab:compute} gives the GPU and API time a full rerun costs, and Table
     Similarity guardrail & \gte (CPU, float32) \\
     Entity guardrail & \spacymodel 3.8.0 \\
     Omission check (NLI), dropped & \nlimodel \\
-    Primary judge & \texttt{glm-5.3-flash} (\glmjudge) by API: reasoning effort max, temperature 0, 16,384 tokens \\
-    Second judge & \qwenjudgename by API: no reasoning setting, temperature 0, 16,384 tokens \\
-    Second judge, open weights & \href{https://modelscope.cn/models/Qwen/Qwen3.8-Flash-Next}{\texttt{Qwen3.8-Flash-Next}}, the open release that the \qwenjudgename links point to \\
+    Primary judge & \glmjudge, served as \texttt{glm-5.3-flash}: reasoning effort max, temperature 0, 16,384 tokens \\
+    Second judge & \qwenjudgename: no reasoning setting, temperature 0, 16,384 tokens \\
+    Second judge, open weights & \href{https://modelscope.cn/models/Qwen/Qwen3.8-Flash-Next}{\texttt{Qwen3.8-Flash-Next}}, the open-weights release of the same model \\
     \midrule
     \multicolumn{2}{@{}l}{\textit{Software on the PC}} \\
     Environment & Python 3.12, \uv \\
-    Judge and API client & \openaisdk 3.57.0 \\
+    Judge client & \openaisdk 3.57.0 \\
     Statistics & \numpy 2.5.5, \scipy 1.18.1 \\
     Plotting & \matplotlib 3.11.2 \\
     Text statistics & \textstatname 0.7.13, \spacyname 3.8.18 \\
@@ -229,7 +230,7 @@ git clone --recurse-submodules $REPO_URL \
   readability && cd readability
 uv sync --no-group local-gpu  # CPU-only PC
 uv run pytest
-cp .env.example .env  # judge API key and URL
+cp .env.example .env  # judge URL and key
 \end{cmdbox}
 
 \begin{cmdbox}[2. PC: data splits, models and node inputs]
