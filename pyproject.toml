@@ -30,6 +30,7 @@ models = [
 
 [project.scripts]
 readability-overoptimization = "readability_overoptimization.cli:main"
+judgectl = "readability_overoptimization.throttle:main"  # live control of a judge run
 
 [dependency-groups]
 dev = [

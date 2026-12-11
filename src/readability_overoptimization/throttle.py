@@ -5,7 +5,7 @@ pool size is the ceiling. A limit of 0, or a pause, starts no new call and lets 
 finish. A drain does the same for good: waiting calls raise ``DrainedError`` and the run exits with
 ``DRAINED``. ``Climber`` can move the limit on its own. ``controls`` serves the throttle on
 127.0.0.1 (``GET /stats``; ``POST /pause``, ``/resume``, ``/drain``, ``/limit {"n": N}``) and
-turns the first Ctrl+C or SIGTERM into a drain; ``ctl`` is the matching client.
+turns the first Ctrl+C or SIGTERM into a drain; ``main`` is the ``judgectl`` client.
 """
 
 from __future__ import annotations
@@ -456,3 +456,16 @@ def ctl(args: argparse.Namespace) -> None:
         raise SystemExit(f"judgectl: {err.read().decode()}") from err
     except URLError as err:
         raise SystemExit(f"judgectl: no judge on port {args.port} ({err.reason})") from err
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Run ``judgectl``; it imports only this module, so it starts in about a second."""
+    p = argparse.ArgumentParser(prog="judgectl", description="control a judge run live")
+    p.add_argument("command", choices=("stats", "pause", "resume", "limit", "drain"))
+    p.add_argument("n", type=int, nargs="?", help="the new limit, for limit")
+    p.add_argument("--port", type=int, default=8765, help="the judge's --control-port")
+    ctl(p.parse_args(argv))
+
+
+if __name__ == "__main__":
+    main()

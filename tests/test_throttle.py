@@ -3,7 +3,6 @@
 # pylint: disable=missing-function-docstring,protected-access  # _congestion: the error rule
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import random
@@ -258,7 +257,7 @@ def test_endpoint_and_judgectl_control_the_throttle(capsys: pytest.CaptureFixtur
     port = server.server_port
 
     def ctl(command: str, n: int | None = None) -> dict[str, object]:
-        throttle.ctl(argparse.Namespace(command=command, n=n, port=port))
+        throttle.main([command, *([str(n)] if n is not None else []), "--port", str(port)])
         out: dict[str, object] = json.loads(capsys.readouterr().out)
         return out
 

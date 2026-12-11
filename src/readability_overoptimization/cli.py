@@ -474,10 +474,8 @@ def fit(args: argparse.Namespace) -> None:
     analysis.fit(args)
 
 
-def _add_control_parsers(
-    sub: argparse._SubParsersAction[argparse.ArgumentParser], j: argparse.ArgumentParser
-) -> None:
-    """Add the live-control options of ``judge`` and the ``judgectl`` subcommand."""
+def _add_control_options(j: argparse.ArgumentParser) -> None:
+    """Add the live-control options of ``judge``; the ``judgectl`` script is the client."""
     j.add_argument("--control-port", type=int, help="serve live controls on 127.0.0.1:PORT")
     j.add_argument(
         "--adaptive",
@@ -487,11 +485,6 @@ def _add_control_parsers(
     j.add_argument(
         "--initial", type=int, help="first limit when live (default: 32 adaptive, else --workers)"
     )
-    c = sub.add_parser("judgectl", help="control a running judge started with --control-port")
-    c.add_argument("command", choices=("stats", "pause", "resume", "limit", "drain"))
-    c.add_argument("n", type=int, nargs="?", help="the new limit, for limit")
-    c.add_argument("--port", type=int, default=8765)
-    c.set_defaults(func=throttle.ctl)
 
 
 def _add_analysis_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -606,7 +599,7 @@ def main(argv: list[str] | None = None) -> None:
     j.add_argument("rewrites", type=Path)
     j.set_defaults(func=judge)
 
-    _add_control_parsers(sub, j)
+    _add_control_options(j)
     _add_analysis_parsers(sub)
 
     args = p.parse_args(argv)
