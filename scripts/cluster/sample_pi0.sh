@@ -3,7 +3,7 @@
 #   bash scripts/cluster/sample_pi0.sh PROFILE <device> <port> <data.parquet> <n> <limit|-> \
 #       </absolute/out.jsonl>
 # See docs/cluster.md#sample-the-starting-model for the recorded baseline calls and GPU_MEM_UTIL.
-set -uo pipefail
+set -euo pipefail
 profile=${1:?pass a profile, for example configs/cluster/metax_c550.env}
 device=${2:?pass a device index}
 port=${3:?pass a port, for example 8100}
@@ -29,7 +29,7 @@ python3 -m vllm.entrypoints.openai.api_server \
 server=$!
 # INT and TERM exit, and the exit trap then stops the server and waits until it has released the
 # card and the port.
-trap 'kill "$server" 2> /dev/null; wait "$server"' EXIT
+trap 'kill "$server" 2> /dev/null || true; wait "$server" || true' EXIT
 trap 'exit 1' INT TERM
 wait_until_ready "$port" "$server" "$WORK/logs/server-$port.log" || exit 1
 args=(--base-url "http://127.0.0.1:$port/v1" --model pi0 --data "$data" --n "$n" --out "$out")

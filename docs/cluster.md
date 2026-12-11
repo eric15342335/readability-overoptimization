@@ -491,7 +491,8 @@ Samples from the untrained policy (pi_0) on one card, for a baseline or a best-o
 - `GPU_MEM_UTIL` comes from the caller's environment, else from the profile (0.3, its share when the
   card is shared). Pass `GPU_MEM_UTIL=0.8` when this job has the card to itself.
 - The server log is `$WORK/logs/server-<port>.log`.
-- The script runs with `set -uo pipefail` (no `-e`) and handles its own failures (`|| exit 1`).
+- The script runs with `set -euo pipefail`. The exit trap ends with `|| true`, so stopping the
+  server does not replace the script's own exit status.
 - Stopping: see [Conventions](#conventions). The exit trap stops the server when the script ends,
   fails, gets Ctrl-C, or its process group is killed.
 - The three baselines, as recorded in this script's header, with `$R` as `$RESULTS_DIR`:
