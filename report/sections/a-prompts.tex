@@ -145,10 +145,10 @@ The length guardrail penalizes such outputs.
 
 \paragraph{Judge and KL checks.}
 \label{app:checks}
-The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every judgment parsed.
+The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every one of its judgments in the study parsed.
 The self-comparison baseline, a second starting-model sample judged against the reference rewrite, gives $G = +0.22$ on 100 dev pairs and $-0.04$ on 300 test pairs.
 Its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band: $[-0.14, +0.57]$ on dev and $[-0.24, +0.15]$ on test.
-KL from the starting model is a Monte Carlo sum of token log-probability ratios over sampled rewrites; both models score them by teacher forcing.
+KL from the starting model is a Monte Carlo estimate: the mean over sampled rewrites of each rewrite's summed token log-probability ratios, with both models scoring the rewrite by teacher forcing.
 KL is zero for the starting model against itself.
 
 \section{Full Result Tables}
@@ -290,7 +290,7 @@ At the end of training on test, rewrites that pass both guardrails score from $-
 \paragraph{Curve fits.}
 We fit judged quality \G on dev against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
 We compare \citeposs{gao2023scaling} best-of-$n$ and RL forms with a piecewise-linear (hinge) form.
-Each fit uses least squares, and every form is zero at $d = 0$, where the policy is the starting model:
+Each fit uses least squares, and every form is zero at $d = 0$ (the RL form as a limit), where the policy is the starting model:
 \begin{align*}
   \text{best-of-}n\text{:} \quad \G &= d\,(a - b\,d) \\
   \text{RL:} \quad \G &= d\,(a - b \ln d) \\
