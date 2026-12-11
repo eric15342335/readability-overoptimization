@@ -73,6 +73,8 @@ uv run --group docs zensical serve
 
 ## More
 
+- [Cluster and shell scripts](cluster.md): how to run every script, with the reasons and
+  caveats
 - [README](https://github.com/eric15342335/readability-overoptimization/blob/main/README.md):
   layout and the cluster run steps
 - [AGENTS.md](https://github.com/eric15342335/readability-overoptimization/blob/main/AGENTS.md):
