@@ -544,7 +544,7 @@ def dev_trajectories(ax_a: Axes) -> None:
     ax_a.annotate(
         "KL falls after collapse",
         xy=(md[-2] + 0.6, mg[-2] - 0.08),
-        xytext=(17.0, -6.25),
+        xytext=(17.5, -5.75),
         color=INK,
         ha="left",
         va="center",
@@ -599,7 +599,7 @@ def test_conditions() -> list[Condition]:
 
 def test_points(ax_b: Axes, conditions: list[Condition]) -> None:
     """Draw (b): each run's test G at steps 30 and 300, jittered within its condition."""
-    jitter = {1: [0.0], 2: [-0.14, 0.14], 4: [-0.18, -0.06, 0.06, 0.18]}
+    jitter = {1: [0.0], 2: [-0.2, 0.2], 4: [-0.36, -0.12, 0.12, 0.36]}
     for x, _, key, runs in conditions:
         st = STYLE[key]
         pairs = [{int(r["step"]): r for r in rows} for rows in runs]
@@ -609,7 +609,7 @@ def test_points(ax_b: Axes, conditions: list[Condition]) -> None:
         wide = len(runs) == 2 and all(close)
         offsets = [-0.33, 0.33] if wide else jitter[len(runs)]
         for off, at, near in zip(offsets, pairs, close, strict=True):
-            nudge = (0.17 if wide else 0.09) if near else 0.0
+            nudge = (0.2 if wide else 0.14) if near else 0.0
             step_pair(ax_b, x + off, nudge, (at[30], at[300]), st)
 
 
