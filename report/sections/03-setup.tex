@@ -6,7 +6,7 @@
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{fig2_trajectories.pdf}
-  \caption{Without guardrails, both FKGL rewards lower judged quality; guardrail levels 2 to 4 improve it briefly. On dev, the LLM-judge reward never falls below the grey noise band. (a)~Thin lines show seeds and thick lines their mean (100 pairs per checkpoint). (b)~Filled and open markers show steps 30 and 300 (300 pairs each), with 95\% CI bars and right-axis \winrate. Dotted lines show $G$'s lower bound.}
+  \caption{Without guardrails, both FKGL rewards lower judged quality; guardrail levels 2 to 4 improve it briefly. (a)~The LLM-judge reward never falls below the grey noise band. The KL-penalty line is the grade-6 target reward; levels 1, 3 and 4 appear only in (b). Thin lines are seeds, thick lines their mean (100 pairs each). (b)~300 pairs per marker; bars are 95\% CIs; the right axis is win rate \winrate.}
   \label{fig:trajectories}
 \end{figure*}
 
