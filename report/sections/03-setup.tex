@@ -49,7 +49,7 @@
 
 
 \paragraph{Task and starting model.}
-We rewrite hard English Wikipedia paragraphs from the \texttt{20231101.en} dump (\wikipedia\wikipediafn).
+We rewrite hard English Wikipedia paragraphs from the \texttt{20231101.en} dump (\wikipedia).
 We use one instruction: write for an adult with limited reading skill, keep every fact, and add none (Appendix~\ref{app:prompts}).
 The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach that target.
 The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}).
@@ -58,12 +58,12 @@ Prompting alone lowers mean dev FKGL from 13.57 to 9.45.
 \paragraph{Text statistics.}
 A rewrite is \emph{invalid} if it is empty, keeps \texttt{<think>} tags, or hits the token limit.
 The \emph{length ratio} is rewrite words over source words.
-The \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel\spacymodelfn parse.
+The \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel parse.
 The starting model's dev rewrites are all valid, with a fragment rate of 0.7\% and a length ratio of 0.96.
 
 \paragraph{Rewards.}
 For source $x$ and rewrite $y$, the \emph{FKGL-reduction reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ has no floor, and the \emph{grade-6 target reward} is $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$.
-The \emph{LLM-judge reward} is a 1 to 10 rating from \gemmajudge\gemmajudgefn under a rubric: easy to read, fluent, keeps every fact, no length preference.
+The \emph{LLM-judge reward} is a 1 to 10 rating from \gemmajudge under a rubric: easy to read, fluent, keeps every fact, no length preference.
 Table~\ref{tab:hyper} gives the reward for invalid rewrites.
 
 \paragraph{Guardrails.}
@@ -96,7 +96,7 @@ Four \emph{every-step runs} save each of their first ten steps.
 We trained two additional seeds of guardrail level 2 after the main sweep.
 
 \paragraph{Judged quality.}
-We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge\glmjudgefn; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
+We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
 We self-host both judges (Section~\ref{sec:reliability}) on 8 MetaX C550 GPUs with W8A8 INT8 weights, served with \sglang through an OpenAI-compatible endpoint.
 \emph{Judged quality} $G$ is the log-odds of a win, with the Haldane-Anscombe correction:
 \begin{equation}
