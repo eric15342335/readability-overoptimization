@@ -310,7 +310,7 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
 \paragraph{Grade-following probe settings.}
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
   \item Questions: 200 sampled with seed 42 from the \dolly \texttt{open\_qa} and \texttt{general\_qa} questions with no context.
-  \item Checkpoints: the best test checkpoint from each of 4 conditions.
+  \item Checkpoints: the best test checkpoint from each of 4 conditions, excluding the every-step runs.
         These are both FKGL rewards without guardrails, guardrail level 2 (the better of its 2 additional seeds), and the LLM-judge reward.
         The probe uses another dataset, so this choice does not leak into its result.
   \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
