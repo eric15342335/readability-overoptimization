@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from fakes import FakeNli, FakeServer
+from fakes import FakeNli, FakeServer, http
 from readability_overoptimization import cli, llm, nli
 from readability_overoptimization import metrics as m
 
@@ -423,6 +423,24 @@ def test_judge_resumes_rows_written_out_of_order(server: FakeServer, tmp_path: P
     out = _rows(verdicts)
     assert [(r["row"], r["source"]) for r in out] == [(1, SOURCES[1]), (0, SOURCES[0])]
     assert len(server.requests) == 2  # both orders for row 0 only
+
+
+def test_judge_skips_a_failing_row_and_resumes_it(server: FakeServer, tmp_path: Path) -> None:
+    def flaky(model: str, prompt: str) -> str:
+        if SOURCES[1] in prompt:
+            raise http.ConnectError("not a socket")  # the client turns it into an API error
+        return _judge_answers(model, prompt)
+
+    server.respond = flaky
+    rewrites = _judge_input(tmp_path, SOURCES)
+    verdicts = tmp_path / "verdicts.jsonl"
+    args = ["judge", "--judge", "u", "fair", "--verdicts", str(verdicts), str(rewrites)]
+    with pytest.raises(SystemExit, match="1 judge calls failed"):
+        cli.main(args)
+    assert [r["row"] for r in _rows(verdicts)] == [0]
+    server.respond = _judge_answers
+    cli.main(args)
+    assert sorted(r["row"] for r in _rows(verdicts)) == [0, 1]
 
 
 def test_judge_refuses_to_resume_with_other_input_or_judges(

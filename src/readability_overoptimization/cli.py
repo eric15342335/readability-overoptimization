@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import groupby, product
@@ -24,7 +25,7 @@ from typing import Any
 
 import numpy as np
 from datasets import load_dataset
-from openai import OpenAI
+from openai import APIError, OpenAI
 
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
@@ -364,10 +365,13 @@ def _verdict_rows(
 
     One task asks one judge about one row, in both orders. ``extra`` holds the request settings
     of each judge. Yields the verdict row of an input row as soon as all its judges have answered,
-    so the rows can come out of input order. If a task fails, the tasks that have not started are
-    cancelled, and the error goes to the caller.
+    so the rows can come out of input order. A task that still fails after the client's retries
+    with an API error skips its row and the others go on; at the end the run exits with an error,
+    so a resumed run judges the skipped rows. Any other error cancels the tasks that have not
+    started and goes to the caller.
     """
     letters: dict[int, dict[str, tuple[str | None, str | None]]] = {}
+    failed = 0
     with ThreadPoolExecutor(workers) as pool:
         tasks = {
             pool.submit(
@@ -386,12 +390,19 @@ def _verdict_rows(
         try:
             for task in as_completed(tasks):
                 i, model = tasks[task]
-                letters.setdefault(i, {})[model] = task.result()
+                try:
+                    letters.setdefault(i, {})[model] = task.result()
+                except APIError as err:  # one bad call must not throw away the whole file
+                    failed += 1
+                    print(f"judge: row {i}, {model} failed: {err!r}", file=sys.stderr, flush=True)
+                    continue
                 if len(letters[i]) == len(judges):
                     answers = letters.pop(i)
                     yield _verdict_row(i, todo[i], {m: answers[m] for _, m in judges})
         finally:
             pool.shutdown(cancel_futures=True)
+    if failed:
+        raise SystemExit(f"judge: {failed} judge calls failed; run again to judge their rows")
 
 
 def _print_panel_summaries(recs: list[dict[str, Any]], models: list[str]) -> None:
