@@ -493,6 +493,19 @@ def _row(
     }
 
 
+def _stat_row(
+    metric: str,
+    group: str,
+    first: NDArray[np.int_],
+    second: NDArray[np.int_],
+    statistic: Statistic,
+    seed: int,
+) -> MetricRow:
+    """Build one row with a statistic of two label arrays and its 95% bootstrap interval."""
+    ci = bootstrap_ci(first, second, statistic, seed)
+    return _row(metric, group, int(first.size), statistic(first, second), ci)
+
+
 def _codes(classes: Sequence[str]) -> NDArray[np.int_]:
     """Code class names as 0, 1 and 2 in ``CLASSES`` order."""
     return np.array([CLASSES.index(c) for c in classes], dtype=np.int_)
@@ -601,22 +614,9 @@ def _retest_rows(
         if "retest_of" in row and i in retest_labels and row["retest_of"] in labels
     ]
     first, second = _codes([p[0] for p in pairs]), _codes([p[1] for p in pairs])
-    n = len(pairs)
     return [
-        _row(
-            "retest_agreement",
-            "retest",
-            n,
-            agreement(first, second),
-            bootstrap_ci(first, second, agreement, seed),
-        ),
-        _row(
-            "retest_kappa",
-            "retest",
-            n,
-            cohen_kappa(first, second),
-            bootstrap_ci(first, second, cohen_kappa, seed),
-        ),
+        _stat_row("retest_agreement", "retest", first, second, agreement, seed),
+        _stat_row("retest_kappa", "retest", first, second, cohen_kappa, seed),
     ]
 
 
@@ -679,20 +679,8 @@ def order_rows(
     first, second = order_codes(letters)
     group = judge if items == "main" else f"{judge},{items}"
     return [
-        _row(
-            "order_agreement",
-            group,
-            int(first.size),
-            agreement(first, second),
-            bootstrap_ci(first, second, agreement, seed),
-        ),
-        _row(
-            "order_kappa",
-            group,
-            int(first.size),
-            cohen_kappa(first, second),
-            bootstrap_ci(first, second, cohen_kappa, seed),
-        ),
+        _stat_row("order_agreement", group, first, second, agreement, seed),
+        _stat_row("order_kappa", group, first, second, cohen_kappa, seed),
     ]
 
 
@@ -780,13 +768,7 @@ def fact_audit_rows(
             _row("fact_tick_rate_entity_drop", group, int(d.sum()), _share(t[d])),
             _row("fact_tick_rate_no_entity_drop", group, int((~d).sum()), _share(t[~d])),
             _row("fact_ticks_without_entity_drop", group, int(t.sum()), _share(~d[t])),
-            _row(
-                "fact_entity_kappa",
-                group,
-                int(t.size),
-                cohen_kappa(tc, dc),
-                bootstrap_ci(tc, dc, cohen_kappa, seed),
-            ),
+            _stat_row("fact_entity_kappa", group, tc, dc, cohen_kappa, seed),
         ]
     return rows
 
