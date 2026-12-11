@@ -27,7 +27,7 @@ where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
 The formula is linear, so any FKGL change splits exactly into a sentence-length part and a word-length part.
 We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization (GRPO) \cite{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
 Judged quality \G is the log-odds that a separate LLM judge prefers the trained model's rewrite over the starting model's.
-Prompting alone already brings the starting model to dev FKGL 9.54, under grade 10; RL is meant to lower the grade further without losing facts and to make plain writing a habit, which Section~\ref{sec:probes} tests.
+Prompting alone already brings the starting model to dev FKGL 9.45, under grade 10; RL is meant to lower the grade further without losing facts and to make plain writing a habit, which Section~\ref{sec:probes} tests.
 
 The project proposal stated four predictions:
 \begin{itemize}

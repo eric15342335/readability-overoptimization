@@ -51,12 +51,12 @@
 \paragraph{Task and starting model.}
 We rewrite hard paragraphs from the \texttt{20231101.en} dump of English Wikipedia (\wikipedia\wikipediafn) with one instruction: write for an adult with limited reading skill, keep every fact and add none (Appendix~\ref{app:prompts}).
 The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach that target.
-The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}); prompting alone lowers mean dev FKGL from 13.57 to 9.54.
+The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}); prompting alone lowers mean dev FKGL from 13.57 to 9.45.
 
 \paragraph{Text statistics.}
 A rewrite is \emph{invalid} if it is empty, keeps \texttt{<think>} tags or hits the token limit.
 The \emph{length ratio} is rewrite words over source words; the \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel\spacymodelfn parse.
-The starting model's dev rewrites are all valid, with a fragment rate of 0.5\% and a length ratio of 0.95.
+The starting model's dev rewrites are all valid, with a fragment rate of 0.7\% and a length ratio of 0.96.
 
 \paragraph{Rewards.}
 For source $x$ and rewrite $y$, the \emph{FKGL-reduction reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ has no floor, and the \emph{grade-6 target reward} is $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$.

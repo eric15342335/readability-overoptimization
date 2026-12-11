@@ -98,7 +98,6 @@ These items let a reader judge whether the held-out test set stayed untouched an
   \item We discarded an early pilot sweep because runs that shared a node could silently load each other's weights. Every reported run was trained after the fix.
   \item The starting model's reference rewrites for the test set were sampled before we fixed the rule that the test set is scored only once. No test statistic was computed before that single scoring.
   \item Of the 67 test checkpoints, 51 were fixed by step number before any checkpoint was scored on the test set. The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
-  \item The dev FKGL drop from prompting alone (13.57 to 9.54) comes from a pilot sample whose raw file was lost. The fixed dev references used for judging are a later, independent sample.
   \item The agreement between the two judges is computed on the part of the second judge's run that had finished at the time of writing (Table~\ref{tab:judge_validation}).
   \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point, and judging the early checkpoints already shows the best one.
   \item P1's comparison of the curve forms on held-out checkpoints was not run; Table~\ref{tab:curve_fits} reports the fit error on the fitted dev checkpoints only.
