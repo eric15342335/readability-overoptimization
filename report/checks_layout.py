@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pymupdf
+
 from checklib import (
     AFFILIATION,
     BLANK_AREA_LIMIT,

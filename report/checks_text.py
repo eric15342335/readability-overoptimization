@@ -7,6 +7,7 @@ import re
 from collections import Counter
 
 import pymupdf
+
 from checklib import (
     ALLOWED_DASH_NAMES,
     CAPTION_MAX_WORDS,

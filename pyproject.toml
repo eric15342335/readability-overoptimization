@@ -67,7 +67,7 @@ build-backend = "uv_build"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "scripts", "tests"]
+src = ["src", "scripts", "tests", "report"]
 # Vendored ACL LaTeX template; its test script is upstream code, not ours.
 extend-exclude = ["proposal/acl-style-files"]
 
@@ -85,7 +85,7 @@ max-positional-args = 7
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src", "scripts", "tests"]
+files = ["src", "scripts", "tests", "report"]
 
 [[tool.mypy.overrides]]
 module = ["textstat.*", "spacy.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*"]

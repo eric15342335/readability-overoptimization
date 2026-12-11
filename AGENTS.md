@@ -32,8 +32,8 @@ Words used below:
 ```
 uv sync
 uv run pytest
-uv run ruff check src scripts tests && uv run ruff format --check src scripts tests
-uv run mypy && uv run pylint src scripts tests && uv run pyscn check src scripts tests
+uv run ruff check src scripts tests report && uv run ruff format --check src scripts tests report
+uv run mypy && uv run pylint src scripts tests report && uv run pyscn check src scripts tests report
 ```
 
 ## Never
