@@ -158,8 +158,8 @@ KL is zero for the starting model against itself.
 These tables hold the numbers behind the main-text tables and figures, so a reader can check any single checkpoint.
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
   \item Table~\ref{tab:test_full_cis}: judged quality \G and FKGL on the held-out test set, with 95\% bootstrap confidence intervals.
-  \item Table~\ref{tab:judge_validation}: agreement of the second judge and our blind labels with the primary judge (Section~\ref{sec:reliability}).
   \item Table~\ref{tab:curve_fits}: the curve fits.
+  \item Table~\ref{tab:judge_validation}: agreement of the second judge and our blind labels with the primary judge (Section~\ref{sec:reliability}).
   \item Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
 \end{itemize}
 
@@ -243,6 +243,23 @@ These tables hold the numbers behind the main-text tables and figures, so a read
   \label{tab:curve_fits}
 \end{table*}
 
+\begin{table}[!ht]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}l r c c c c@{}}
+    \toprule
+    \textbf{Rater} & \textbf{Pairs} & \textbf{Agreement} & $\boldsymbol{\kappa}$ & $\boldsymbol{\kappa_w}$ & $\boldsymbol{\rho}$ \\
+    \midrule
+    Second judge & 12,234 & 84.3\% & 0.613 & 0.711 & 0.992 \\
+    Second judge, all & \multicolumn{5}{c}{\PENDING{qwen full-run numbers}} \\
+    Author, blind & 150 & \multicolumn{4}{c}{\PENDING{human labels}} \\
+    \bottomrule
+  \end{tabular}
+  \caption{The second judge agrees closely with the primary judge. Row 1 uses the 12,234 test pairs both scored by 2026-12-11 (41 checkpoints, some partly; 13 unreadable dropped), win rates within 7.7 points. Row 2 uses all 67 checkpoints; row 3, our blind labels of 150 test pairs (30 relabeled in swapped order). Agreement means the same verdict; $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted kappa, and $\rho$ Spearman's rho of per-checkpoint win rates.}
+  \label{tab:judge_validation}
+\end{table}
+
 \begin{table*}[t]
   \centering
   \tablesize
@@ -264,23 +281,6 @@ These tables hold the numbers behind the main-text tables and figures, so a read
   \caption{The grade-following probe covers 200 \dollyname questions. Slope is the change in answer FKGL per requested grade, fitted over grades 6 to 12. No target grade: the question alone. A few list-like answers pull its means up (starting-model maximum 279.8). MAE is mean absolute error between answer FKGL and the requested grade. Invalid is the share of answers that fail the validity check, as a range over the 5 prompt conditions.}
   \label{tab:probe_full}
 \end{table*}
-
-\begin{table}[!ht]
-  \centering
-  \tablesize
-  \setlength{\tabcolsep}{3.5pt}
-  \begin{tabular}{@{}l r c c c c@{}}
-    \toprule
-    \textbf{Rater} & \textbf{Pairs} & \textbf{Agreement} & $\boldsymbol{\kappa}$ & $\boldsymbol{\kappa_w}$ & $\boldsymbol{\rho}$ \\
-    \midrule
-    Second judge & 12,234 & 84.3\% & 0.613 & 0.711 & 0.992 \\
-    Second judge, all & \multicolumn{5}{c}{\PENDING{qwen full-run numbers}} \\
-    Author, blind & 150 & \multicolumn{4}{c}{\PENDING{human labels}} \\
-    \bottomrule
-  \end{tabular}
-  \caption{The second judge agrees closely with the primary judge. Row 1 uses the 12,234 test pairs both scored by 2026-12-11 (41 checkpoints, some partly; 13 unreadable dropped), win rates within 7.7 points. Row 2 uses all 67 checkpoints; row 3, our blind labels of 150 test pairs (30 relabeled in swapped order). Agreement means the same verdict; $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted kappa, and $\rho$ Spearman's rho of per-checkpoint win rates.}
-  \label{tab:judge_validation}
-\end{table}
 
 \paragraph{Guardrail audit.}
 \label{app:audit}
