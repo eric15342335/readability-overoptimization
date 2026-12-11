@@ -1,0 +1,2 @@
+n_files,n_rows,n_checkpoints,spearman_win_rate,mean_diff_win_rate,mean_abs_diff_win_rate,max_abs_diff_win_rate,raw_agreement,cohen_kappa,linear_weighted_kappa,coverage
+14,12234,41,0.9924033158439469,-0.006425690683863995,0.013675073094412753,0.07666666666666672,0.8427333660290993,0.6133654865486574,0.7105579818094095,partial qwen run as of 2026-12-11: 12247 qwen rows of 13200 GLM rows in the 14 files reached (judge-testset); 13 matched rows dropped as unreadable by either judge

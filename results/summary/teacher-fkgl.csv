@@ -1,0 +1,4 @@
+rewrites,file,column,rows,invalid,fkgl_mean,words_mean
+teacher-glm,test-teacher-glm.jsonl,rewrite,300,0,6.234491074526789,114.32333333333334
+pi0,test-pi0.jsonl,rewrite,300,0,9.743249384817375,95.19333333333333
+pi0-reference,test-teacher-glm.jsonl,reference,300,0,9.764432619100853,95.13333333333334
