@@ -75,7 +75,7 @@ class Job:
 
 
 @dataclass
-class Run:
+class Run:  # pylint: disable=too-many-instance-attributes  # one flat record per job
     """What the queue knows about one job.
 
     ``started`` and ``progressed`` are time.monotonic() values; ``progressed`` is None until the
@@ -249,7 +249,7 @@ def launch(run: Run, profile: str, device: int, log: Path, steps: int) -> subpro
         run.offset = f.tell()
         # start_new_session makes the job the leader of a new session, so a stall can be killed
         # by session (kill_group) without touching the other jobs.
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # pylint: disable=consider-using-with  # kill_group ends it
             arm_command(profile, device, run.job),
             env=job_env(run.job, steps),
             stdin=subprocess.DEVNULL,
@@ -297,7 +297,7 @@ def kill_group(proc: subprocess.Popen[bytes]) -> bool:
     """
     if sys.platform == "win32":  # lets mypy on Windows skip the POSIX-only calls below
         raise SystemExit("sweep_queue.py runs on the Linux node only")
-    for sig in (signal.SIGTERM, signal.SIGKILL):
+    for sig in (signal.SIGTERM, signal.SIGKILL):  # pylint: disable=no-member  # POSIX only
         for _ in range(30):
             proc.poll()  # reap the leader, or its zombie keeps the group alive
             pids = session_pids(proc.pid)
@@ -319,11 +319,171 @@ def survivors(sid: int) -> str:
     return out.stdout.strip().replace("\n", "; ")
 
 
-def main() -> int:  # noqa: PLR0912, PLR0915  # one loop, read top to bottom
+@dataclass(frozen=True)
+class Settings:
+    """The queue's settings, fixed when it starts."""
+
+    profile: str
+    work: Path
+    slots: int
+    steps: int
+    stall_s: float
+    grace_s: float
+
+    @property
+    def logs(self) -> Path:
+        """Return the folder of the job logs."""
+        return self.work / "logs"
+
+
+class Queue:
+    """The jobs, their processes and the devices, while the queue runs."""
+
+    def __init__(self, cfg: Settings, runs: list[Run]) -> None:
+        """Start with no job launched and no device retired."""
+        self.cfg = cfg
+        self.runs = runs
+        self.procs: dict[int, subprocess.Popen[bytes]] = {}
+        self.bad = dict.fromkeys(range(cfg.slots), 0)
+        self.retired: dict[int, str] = {}
+        self.stop: list[int] = []
+
+    def log_of(self, r: Run) -> Path:
+        """Return the log a job's attempts append to."""
+        return self.cfg.logs / f"{r.ckpt_dir.parent.name}-{r.ckpt_dir.name}.log"
+
+    def keep_backup(self) -> None:
+        """Start backup_logs.sh unless it is running."""
+        if not running("scripts/cluster/backup_logs.sh"):
+            with (self.cfg.logs / "backup.log").open("ab") as f:
+                # pylint: disable-next=consider-using-with  # left running in its own session
+                subprocess.Popen(
+                    ["bash", "scripts/cluster/backup_logs.sh", self.cfg.profile],
+                    stdin=subprocess.DEVNULL,
+                    stdout=f,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            say("started backup_logs.sh")
+
+    def end_attempt(self, i: int, r: Run, how: str) -> None:
+        """Kill a job's session, record how its attempt ended, and retire its device if need be."""
+        device = r.device
+        assert device is not None
+        emptied = kill_group(self.procs[i])  # also clears what a finished job left on its device
+        if not emptied:
+            say(f"device {device}: processes survived SIGKILL: {survivors(self.procs[i].pid)}")
+        self.procs.pop(i)
+        was_bad = after_attempt(r, how, checkpoint_step(r.ckpt_dir), self.cfg.steps)
+        say(f"{r.ckpt_dir.name}: {r.state}, {r.reason}")
+        logged_step = r.progressed is not None
+        self.bad[device], why = device_verdict(self.bad[device], was_bad, logged_step, emptied)
+        if why:
+            self.retired[device] = why
+            say(f"device {device} retired: {why}")
+
+    def work_left(self) -> bool:
+        """Tell whether a job is running, or pending with a device left to run it."""
+        usable = len(self.retired) < self.cfg.slots
+        return any(r.state == "running" or (r.state == "pending" and usable) for r in self.runs)
+
+    def write_status(self) -> None:
+        """Replace the status file in one step, so a reader never sees half of it."""
+        status = self.cfg.work / "sweep-status.txt"
+        status.with_suffix(".tmp").write_text(
+            status_text(self.runs, time.time(), self.retired), "utf-8"
+        )
+        status.with_suffix(".tmp").replace(status)
+
+    def check_running(self) -> None:
+        """Read the new steps of every running job, and end the attempts that exited or stalled."""
+        for i, r in enumerate(self.runs):
+            if r.state != "running":
+                continue
+            code = self.procs[i].poll()  # before reading the log, so its last lines are read
+            found = new_steps(r, self.log_of(r))
+            now = time.monotonic()
+            if found:
+                r.step, r.progressed = found[-1], now
+            if code is not None:
+                self.end_attempt(i, r, f"exited {code}")
+            elif stalled(r, now, self.cfg.stall_s, self.cfg.grace_s):
+                self.end_attempt(i, r, "stalled")
+
+    def launch_pending(self) -> None:
+        """Skip the pending jobs whose checkpoints reach STEPS; launch the rest on free devices."""
+        busy = {r.device for r in self.runs}
+        free = [d for d in range(self.cfg.slots) if d not in self.retired and d not in busy]
+        for i, r in enumerate(self.runs):
+            if self.stop or r.state != "pending":
+                continue
+            ckpt = checkpoint_step(r.ckpt_dir)
+            if ckpt >= self.cfg.steps:
+                r.state, r.reason = "done", "checkpoints already reach STEPS, skipped"
+                say(f"{r.ckpt_dir.name}: {r.reason}")
+                continue
+            if not free:
+                continue
+            device = free.pop(0)
+            self.procs[i] = launch(r, self.cfg.profile, device, self.log_of(r), self.cfg.steps)
+            start = f"resuming from checkpoint step {ckpt}" if ckpt else "from scratch"
+            say(f"{r.ckpt_dir.name}: launched on device {device}, {start}, log {self.log_of(r)}")
+
+    def run(self) -> int:
+        """Poll the jobs until no work is left or a stop signal comes, then shut down."""
+        root = self.runs[0].ckpt_dir.parent
+        free_gb = shutil.disk_usage(next(p for p in (root, *root.parents) if p.exists())).free / 1e9
+        cfg = self.cfg
+        say(
+            f"{len(self.runs)} jobs, {cfg.slots} slots, STEPS={cfg.steps}, under {root}, "
+            f"{free_gb:.0f} GB free"
+        )
+        while not self.stop and self.work_left():
+            try:
+                self.keep_backup()
+                self.check_running()
+                self.launch_pending()
+                self.write_status()
+            # one bad pass must not take down healthy jobs
+            except Exception:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+                say(f"error in this pass, carrying on:\n{traceback.format_exc()}")
+            # A sleep of one second at a time, so a stop signal is acted on at once.
+            for _ in range(POLL_S if self.work_left() else 0):
+                if self.stop:
+                    break
+                time.sleep(1)
+        return self.shut_down()
+
+    def shut_down(self) -> int:
+        """Kill the jobs still running, write the final status, and return the exit code."""
+        if self.stop:
+            say(f"stopping on signal {self.stop[0]}; killing {len(self.procs)} running jobs")
+        for i in list(self.procs):
+            r = self.runs[i]
+            if not kill_group(self.procs[i]):
+                say(
+                    f"device {r.device}: processes survived SIGKILL: {survivors(self.procs[i].pid)}"
+                )
+            self.procs.pop(i)
+            r.state, r.device, r.reason = "stopped", None, "queue stopped"
+        all_retired = len(self.retired) == self.cfg.slots
+        for r in self.runs:
+            if r.state == "pending" and all_retired:
+                r.reason = "not run: every device is retired"
+        self.write_status()
+        left = [r for r in self.runs if r.state != "done"]
+        if all_retired:
+            say("every device is retired; see sweep-status.txt")
+        say(f"finished: {len(self.runs) - len(left)} done, {len(left)} not done")
+        return 1 if left else 0
+
+
+def main() -> int:
     """Run every job in the list to the end or until the queue gives up on it."""
     if sys.platform == "win32":  # lets mypy on Windows skip the POSIX-only calls below
         raise SystemExit("sweep_queue.py runs on the Linux node only")
-    import fcntl  # noqa: PLC0415  # POSIX only; the decision logic above is tested on Windows
+    # POSIX only; the decision logic above is tested on Windows
+    import fcntl  # noqa: PLC0415  # pylint: disable=import-outside-toplevel,import-error
 
     profile, job_list = sys.argv[1:3]
     # Paths on the command line are relative to the repository, as in run_arm.sh.
@@ -333,9 +493,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915  # one loop, read top to bottom
     stall_s = 60 * float(os.environ.get("STALL_MIN", "20"))
     grace_s = 60 * float(os.environ.get("GRACE_MIN", "45"))
     work, ram_dir = (Path(v) for v in profile_values(profile, "WORK", "RAM_DIR"))
-    logs = work / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
+    cfg = Settings(profile, work, slots, steps, stall_s, grace_s)
+    cfg.logs.mkdir(parents=True, exist_ok=True)
 
+    # pylint: disable-next=consider-using-with  # the lock is held until the queue exits
     lock = (work / "sweep.lock").open("w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -351,112 +512,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915  # one loop, read top to bottom
         return 1
 
     jobs = parse_jobs(Path(job_list).read_text(encoding="utf-8"))
-    runs = [Run(job, ckpt_dir_of(profile, job, steps)) for job in jobs]
-    procs: dict[int, subprocess.Popen[bytes]] = {}
-    bad = dict.fromkeys(range(slots), 0)
-    retired: dict[int, str] = {}
-    stop: list[int] = []
-
-    def log_of(r: Run) -> Path:
-        return logs / f"{r.ckpt_dir.parent.name}-{r.ckpt_dir.name}.log"
-
-    def keep_backup() -> None:
-        if not running("scripts/cluster/backup_logs.sh"):
-            with (logs / "backup.log").open("ab") as f:
-                subprocess.Popen(
-                    ["bash", "scripts/cluster/backup_logs.sh", profile],
-                    stdin=subprocess.DEVNULL,
-                    stdout=f,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-            say("started backup_logs.sh")
-
-    def end_attempt(i: int, r: Run, how: str) -> None:
-        device = r.device
-        assert device is not None
-        emptied = kill_group(procs[i])  # also clears what a finished job left on its device
-        if not emptied:
-            say(f"device {device}: processes survived SIGKILL: {survivors(procs[i].pid)}")
-        procs.pop(i)
-        was_bad = after_attempt(r, how, checkpoint_step(r.ckpt_dir), steps)
-        say(f"{r.ckpt_dir.name}: {r.state}, {r.reason}")
-        bad[device], why = device_verdict(bad[device], was_bad, r.progressed is not None, emptied)
-        if why:
-            retired[device] = why
-            say(f"device {device} retired: {why}")
-
-    def work_left() -> bool:
-        usable = len(retired) < slots
-        return any(r.state == "running" or (r.state == "pending" and usable) for r in runs)
-
-    def write_status() -> None:
-        status = work / "sweep-status.txt"
-        status.with_suffix(".tmp").write_text(status_text(runs, time.time(), retired), "utf-8")
-        status.with_suffix(".tmp").replace(status)
-
+    queue = Queue(cfg, [Run(job, ckpt_dir_of(profile, job, steps)) for job in jobs])
     for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda signum, _frame: stop.append(signum))
-    root = runs[0].ckpt_dir.parent
-    free_gb = shutil.disk_usage(next(p for p in (root, *root.parents) if p.exists())).free / 1e9
-    say(f"{len(runs)} jobs, {slots} slots, STEPS={steps}, under {root}, {free_gb:.0f} GB free")
-    while not stop and work_left():
-        try:
-            keep_backup()
-            for i, r in enumerate(runs):
-                if r.state != "running":
-                    continue
-                code = procs[i].poll()  # before reading the log, so its last lines are read
-                found = new_steps(r, log_of(r))
-                now = time.monotonic()
-                if found:
-                    r.step, r.progressed = found[-1], now
-                if code is not None:
-                    end_attempt(i, r, f"exited {code}")
-                elif stalled(r, now, stall_s, grace_s):
-                    end_attempt(i, r, "stalled")
-            busy = {r.device for r in runs}
-            free = [d for d in range(slots) if d not in retired and d not in busy]
-            for i, r in enumerate(runs):
-                if stop or r.state != "pending":
-                    continue
-                ckpt = checkpoint_step(r.ckpt_dir)
-                if ckpt >= steps:
-                    r.state, r.reason = "done", "checkpoints already reach STEPS, skipped"
-                    say(f"{r.ckpt_dir.name}: {r.reason}")
-                    continue
-                if not free:
-                    continue
-                device = free.pop(0)
-                procs[i] = launch(r, profile, device, log_of(r), steps)
-                start = f"resuming from checkpoint step {ckpt}" if ckpt else "from scratch"
-                say(f"{r.ckpt_dir.name}: launched on device {device}, {start}, log {log_of(r)}")
-            write_status()
-        except Exception:  # noqa: BLE001  # one bad pass must not take down healthy jobs
-            say(f"error in this pass, carrying on:\n{traceback.format_exc()}")
-        # A sleep of one second at a time, so a stop signal is acted on at once.
-        for _ in range(POLL_S if work_left() else 0):
-            if stop:
-                break
-            time.sleep(1)
-
-    if stop:
-        say(f"stopping on signal {stop[0]}; killing {len(procs)} running jobs")
-    for i in list(procs):
-        r = runs[i]
-        if not kill_group(procs[i]):
-            say(f"device {r.device}: processes survived SIGKILL: {survivors(procs[i].pid)}")
-        procs.pop(i)
-        r.state, r.device, r.reason = "stopped", None, "queue stopped"
-    for r in runs:
-        if r.state == "pending" and len(retired) == slots:
-            r.reason = "not run: every device is retired"
-    write_status()
-    left = [r for r in runs if r.state != "done"]
-    if len(retired) == slots:
-        say("every device is retired; see sweep-status.txt")
-    say(f"finished: {len(runs) - len(left)} done, {len(left)} not done")
-    return 1 if left else 0
+        signal.signal(sig, lambda signum, _frame: queue.stop.append(signum))
+    return queue.run()
 
 
 if __name__ == "__main__":
