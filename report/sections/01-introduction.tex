@@ -11,7 +11,7 @@ Our goal is clearer communication between large language models (LLMs) and their
 Default LLM answers are dense.
 On open questions with no target grade, a large LLM writes at a median Flesch-Kincaid grade of 14.26, about second-year university text (Section~\ref{sec:probes}).
 
-We first addressed this with our own agent skill.
+We first addressed this with a skill (a saved instruction file) for our LLM coding assistant.
 After the assistant drafts a reply, it computes the draft's grade level and revises until the score is below grade 10 (first-year undergraduate).
 A grade formula is only one cheap measure of a readable reply.
 It cannot see whether a reply leads with what the reader needs or leaves out needless detail.
@@ -32,7 +32,7 @@ where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
 The formula is linear, so any FKGL change splits exactly into sentence-length and word-length parts.
 We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization (GRPO) \cite{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
 Judged quality \G is the log-odds that a separate LLM judge prefers the trained model's rewrite over the starting model's.
-Prompting alone already brings the starting model to dev FKGL 9.45, under grade 10.
+Prompting alone already brings the starting model to a mean FKGL of 9.45 on the development (dev) set, under grade 10.
 RL is meant to lower the grade further without losing facts and make plain writing a habit, which Section~\ref{sec:probes} tests.
 
 The project proposal stated four predictions:
@@ -51,4 +51,4 @@ It falls below that band once KL reaches 0.6 to 1 nat under GRPO and 1.2 nats un
 Rewrites lose facts long before sentence fragments appear, so P2 holds only in part.
 P3 also holds only in part, because guardrails with named-entity recall lift quality only briefly.
 With a different LLM judge's rating as the reward, judged quality never falls below the noise band on the development set.
-P4 was not tested (Appendix~\ref{app:record}).
+P4 and P1's held-out test of curve forms were not run (Appendix~\ref{app:record}).
