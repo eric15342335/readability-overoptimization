@@ -3,7 +3,7 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
-  \caption{FKGL drop keeps rising while judged quality stays in or below the noise band, falling below it from KL 0.6 to 1 nat. (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~Judged quality \G, 200 dev pairs per point. Dashed lines: best-of-$n$. Solid lines: GRPO steps 1 to 10, thin for single seeds, thick for their mean. Grey band: noise band (Section~\ref{sec:setup}).}
+  \caption{As FKGL drop rises, judged quality stays in or below the noise band, leaving it downward at GRPO step 5 and at best-of-$n$ $n = 8$ ($d = 1.1$). (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~\G, 200 dev pairs per point; right axis: \winrate. Dashed lines: best-of-$n$. Solid lines: GRPO steps 1 to 10, thin per seed, thick for the mean. Grey band: noise band, 100 pairs.}
   \label{fig:teaser}
 \end{figure}
 
@@ -38,7 +38,8 @@ The project proposal stated four predictions:
   \item[(P4)] A curve fitted on the first 100 steps predicts the KL at which to stop.
 \end{itemize}
 
-Figure~\ref{fig:teaser} refutes the rise in P1: judged quality never rises above the noise band, the range a second starting-model sample reaches, and falls below it once the KL reaches 0.6 to 1 nat.
+Figure~\ref{fig:teaser} refutes the rise in P1.
+Judged quality never rises above the noise band, the range a second starting-model sample reaches, and falls below it once the KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$.
 P2 holds in part: rewrites lose facts long before sentence fragments appear.
 P3 also holds in part: guardrails that include named-entity recall give a temporary improvement at step 30 that is gone by step 100.
 With a different LLM judge's rating as the reward, judged quality never falls below the noise band on the development set.

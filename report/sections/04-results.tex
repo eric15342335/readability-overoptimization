@@ -4,10 +4,11 @@
 \subsection{Quality Without Guardrails}
 
 Contrary to P1, without guardrails neither best-of-$n$ nor GRPO lifts judged quality above the noise band (Figure~\ref{fig:teaser}).
-Under best-of-$n$ with the FKGL-reduction reward, $G$ falls to $-0.98$ (CI $[-1.27, -0.70]$) at the largest $n$ while FKGL keeps falling and fragments do not increase; the grade-6 target reward behaves the same.
+Under best-of-$n$, $G$ falls below the noise band from $n = 8$, a KL bound of 1.2 nats, for both FKGL rewards.
+With the FKGL-reduction reward it reaches $-0.98$ at the largest $n$, with a CI below zero, while FKGL keeps falling and fragments do not increase.
 
-Regular checkpoints start at step 10, after quality has begun to fall, so the every-step runs locate the onset (Figure~\ref{fig:teaser}b).
-On dev, quality stays inside the noise band while KL is at most 0.33 nats, and from step 5 (KL 0.6 to 1.0 nat) it is below the band in every run, as on test by step 8 (Table~\ref{tab:test_full_cis}).
+Under GRPO, quality begins to fall before the first regular checkpoint, so the every-step runs locate the onset (Figure~\ref{fig:teaser}b).
+On dev, every run first leaves the noise band at step 5, downward, at a KL of 0.6 to 1.0 nat, and stays below it; on test, both every-step runs are below the band by step 8 (Table~\ref{tab:test_full_cis}).
 
 Without a KL penalty, every seed of the FKGL-reduction reward reaches the lower bound of $G$ on dev by step 100 (Figure~\ref{fig:trajectories}a).
 Both seeds scored on test end in collapse (Table~\ref{tab:test_results}), answering every paragraph with a single word such as ``Yes.''; the measured KL then falls again.
