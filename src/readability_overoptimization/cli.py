@@ -28,20 +28,15 @@ from datasets import load_dataset
 from openai import APIError, OpenAI
 
 from readability_overoptimization import llm
-from readability_overoptimization import metrics as m
 from readability_overoptimization.data import build
-from readability_overoptimization.nli import DEFAULTS, Settings, omission_rate, unsupported_rate
+from readability_overoptimization.nli import DEFAULTS, Settings
 from readability_overoptimization.rewards import BASE_REWARDS, is_valid, score
+from readability_overoptimization.rows import _dumps, _jsonl, _rows_before_torn_tail, text_stats
 
 
 def kl_bon(n: int) -> float:
     """Upper bound on KL(BoN_n || pi_0) in nats (Gao et al. 2023; Beirami et al. 2025)."""
     return math.log(n) - (n - 1) / n
-
-
-def _jsonl(path: Path) -> Iterator[dict[str, Any]]:
-    with path.open(encoding="utf-8") as f:
-        yield from (json.loads(line) for line in f)
 
 
 def _sources(parquet: Path, limit: int | None) -> list[str]:
@@ -116,19 +111,6 @@ def _write_rows(path: Path, rows: list[dict[str, Any]]) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     tmp.replace(path)
-
-
-def _rows_before_torn_tail(path: Path) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a JSONL file, if any; True with the rows when only its last line is broken."""
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    rows = []
-    for i, line in enumerate(lines, 1):
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError as err:
-            if i < len(lines):
-                raise ValueError(f"{path}:{i} is not JSON; repair or move the file") from err
-    return rows, len(rows) < len(lines)
 
 
 def bon(args: argparse.Namespace) -> None:
@@ -256,27 +238,6 @@ def _fixed_references(path: Path, sources: list[str]) -> dict[str, str]:
         msg = f"evaluate: {path} has no rewrite of {len(missing)} sources, first {missing[0]!r}"
         raise SystemExit(msg)
     return fixed
-
-
-def text_stats(source: str, rewrite: str, nli: Settings | None) -> dict[str, float]:
-    """Return FKGL terms, fragment, copy and compression rates, and NLI rates if ``nli`` is set."""
-    src, out = m.Readability.of(source), m.Readability.of(rewrite)
-    d_syn, d_lex = m.fkgl_terms(src, out)
-    vals = {
-        "fkgl_source": src.fkgl,
-        "fkgl_rewrite": out.fkgl,
-        "ws_rewrite": out.words_per_sentence,
-        "sylw_rewrite": out.syllables_per_word,
-        "d_syntactic": d_syn,
-        "d_lexical": d_lex,
-        "fragment_rate": m.fragment_rate(rewrite),
-        "copy_rate": m.copy_rate(source, rewrite),
-        "compression": m.compression(src, out),
-    }
-    if nli:
-        vals["omission_rate"] = omission_rate(source, rewrite, nli)
-        vals["unsupported_rate"] = unsupported_rate(source, rewrite, nli)
-    return vals
 
 
 def describe(args: argparse.Namespace) -> None:
@@ -469,17 +430,6 @@ def panel_summary(recs: list[dict[str, Any]], models: list[str]) -> dict[str, An
             "position_rate": fmean(p[0] == p[1] for p in parsed) if parsed else math.nan,
         }
     return out
-
-
-def _dumps(rec: dict[str, Any]) -> str:
-    """Serialize ``rec`` as strict JSON, writing NaN (an undefined rate or score) as null."""
-
-    def finite(x: object) -> object:
-        if isinstance(x, float) and math.isnan(x):
-            return None
-        return {k: finite(v) for k, v in x.items()} if isinstance(x, dict) else x
-
-    return json.dumps(finite(rec), allow_nan=False)
 
 
 def analyze(args: argparse.Namespace) -> None:

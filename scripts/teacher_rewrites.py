@@ -26,7 +26,8 @@ from typing import Any
 from openai import OpenAI
 
 from readability_overoptimization import llm
-from readability_overoptimization.cli import _complete_rows, _jsonl, _write_rows
+from readability_overoptimization.cli import _complete_rows, _write_rows
+from readability_overoptimization.rows import _jsonl
 
 
 def rewrite(

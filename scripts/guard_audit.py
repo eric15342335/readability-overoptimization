@@ -24,13 +24,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from readability_overoptimization.analysis import STEP_KIND, log_odds_ci, write_csv
-from readability_overoptimization.cli import _jsonl, _rows_before_torn_tail
 from readability_overoptimization.rewards import (
     GUARD_ORDER,
     GUARDS,
     SIMILARITY_FLOOR,
     _embedder,
 )
+from readability_overoptimization.rows import _jsonl, _rows_before_torn_tail
 
 AuditRow = dict[str, str | int | float]
 

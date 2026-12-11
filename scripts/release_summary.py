@@ -29,9 +29,9 @@ from scipy.stats import spearmanr
 
 from readability_overoptimization import llm
 from readability_overoptimization.analysis import STEP_KIND, log_odds_ci, write_csv
-from readability_overoptimization.cli import _jsonl, _rows_before_torn_tail
 from readability_overoptimization.metrics import Readability
 from readability_overoptimization.rewards import is_valid
+from readability_overoptimization.rows import _jsonl, _rows_before_torn_tail
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRATCH = ROOT / ".scratch"

@@ -17,6 +17,7 @@ import pytest
 
 from readability_overoptimization import analysis, cli, llm
 from readability_overoptimization.rewards import score
+from readability_overoptimization.rows import text_stats
 
 SOURCES = [
     "The committee, which convened annually, deliberated extensively on municipal infrastructure.",
@@ -117,7 +118,7 @@ def test_pi0_reports_both_proxies(tmp_path: Path) -> None:
 def test_text_statistics_and_the_syntactic_share_use_valid_rows(tmp_path: Path) -> None:
     path = _write(tmp_path / "eval.jsonl", [_eval_row("pi0", s, 0.0) for s in SOURCES])
     (row,) = analysis.table(analysis.load_rows([path]))
-    stats = [cli.text_stats(s, SHORT, None) for s in SOURCES]
+    stats = [text_stats(s, SHORT, None) for s in SOURCES]
     assert row["fkgl_rewrite"] == pytest.approx(np.mean([x["fkgl_rewrite"] for x in stats]))
     syntactic = np.mean([x["d_syntactic"] for x in stats])
     gain = np.mean([x["d_syntactic"] + x["d_lexical"] for x in stats])

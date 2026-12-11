@@ -29,8 +29,8 @@ from numpy.typing import NDArray
 from scipy.special import logit, xlogy
 
 from readability_overoptimization import llm
-from readability_overoptimization.cli import _dumps, _jsonl, _rows_before_torn_tail, text_stats
 from readability_overoptimization.rewards import BASE_REWARDS, GUARD_ORDER, is_valid, score
+from readability_overoptimization.rows import _dumps, _jsonl, _rows_before_torn_tail, text_stats
 
 FloatArray = NDArray[np.float64]
 Numbers = Sequence[float] | FloatArray

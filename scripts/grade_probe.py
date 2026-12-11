@@ -22,8 +22,9 @@ import numpy as np
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 from readability_overoptimization.analysis import mean_ci, write_csv
-from readability_overoptimization.cli import _complete_rows, _jsonl
+from readability_overoptimization.cli import _complete_rows
 from readability_overoptimization.rewards import is_valid
+from readability_overoptimization.rows import _jsonl
 
 GRADED = "{question}\n\nWrite your answer at a US grade {grade} reading level."
 GRADES = (6, 8, 10, 12)

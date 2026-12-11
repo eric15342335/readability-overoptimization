@@ -40,7 +40,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from readability_overoptimization.analysis import write_csv
-from readability_overoptimization.cli import _jsonl, _rows_before_torn_tail
+from readability_overoptimization.rows import _jsonl, _rows_before_torn_tail
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 POOL_DIR = REPO_ROOT / ".scratch/judge-testset"
