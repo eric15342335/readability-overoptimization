@@ -1,6 +1,17 @@
-\section{Material AI Assistance and Key Decisions}
+\section{Record of Material AI Assistance}
 \label{app:ai_use}
 
-AI assistants (Claude Code and Gemini) assisted with cluster debugging, literature verification, critique, and report drafting.
-Table~\ref{tab:ai_decisions} summarizes major proposals, how each was verified, and the final decision.
-All reported metrics were computed from logged cluster outputs and API verdict files, except the $\pi_0$ dev baseline ($13.57 \to 9.54$, from an earlier pilot log) and the partial \texttt{qwen3.8-flash} agreement figures.
+The course asks for a record of material AI assistance: what each tool did, how its output was checked, and whether it was adopted, revised or rejected.
+We used assistants from three vendors.
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+  \item \textbf{Claude} (Anthropic). Claude Opus 5.5, through Claude Code, wrote and debugged the training, evaluation and analysis code and the cluster scripts. It also set up and debugged the GPU cluster environment, searched for and checked papers and citations, and revised the figures and report text. Claude Fable gave one critique of the research motivation.
+  \item \textbf{Gemini} (Google). Gemini 4 Neon and Gemini 4 Hydrogen, through the Antigravity command-line tool and the Gemini web chat, reviewed the code, the run plan and the choice of test checkpoints. Gemini also designed the report layout and figures and wrote the first full draft of the report.
+  \item \textbf{GPT} (OpenAI). GPT-6.2 Astra and GPT-6.2 Sol, through the Codex command-line tool, reviewed the code, the run plan and the progress report without editing them, and researched which RL trainers support our GPU.
+\end{itemize}
+
+We treated every AI output as a proposal to check.
+Code changes had to pass the unit tests and static checks, and each bug a reviewer reported was reproduced before it was fixed.
+Every number in the report was checked against the released result tables.
+Table~\ref{tab:ai_decisions} lists the key decisions: what was proposed, how it was checked, and what we adopted, revised or rejected, and why.
+
+All results in this report are measured from logged runs; none is an example written by an AI tool.

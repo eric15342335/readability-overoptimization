@@ -1,4 +1,12 @@
-\section{Qualitative Examples of Measured Failure Modes}
+\section{Examples of Measured Failures}
 \label{app:examples}
 
-Table~\ref{tab:examples} records representative outputs from logged evaluation runs illustrating each failure mode discussed in Section~\ref{sec:results}.
+Table~\ref{tab:examples} shows what the failure patterns of Section~\ref{sec:results} look like in the text.
+For each pattern it gives one checkpoint where the pattern appears, with that checkpoint's FKGL and length ratio on the held-out test set.
+
+Every excerpt is a real model output, copied verbatim from the logged rewrites of that checkpoint.
+Long excerpts are cut, and the cut is marked with an ellipsis; no excerpt was written or edited by us or by an AI tool.
+Excerpts come from the held-out test set unless the table marks them as dev.
+
+Only the collapse shortens the text.
+The other three patterns stay near the source's length or exceed it while still lowering FKGL.

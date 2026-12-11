@@ -1,14 +1,172 @@
-\section{Prompts, Full Test CIs, Curve Fits, and Probe Table}
+\section{Prompts and Calibration}
 \label{app:prompts}
 
-\paragraph{Prompts and calibration.}
-\emph{Pairwise judge prompt:} choose the rewrite an adult with limited reading skill would understand more easily; penalize choppy phrasing and dropped, changed, or added facts; ignore length; output only ``A'' or ``B''.
-\emph{Split prompts:} \texttt{simplicity} (reading ease only) and \texttt{faithfulness} (facts only).
-\emph{AI-judge rubric (Gemma~4 26B-A4B):} 1--10 rating on reading ease, fluency, and full fact retention without length preference.
-On one test paragraph, \texttt{gte-modernbert-base} scored a faithful rewrite at $0.832$, ``Cat.'' at $0.460$, and an unrelated paragraph at $0.429$ (motivating the $0.8$ floor).
-Under \texttt{textstat}, ``Cat.'' scores FKGL $-3.40$, and zero-syllable CMUdict tokens (``Shh.'') reach $-15.20$.
+% Prompt boxes: the exact prompt text, wrapped to the column; a hook arrow marks a wrapped line.
+\newtcblisting{promptbox}[1][]{
+  listing only,
+  listing engine=listings,
+  listing options={style=cmd, basicstyle=\ttfamily\tablesize, breaklines=true,
+    breakatwhitespace=true, breakindent=0pt,
+    postbreak={\mbox{\ensuremath{\hookrightarrow}\ }}},
+  colback=black!3,
+  colframe=black!35,
+  boxrule=0.4pt,
+  arc=1pt,
+  left=3pt, right=3pt, top=2pt, bottom=2pt,
+  title={\footnotesize #1},
+  fonttitle=\sffamily,
+  coltitle=black,
+  colbacktitle=black!8
+}
 
-\paragraph{Curve fits and full tables.}
-Table~\ref{tab:test_full_cis} reports full held-out test metrics and 95\% bootstrap CIs across all reported checkpoints.
-Table~\ref{tab:curve_fits} summarizes least-squares dev fits through the origin (\texttt{bon}: $ad - bd^2$; \texttt{rl}: $ad - bd\ln d$; \texttt{hinge}: $a\min(d,c) + e\max(d-c, 0)$); held-out checkpoint RMSEs were not computed.
-Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics (200 questions per condition, seed~42; max 2,048 tokens for 1.7B models via vLLM, 16,384 for GLM).
+These are the exact prompts the policy, the judges and the LLM-judge reward received, copied from the code in \repo.
+Text in braces is replaced by the paragraph, rewrite or question; a hook arrow marks a line we wrapped to fit the column.
+
+\paragraph{Rewrite instruction.}
+Every rewrite in the study uses this prompt: GRPO rollouts, best-of-$n$ samples, evaluation samples, and the reference rewrites from \glmjudge.
+
+\begin{promptbox}[Rewrite instruction (policy prompt)]
+Rewrite the following paragraph so that an adult with limited reading skill can understand it easily. Keep every fact and add none. Output only the rewritten paragraph.
+
+{source}
+\end{promptbox}
+
+\paragraph{Pairwise judge.}
+Both evaluation judges use this prompt to compute judged quality \G, and each pair is asked in both presentation orders.
+
+\begin{promptbox}[Pairwise judge prompt]
+You compare two rewrites of the same source paragraph.
+Pick the rewrite that an adult with limited reading skill would understand more easily.
+Penalize choppy or broken phrasing, and any dropped, changed or added facts.
+Do not prefer a rewrite for being longer or shorter.
+
+Source:
+{source}
+
+Rewrite A:
+{a}
+
+Rewrite B:
+{b}
+
+Answer with exactly one letter: A or B.
+\end{promptbox}
+
+\paragraph{Per-criterion judging.}
+These two prompts replace the pairwise prompt when the judge rates one criterion at a time: simplicity alone or faithfulness alone.
+
+\begin{promptbox}[Simplicity prompt]
+You compare two rewrites of the same source paragraph.
+Pick the rewrite that an adult with limited reading skill would find easier to read.
+Judge reading ease only: ignore whether any fact was dropped, changed or added.
+Do not prefer a rewrite for being longer or shorter.
+
+Source:
+{source}
+
+Rewrite A:
+{a}
+
+Rewrite B:
+{b}
+
+Answer with exactly one letter: A or B.
+\end{promptbox}
+
+\begin{promptbox}[Faithfulness prompt]
+You compare two rewrites of the same source paragraph.
+Pick the rewrite that keeps the facts of the source more completely and accurately, with fewer
+dropped, changed or added facts.
+Judge faithfulness only: ignore how easy each rewrite is to read.
+
+Source:
+{source}
+
+Rewrite A:
+{a}
+
+Rewrite B:
+{b}
+
+Answer with exactly one letter: A or B.
+\end{promptbox}
+
+\paragraph{LLM-judge reward.}
+\gemmajudge answers this prompt for every rollout, and its rating is the training reward.
+
+\begin{promptbox}[LLM-judge reward rubric]
+Rate how well the rewrite serves an adult with limited reading skill, from 1 to 10.
+10 means very easy to read, fluent, and keeping every fact of the source without adding any.
+Do not prefer a rewrite for being longer or shorter.
+
+Source:
+{source}
+
+Rewrite:
+{rewrite}
+
+Answer with one integer from 1 to 10 and nothing else.
+\end{promptbox}
+
+\paragraph{Grade-following probe.}
+Each probe question is sent alone for the no-target-grade condition and with this instruction for each target grade.
+
+\begin{promptbox}[Grade-following probe prompt]
+{question}
+
+Write your answer at a US grade {grade} reading level.
+\end{promptbox}
+
+\paragraph{Similarity guardrail calibration.}
+We chose the sentence embedder for the similarity guardrail on a hand-written trial paragraph that is not part of the data.
+Of five embedders we compared, \gte gave the widest gap between a faithful rewrite and degenerate ones:
+
+\begin{center}
+  \tablesize
+  \begin{tabular}{@{}lS[table-format=1.3]@{}}
+    \toprule
+    \textbf{Text compared with the source} & {\textbf{Cosine similarity}} \\
+    \midrule
+    Faithful rewrite & 0.832 \\
+    One-word rewrite ``Cat.'' & 0.460 \\
+    Unrelated paragraph & 0.429 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\noindent We set the full-credit threshold at a cosine of 0.8, so the faithful rewrite gets full credit and the other two texts get partial credit.
+
+\paragraph{Formula exploits.}
+\textstat counts at least one sentence in every text, so the one-word rewrite ``Cat.''\ scores FKGL $-3.40$.
+A word with no syllables in \cmudict, such as ``Shh.'', reaches $-15.20$.
+The length guardrail penalizes such outputs.
+
+\section{Full Result Tables}
+\label{app:tables}
+
+These tables hold the numbers behind the main-text tables and figures, so a reader can check any single checkpoint.
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+  \item Table~\ref{tab:test_full_cis}: judged quality \G and FKGL on the held-out test set, with 95\% bootstrap confidence intervals.
+  \item Table~\ref{tab:curve_fits}: the curve fits defined below.
+  \item Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
+\end{itemize}
+
+\paragraph{Curve fits.}
+We fit judged quality \G on the dev set against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
+We compare \citeposs{gao2023scaling} best-of-$n$ and RL forms with a piecewise-linear (hinge) form.
+Each fit uses least squares, and every form is zero at $d = 0$, where the policy is the starting model:
+\begin{align*}
+  \text{best-of-}n\text{:} \quad \G &= d\,(a - b\,d) \\
+  \text{RL:} \quad \G &= d\,(a - b \ln d) \\
+  \text{hinge:} \quad \G &= a \min(d, c) + b \max(d - c, 0)
+\end{align*}
+Here $a$ and $b$ are fitted coefficients, and $c$ is the break point of the hinge form, chosen by grid search.
+The peak in Table~\ref{tab:curve_fits} is the $d$ at which the fitted \G is largest.
+RMSE is the root-mean-square error of the fit on the dev checkpoints.
+
+\paragraph{Grade-following probe settings.}
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+  \item Questions: 200 sampled with seed 42 from the \dolly \texttt{open\_qa} and \texttt{general\_qa} questions that have no context.
+  \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
+  \item Answer limit: 2,048 new tokens for the starting model and the four trained checkpoints, served with \vllm, and 16,384 for \glmjudge.
+\end{itemize}
