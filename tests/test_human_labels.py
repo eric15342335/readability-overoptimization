@@ -203,6 +203,18 @@ def test_the_retest_kappa_gets_a_bootstrap_interval_over_the_retest_pairs(tmp_pa
     assert row["ci_low"] < row["ci_high"]
 
 
+def test_score_refuses_a_partial_export(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    key = _key(out)
+    main = [i for i, row in key.items() if "retest_of" not in row]
+    export = [
+        {"data": {"id": i}, "annotations": [_annotation(_answer(key[i], True))]} for i in main[1:]
+    ]
+    (out / "export.json").write_text(json.dumps(export), encoding="utf-8")
+    with pytest.raises(SystemExit, match="1 main items have no saved label"):
+        hl.score_labels(out / "export.json", out / "key.jsonl", pool)
+
+
 def test_score_stops_when_the_key_disagrees_with_the_verdict_files(tmp_path: Path) -> None:
     pool, out = _export(tmp_path)
     lines = (out / "key.jsonl").read_text(encoding="utf-8").splitlines()

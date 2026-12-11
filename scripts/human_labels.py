@@ -698,11 +698,18 @@ def score_labels(
     """Join the labels, the key and the GLM verdicts, and compute every agreement figure.
 
     ``drop`` flags a rewrite that drops a fact of the source; the fact-box audit compares the
-    human ticks with it.
+    human ticks with it. The plan never compares a partial export with a judge, so a main item
+    without a saved label stops the score; the ``prelim`` subcommand checks a partial export.
     """
     key = read_key(key_path)
     check_glm_classes(key, pool_dir)
     labels = read_labels(export_path)
+    unlabelled = sum(1 for i, row in key.items() if "retest_of" not in row and i not in labels)
+    if unlabelled:
+        raise SystemExit(
+            f"{unlabelled} main items have no saved label. Judge agreement runs only on the full "
+            "export; use the prelim subcommand on a partial one."
+        )
     columns = _main_columns(key, labels)
     rows = compute_scores(*columns, seed)
     if retest_path is not None:
