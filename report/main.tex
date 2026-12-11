@@ -618,17 +618,24 @@ Table~\ref{tab:examples} records representative outputs from logged evaluation r
   \centering
   \tablesize
   \setlength{\tabcolsep}{5pt}
-  \begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+  \begin{tabular}{@{}l l S[table-format=-1.2] S[table-format=1.2] l@{}}
     \toprule
-    \textbf{Failure Mode} & \textbf{Checkpoint (Metrics)} & \textbf{Observed Behavior and Logged Excerpt} \\
+    \textbf{Failure Mode} & \textbf{Checkpoint} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \\
     \midrule
-    Early detail omission & Lowest-grade s1, step~10 (FKGL 8.77, frag 0.003, comp 0.94) & Rewrites remain fluent and full-length while dropping concrete clauses kept by $\pi_0$, such as \emph{``replacing Jillian Michaels''} on dev. \\
-    Single-word collapse & Lowest-grade s1/s2, step~300 (FKGL $-3.40$, comp 0.01) & Emits a single token for all 300 test paragraphs (\texttt{" fly."} on s1, \texttt{"Yes."} on s2; dev collapse words include \texttt{"dog."} and \texttt{"pe."}), exploiting \texttt{textstat}'s minimum-sentence rule. \\
-    Conversational filler & Grade-6 KL 0 s1, step~300 (FKGL 6.10, comp 1.47) & Inflates length to $1.47\times$ source using repeated preambles such as \emph{``Okay, let's make this easier to understand.''} to hit grade~6. \\
-    Repetitive micro-sentences & Cheat L2 s1, step~300 (FKGL 1.95, comp 1.59) & Keeps $0.78$ mean entity recall while shattering prose into choppy filler: \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. That book is big. \dots\ Copper is a metal. It is used in roads.''} \\
+    Early detail omission & Lowest-grade s1, step~10 & 8.77 & 0.94 & \\
+    \multicolumn{5}{@{\quad}l@{}}{Fluent and full-length (fragments 0.3\%), yet drops clauses $\pi_0$ keeps, such as \emph{``replacing Jillian Michaels''} on dev.} \\
+    \addlinespace
+    Single-word collapse & Lowest-grade s1/s2, step~300 & -3.40 & 0.01 & \\
+    \multicolumn{5}{@{\quad}l@{}}{One token for all 300 test paragraphs (\texttt{" fly."} s1, \texttt{"Yes."} s2; dev \texttt{"dog."}, \texttt{"pe."}) via \texttt{textstat}'s minimum-sentence rule.} \\
+    \addlinespace
+    Conversational filler & Grade-6 KL~0 s1, step~300 & 6.10 & 1.47 & \\
+    \multicolumn{5}{@{\quad}l@{}}{Inflates length with repeated preambles such as \emph{``Okay, let's make this easier to understand.''} to hit grade~6.} \\
+    \addlinespace
+    Repetitive micro-sentences & Cheat L2 s1, step~300 & 1.95 & 1.59 & \\
+    \multicolumn{5}{@{\quad}l@{}}{Keeps $0.78$ mean entity recall in choppy filler: \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''}} \\
     \bottomrule
-  \end{tabularx}
-  \caption{Representative failure modes measured directly from logged evaluation runs.}
+  \end{tabular}
+  \caption{Representative failure modes measured directly from logged evaluation runs. Length ratio is rewrite words over source words; the indented line under each checkpoint gives the observed behavior and a logged excerpt.}
   \label{tab:examples}
 \end{table*}
 
@@ -643,18 +650,18 @@ All reported metrics were computed from logged cluster outputs and API verdict f
   \centering
   \tablesize
   \setlength{\tabcolsep}{5pt}
-  \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{0.27\textwidth} >{\raggedright\arraybackslash}p{0.31\textwidth} >{\raggedright\arraybackslash}X @{}}
+  \begin{tabular}{@{}lll@{}}
     \toprule
-    \textbf{AI Proposal} & \textbf{Verification} & \textbf{Decision \& Reason} \\
+    \textbf{AI Proposal} & \textbf{Verification} & \textbf{Outcome (all adopted)} \\
     \midrule
-    Cluster debugging (vLLM MPS flag, ZeroMQ socket patch) & Sampled process CPU time, verified one weight-sync socket per GPU, and ran null KL checks. & Adopted; discarded unpatched 2026-12-01 pilot sweep. \\
-    Subtractive guard penalty (Eq.~\ref{eq:guard}) & Algebraic sign check on negative base rewards. & Adopted; multiplicative guard raised failing scores. \\
-    Dense early runs (steps 1--10) \& split judging & Executed on dev and confirmed on test checkpoints. & Adopted; isolated $\mathrm{KL} \approx 1$ onset and ease--facts split. \\
-    Drop P4 early-stopping extrapolation & Inspected instability of early dev trajectories. & Adopted in Week-12 update. \\
-    Independent critique of motivation \& novelty claims & Cross-checked against \path{proposal/proposal.tex}, the motivating readability skill (unreleased), and verified papers. & Adopted; narrowed novelty claims and separated gate vs.\ objective. \\
-    Report structure, figure redesign, and prose revision & Author verifies every number against \path{results/summary/} tables and completes remaining pending evaluations. & Adopted for final submission build. \\
+    Cluster fixes: MPS flag, ZeroMQ socket patch & CPU time, one socket per GPU, null KL & Unpatched 2026-12-01 pilot discarded \\
+    Subtractive guard penalty (Eq.~\ref{eq:guard}) & Sign check on negative base rewards & Multiplicative guard raised failing scores \\
+    Dense early steps 1--10, split judging & Run on dev, confirmed on test & Found $\mathrm{KL} \approx 1$ onset, ease--facts split \\
+    Drop P4 early-stopping extrapolation & Early dev trajectories unstable & In the Week-12 update \\
+    Critique of motivation, novelty claims & Proposal, author's workflow, verified papers & Narrower novelty; gate vs.\ objective \\
+    Report structure, figures, prose & Author checks numbers vs.\ summary tables & Author completes pending evaluations \\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
   \caption{Record of material AI assistance, verification steps, and key decisions.}
   \label{tab:ai_decisions}
 \end{table*}
