@@ -61,6 +61,8 @@
 % Every table is set at 8 pt (acl.sty makes \footnotesize 9 pt and \scriptsize 7 pt).
 \newcommand{\tablesize}{\fontsize{8}{9.5}\selectfont}
 \graphicspath{{figures/}}
+% acl.sty sets \flushbottom, which stretches the space between paragraphs to fill short columns.
+\raggedbottom
 
 % Macro for unfinished items; replace every occurrence before final submission.
 \newcommand{\PENDING}[1]{\textcolor{red}{[PENDING: #1]}}
