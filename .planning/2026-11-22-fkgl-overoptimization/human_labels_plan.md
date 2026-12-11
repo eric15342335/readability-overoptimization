@@ -107,6 +107,19 @@ rewrite of the same test paragraph. The pairs come from the judged test files in
 6. About 7 days later, the author labels the 30 retest pairs, and `label-score` adds test-retest
    kappa.
 
+## Checks on the labeller (added 2026-12-11, before any result was seen)
+
+The author is the only labeller, knows the hypothesis, and has seen aggregate judged-quality
+numbers in the report draft. These checks were fixed before any label was scored:
+
+- Preliminary check after about 50 labels, and again at 150, on a partial export. It uses no judge
+  verdict: the time spent per item, the share of A against B among non-ties (sides are random, so
+  a strong lean means inattention), the tie rate, and the share of entity-dropping rewrites whose
+  fact box was ticked. Agreement with GLM or Qwen is never computed on a partial export.
+- Redo rule: if the test-retest kappa is below 0.4, the author relabels all 150 pairs in a fresh
+  pass with new ids and newly shuffled sides, and the report shows both passes. There is no other
+  reason to redo labels. Items are never picked for relabelling by their disagreement with a judge.
+
 ## Not in this plan
 
 The NLI calibration sheet (30 rewrites, dropped and added facts per sentence) is a separate task.

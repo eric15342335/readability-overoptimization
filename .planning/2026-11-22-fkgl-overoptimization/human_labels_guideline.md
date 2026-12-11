@@ -41,3 +41,5 @@ ticked, whatever the answer to the main question is. The hotkey is Q for A and W
 4. Do not go back and change a saved answer, unless you pressed the wrong key by mistake.
 5. The 30 retest screens come at least 7 days after the last of the 150. Do not look at your
    first answers before or during the retest.
+6. If the test-retest kappa is below 0.4, relabel all 150 in a fresh pass with newly shuffled
+   sides. Never relabel a single item because a judge disagreed with it.
