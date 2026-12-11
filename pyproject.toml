@@ -36,6 +36,7 @@ dev = [
     "matplotlib>=3.11.2",
     "mypy>=1.18",
     "pylint>=4.0",
+    "pymupdf>=1.26",
     "pyscn>=1.0",
     "pytest>=8.4",
     "ruff>=0.14",
