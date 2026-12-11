@@ -557,9 +557,15 @@ def _fact_flags(label: Label, trained_side: str) -> tuple[bool, bool]:
 
 
 def _retest_rows(
-    key: Mapping[str, Mapping[str, Any]], labels: Mapping[str, Label], retest_path: Path
+    key: Mapping[str, Mapping[str, Any]],
+    labels: Mapping[str, Label],
+    retest_path: Path,
+    seed: int = SEED,
 ) -> list[MetricRow]:
-    """Compare each retest answer with the first answer to the same pair."""
+    """Compare each retest answer with the first answer to the same pair.
+
+    The 95% intervals resample the retest pairs. With 30 pairs they are wide.
+    """
     retest_labels = read_labels(retest_path)
     pairs = [
         (
@@ -570,9 +576,22 @@ def _retest_rows(
         if "retest_of" in row and i in retest_labels and row["retest_of"] in labels
     ]
     first, second = _codes([p[0] for p in pairs]), _codes([p[1] for p in pairs])
+    n = len(pairs)
     return [
-        _row("retest_agreement", "retest", len(pairs), agreement(first, second)),
-        _row("retest_kappa", "retest", len(pairs), cohen_kappa(first, second)),
+        _row(
+            "retest_agreement",
+            "retest",
+            n,
+            agreement(first, second),
+            bootstrap_ci(first, second, agreement, seed),
+        ),
+        _row(
+            "retest_kappa",
+            "retest",
+            n,
+            cohen_kappa(first, second),
+            bootstrap_ci(first, second, cohen_kappa, seed),
+        ),
     ]
 
 
@@ -615,7 +634,7 @@ def score_labels(
     labels = read_labels(export_path)
     rows = compute_scores(*_main_columns(key, labels), seed)
     if retest_path is not None:
-        rows.extend(_retest_rows(key, labels, retest_path))
+        rows.extend(_retest_rows(key, labels, retest_path, seed))
     return rows
 
 
