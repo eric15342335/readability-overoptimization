@@ -1,7 +1,7 @@
 \section{Conclusion}
 
 For \qwenpolicyname rewriting English Wikipedia paragraphs, RL on FKGL did not durably improve judged quality over the prompted starting model.
-Without guardrails, rewrites drop facts from step 5; guardrail levels 2 to 4, which add named-entity recall, help only briefly.
+Without guardrails, judged quality falls from step 5, and rewrites drop facts by step 10; guardrail levels 2 to 4, which add named-entity recall, help only briefly.
 The LLM-judge reward lowered FKGL without falling below the noise band.
 No 1.7B model followed a requested grade level.
 FKGL stays a cheap reply-time check, but as the only training reward it lowered the grade by removing facts.
