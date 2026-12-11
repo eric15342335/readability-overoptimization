@@ -77,7 +77,7 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "PL", "PTH", "RET", 
 extend-select = ["PGH", "A", "PIE", "ASYNC", "LOG", "T10", "PT"]
 ignore = [
     "D203", "D213",  # pick D211 and D212 of the two incompatible pairs
-    "D403", "PLR2004",
+    "PLR2004",  # thresholds such as the 1-10 rating range or 11.5 pt fonts read best inline
     "PT018",  # `assert a and b` guards in tests and figures; pytest still shows both values
 ]
 

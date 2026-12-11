@@ -123,7 +123,7 @@ def compute_score(
     extra_info: dict[str, Any] | None = None,
     **kwargs: Any,  # noqa: ANN401
 ) -> dict[str, float]:
-    """verl 0.9 reward hook; ``ground_truth`` holds the source paragraph.
+    """Reward hook for verl 0.9; ``ground_truth`` holds the source paragraph.
 
     The arm comes from ``reward.custom_reward_function.reward_kwargs``: ``kind`` ('unbounded' or
     'band') and ``guards`` (a count n selecting the first n entries of ``GUARD_ORDER``).
@@ -145,7 +145,7 @@ def compute_judge_score(
     extra_info: dict[str, Any] | None = None,
     **kwargs: Any,  # noqa: ANN401
 ) -> dict[str, float]:
-    """verl reward hook for the learned-judge arm: a small rubric judge behind ``base_url``.
+    """Reward hook for the learned-judge arm under verl: a small rubric judge behind ``base_url``.
 
     ``reward_kwargs`` must give ``base_url`` and ``model``. FKGL diagnostics are still logged, and
     ``rubric_parsed`` lets the launch gate count unreadable judge answers.
