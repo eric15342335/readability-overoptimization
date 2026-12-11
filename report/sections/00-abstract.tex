@@ -3,10 +3,10 @@
   Reinforcement learning (RL) on a readability formula could fix this without labels, but invites reward hacking.
   We test whether the rise-then-fall over-optimization curves of \citet{gao2023scaling} hold when \qwenpolicy learns to lower the Flesch-Kincaid Grade Level (FKGL) of \href{https://modelscope.cn/datasets/wikimedia/wikipedia}{English Wikipedia} paragraphs.
   We compare best-of-$n$ with Group Relative Policy Optimization (GRPO) runs that vary the reward, the Kullback-Leibler (KL) penalty, and guardrails against reward hacking.
-  Without guardrails, judged quality never rises above the starting model's noise band.
+  Without guardrails, judged quality never rises above the noise band of the starting model judged against itself.
   It falls below that band once KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$, as rewrites drop facts while staying grammatical.
   Guardrails that check named-entity recall raise judged quality at step 30, but the gain is gone by step 100.
   With an LLM judge's rating as the reward, FKGL falls and judged quality never drops below the noise band in 300 steps.
-  Neither the starting model nor our RL checkpoints follow a requested grade level, while \glmjudge does (0.88 output grades per requested grade).
+  Neither the starting model nor our RL checkpoints follow a requested grade level, while the larger \glmjudge does (0.88 output grades per requested grade).
   Used alone as an RL reward here, FKGL lowered the grade by dropping facts.
 \end{abstract}

@@ -3,7 +3,7 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
-  \caption{As FKGL drop rises, judged quality stays in or below the grey 100-pair noise band. (a)~At $d=0$, the prompted starting model removes 4 grades. (b)~Each point plots \G on 200 dev pairs; the right axis shows \winrate. Solid GRPO lines (steps 1 to 10, thin per seed, thick the mean) leave the band downward at step 5. Dashed best-of-$n$ lines leave it at $n = 8$ ($d = 1.1$).}
+  \caption{As FKGL drop rises, judged quality \G, the log-odds of the judge preferring the rewrite over the starting model's, stays in or below the grey noise band (95\% CI of the starting model against itself, 100 pairs). (b)~Points use 200 development pairs. Thin solid lines are GRPO seeds, thick ones their mean; they leave the band at step 5 (dotted line). Dashed best-of-$n$ lines leave it at $n = 8$.}
   \label{fig:teaser}
 \end{figure}
 
