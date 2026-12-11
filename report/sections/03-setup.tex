@@ -97,7 +97,7 @@ We trained two additional seeds of guardrail level 2 after the main sweep.
 
 \paragraph{Judged quality.}
 We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
-We self-host both judges (Section~\ref{sec:reliability}) on 8 MetaX C550 GPUs with W8A8 INT8 weights, served with \sglang through an OpenAI-compatible endpoint.
+Both evaluation judges are self-hosted (Table~\ref{tab:environment}).
 \emph{Judged quality} $G$ is the log-odds of a win, with the Haldane-Anscombe correction:
 \begin{equation}
   G = \ln\!\frac{n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5}{n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5}.
