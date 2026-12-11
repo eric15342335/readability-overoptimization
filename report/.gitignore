@@ -1,0 +1,11 @@
+# LaTeX build artifacts (main.pdf and main.bbl are kept, as in proposal/)
+*.aux
+*.log
+*.out
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+*.run.xml
+*.bcf
