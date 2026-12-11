@@ -18,10 +18,14 @@ unless ``--force`` is given.
 
 The ``score`` subcommand reads a Label Studio JSON export, undoes the side shuffle with the key,
 and compares the human answers with the GLM verdict classes. It prints the agreement figures and
-writes them to a CSV file.
+writes them to a CSV file. It refuses a partial export.
+
+The ``prelim`` subcommand checks a partial export without the key or any judge verdict: the time
+per item, the A/B side balance, the tie rate and the fact boxes against the entity guard.
 
     uv run python scripts/human_labels.py export [--seed 20261207] [--out .scratch/human-labels]
     uv run python scripts/human_labels.py score EXPORT.json [--retest RETEST_EXPORT.json]
+    uv run python scripts/human_labels.py prelim EXPORT.json [--tasks TASKS.json]
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.stats import binomtest
 
 from readability_overoptimization import metrics as m
 from readability_overoptimization.analysis import write_csv
@@ -48,6 +53,8 @@ POOL_DIR = REPO_ROOT / ".scratch/judge-testset"
 OUT_DIR = REPO_ROOT / ".scratch/human-labels"
 SEED = 20261207
 BOOTSTRAP_RESAMPLES = 2000
+# The prelim check flags an answer saved this fast as possible skimming.
+FAST_SECONDS = 10.0
 
 # A checkpoint kind names the training step. Step 60 and step 100 both count as the middle stage,
 # because the training runs saved different middle steps.
@@ -70,6 +77,12 @@ CLASSES = ("trained", "tie", "reference")
 CLASS_OF_PANEL = {1.0: "trained", 0.5: "tie", 0.0: "reference"}
 
 MetricRow = dict[str, str | int | float]
+
+PRELIM_NOTE = """\
+Note: with about 50 labels every figure above has a wide interval; read them as warnings only.
+Agreement with the judges is never computed on a partial export: `score` runs only after all 150
+labels are exported, and the retest comes at least 7 days after the last of them. The only redo
+rule is a retest kappa below 0.4, which means relabelling all 150 in a fresh pass."""
 
 CONFIG_XML = """\
 <View>
@@ -164,6 +177,7 @@ class Label:
     pref: str
     fact_a: bool
     fact_b: bool
+    lead_time: float = math.nan
 
 
 def input_files(pool_dir: Path) -> list[Path]:
@@ -354,6 +368,7 @@ def read_labels(export_path: Path) -> dict[str, Label]:
     """Read a Label Studio JSON export and return the latest saved answer of each task.
 
     Cancelled (skipped) annotations are ignored. A task without a saved preference is left out.
+    ``lead_time`` is the seconds Label Studio recorded for the answer, or NaN without one.
     """
     tasks: list[dict[str, Any]] = json.loads(export_path.read_text(encoding="utf-8"))
     labels: dict[str, Label] = {}
@@ -370,7 +385,10 @@ def read_labels(export_path: Path) -> dict[str, Label]:
         }
         if choices.get("pref"):
             labels[task["data"]["id"]] = Label(
-                choices["pref"][0], bool(choices.get("fact_a")), bool(choices.get("fact_b"))
+                choices["pref"][0],
+                bool(choices.get("fact_a")),
+                bool(choices.get("fact_b")),
+                float(latest.get("lead_time") or math.nan),
             )
     return labels
 
@@ -721,6 +739,70 @@ def score_labels(
     return rows
 
 
+def read_tasks(tasks_path: Path) -> dict[str, dict[str, str]]:
+    """Read the tasks file that was imported into Label Studio and index its texts by item id."""
+    tasks: list[dict[str, dict[str, str]]] = json.loads(tasks_path.read_text(encoding="utf-8"))
+    return {task["data"]["id"]: task["data"] for task in tasks}
+
+
+def _side_rows(prefs: Sequence[str]) -> list[MetricRow]:
+    """Return the tie rate, and the share of A among non-ties with its exact binomial test.
+
+    The sides are random, so a strong lean to one side means inattention. The interval of the
+    share is the exact (Clopper-Pearson) 95% interval.
+    """
+    a, decided = prefs.count("A"), prefs.count("A") + prefs.count("B")
+    tie_rate = prefs.count("Tie") / len(prefs) if prefs else math.nan
+    rows = [_row("tie_rate", "prelim", len(prefs), tie_rate)]
+    if not decided:
+        return [
+            *rows,
+            _row("side_a_share", "non_ties", 0, math.nan),
+            _row("side_bias_p_value", "non_ties", 0, math.nan),
+        ]
+    test = binomtest(a, decided)
+    ci = test.proportion_ci()
+    return [
+        *rows,
+        _row("side_a_share", "non_ties", decided, a / decided, (float(ci.low), float(ci.high))),
+        _row("side_bias_p_value", "non_ties", decided, float(test.pvalue)),
+    ]
+
+
+def prelim_rows(
+    labels: Mapping[str, Label],
+    tasks: Mapping[str, Mapping[str, str]],
+    seed: int = SEED,
+    drop: Callable[[str, str], bool] = entity_drop,
+) -> list[MetricRow]:
+    """Compute the judge-free checks on a partial export of the main items.
+
+    Uses only the labels and the texts on screen, never the key or a judge verdict: the time per
+    item, the tie rate, the share of A among non-ties, and the fact boxes against the entity
+    check on sides A and B.
+    """
+    items = [(tasks[i], label) for i, label in labels.items() if i in tasks]
+    seconds = np.array([label.lead_time for _, label in items], dtype=float)
+    seconds = seconds[~np.isnan(seconds)]
+    rows = [
+        _row("labelled_items", "prelim", len(items), len(items)),
+        _row("median_seconds", "prelim", int(seconds.size), _median(seconds)),
+        _row("share_under_10_seconds", "prelim", int(seconds.size), _share(seconds < FAST_SECONDS)),
+        *_side_rows([label.pref for _, label in items]),
+    ]
+    ticks = np.array([(label.fact_a, label.fact_b) for _, label in items], dtype=bool)
+    drops = np.array(
+        [(drop(t["original"], t["a"]), drop(t["original"], t["b"])) for t, _ in items], dtype=bool
+    )
+    rows += fact_audit_rows(ticks.reshape(-1, 2), drops.reshape(-1, 2), seed, sides=())
+    return rows
+
+
+def _median(values: NDArray[np.float64]) -> float:
+    """Return the median, or NaN with no values."""
+    return float(np.median(values)) if values.size else math.nan
+
+
 def print_scores(rows: Sequence[MetricRow]) -> None:
     """Print the score table to standard output."""
     print(f"{'metric':<28} {'group':<28} {'n':>4} {'value':>8} {'95% CI':>18}")
@@ -733,7 +815,7 @@ def print_scores(rows: Sequence[MetricRow]) -> None:
 
 
 def main() -> None:
-    """Parse the command line and run the export or the score subcommand."""
+    """Parse the command line and run the export, score or prelim subcommand."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     export = sub.add_parser("export", help="Sample the blind pairs and write the labelling files.")
@@ -750,11 +832,26 @@ def main() -> None:
         "--out", type=Path, default=OUT_DIR / "agreement.csv", help="Destination CSV path."
     )
     score.add_argument("--seed", type=int, default=SEED, help="Seed of the bootstrap.")
+    prelim = sub.add_parser("prelim", help="Check a partial export without any judge verdict.")
+    prelim.add_argument("export", type=Path, help="Label Studio JSON export, complete or not.")
+    prelim.add_argument(
+        "--tasks", type=Path, default=OUT_DIR / "tasks.json", help="Imported tasks file."
+    )
+    prelim.add_argument(
+        "--out", type=Path, default=OUT_DIR / "prelim.csv", help="Destination CSV path."
+    )
+    prelim.add_argument("--seed", type=int, default=SEED, help="Seed of the bootstrap.")
     args = parser.parse_args()
 
     if args.command == "export":
         pool, items, _ = write_export(args.pool, args.out, args.seed, force=args.force)
         print_export_summary(pool, items, args.out)
+    elif args.command == "prelim":
+        rows = prelim_rows(read_labels(args.export), read_tasks(args.tasks), args.seed)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        write_csv(args.out, rows)
+        print_scores(rows)
+        print(f"\n{PRELIM_NOTE}\n\nWrote {len(rows)} rows to {args.out}")
     else:
         rows = score_labels(args.export, args.key, args.pool, args.retest, args.seed)
         args.out.parent.mkdir(parents=True, exist_ok=True)

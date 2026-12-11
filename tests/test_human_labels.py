@@ -269,3 +269,52 @@ def test_score_audits_the_fact_boxes_with_the_given_drop_check(tmp_path: Path) -
     assert value[("fact_tick_rate_entity_drop", "trained")] == (len(main), pytest.approx(on_a))
     n, rate = value[("fact_tick_rate_entity_drop", "reference")]
     assert n == 0 and math.isnan(rate)
+
+
+def _timed(pref: str, seconds: float, facts: tuple[str, ...] = ()) -> dict[str, Any]:
+    return _annotation(pref, facts) | {"lead_time": seconds}
+
+
+def test_prelim_reports_time_side_bias_ties_and_fact_boxes_without_the_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prefs = ["A"] * 6 + ["B"] * 2 + ["Tie"] * 2
+    seconds = [4.0, 6.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0]
+    tasks = [
+        {"data": {"id": f"h{i}", "original": "Paris", "a": f"drop {i}", "b": "Paris"}}
+        for i in range(10)
+    ]
+    export = [
+        {"data": t["data"], "annotations": [_timed(p, s, ("fact_a",) if i < 3 else ())]}
+        for i, (t, p, s) in enumerate(zip(tasks, prefs, seconds, strict=True))
+    ]
+    (tmp_path / "tasks.json").write_text(json.dumps(tasks), encoding="utf-8")
+    (tmp_path / "export.json").write_text(json.dumps(export[:9]), encoding="utf-8")
+    labels = hl.read_labels(tmp_path / "export.json")
+    assert labels["h0"].lead_time == pytest.approx(4.0)
+
+    def drop(_source: str, rewrite: str) -> bool:
+        return rewrite.startswith("drop")
+
+    rows = hl.prelim_rows(labels, hl.read_tasks(tmp_path / "tasks.json"), seed=1, drop=drop)
+    value = {(r["metric"], r["group"]): r for r in rows}
+    assert value[("labelled_items", "prelim")]["value"] == 9
+    assert value[("median_seconds", "prelim")]["value"] == pytest.approx(50.0)
+    assert value[("share_under_10_seconds", "prelim")]["value"] == pytest.approx(2 / 9)
+    assert value[("tie_rate", "prelim")]["value"] == pytest.approx(1 / 9)
+    side = value[("side_a_share", "non_ties")]
+    assert (side["n"], side["value"]) == (8, pytest.approx(6 / 8))
+    assert side["ci_low"] < 6 / 8 < side["ci_high"]
+    # Two-sided exact binomial test of 6 A out of 8: P = 2 * (28 + 8 + 1) / 256.
+    assert value[("side_bias_p_value", "non_ties")]["value"] == pytest.approx(74 / 256)
+    assert value[("fact_tick_rate_entity_drop", "all")]["value"] == pytest.approx(3 / 9)
+    assert {r["group"] for r in rows if r["metric"].startswith("fact_")} == {"all"}
+
+    out = tmp_path / "prelim.csv"
+    argv = ["human_labels.py", "prelim", str(tmp_path / "export.json")]
+    argv += ["--tasks", str(tmp_path / "tasks.json"), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    hl.main()
+    printed = capsys.readouterr().out
+    assert "side_a_share" in printed and "never computed on a partial export" in printed
+    assert "glm" not in printed.lower() and out.exists()
