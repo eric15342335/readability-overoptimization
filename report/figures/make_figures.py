@@ -281,7 +281,7 @@ def check_text(fig: Figure, name: str) -> None:
         assert not a.overlaps(b), (name, "overlap", ta, tb)
 
 
-# --------------------------------------------------------------------------- Figure 1
+# Figure 1
 
 
 def figure1() -> None:
@@ -399,7 +399,7 @@ def teaser_lines(ax: Axes, y: str, dense: list[Row], bon: list[Row]) -> None:
         )
 
 
-# --------------------------------------------------------------------------- Figure 2
+# Figure 2
 
 
 def figure2() -> None:
@@ -702,7 +702,7 @@ def test_axes(ax_b: Axes, conditions: list[Condition]) -> None:
     win_rate_axis(ax_b, [1, 5, 25, 50, 75])
 
 
-# --------------------------------------------------------------------------- Figure 3
+# Figure 3
 
 
 def figure3() -> None:
@@ -921,7 +921,7 @@ def bar_notes(ax_b: Axes, x: int, r: Row, top: float) -> None:
     )
 
 
-# --------------------------------------------------------------------------- Figure 4
+# Figure 4
 
 
 def figure4() -> None:
