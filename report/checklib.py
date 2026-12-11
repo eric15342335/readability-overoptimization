@@ -176,6 +176,16 @@ def strip_comments(tex: str) -> str:
     return re.sub(r"(?<!\\)%[^\n]*", lambda m: " " * len(m.group()), tex)
 
 
+def read_with_inputs(path: Path) -> str:
+    """Text of path with each line that inputs a local .tex file replaced by that file's text."""
+
+    def inline(m: re.Match[str]) -> str:
+        part = path.parent / f"{m.group(1)}.tex"
+        return part.read_text(encoding="utf-8") if part.exists() else m.group()
+
+    return re.sub(r"^\\input\{([^}]+)\}\n", inline, path.read_text(encoding="utf-8"), flags=re.M)
+
+
 def brace_arg(s: str, i: int) -> tuple[str, int]:
     """Return the balanced {...} group starting at s[i] == '{' and the index after it."""
     assert s[i] == "{", s[i : i + 20]
@@ -335,8 +345,8 @@ class Ctx:  # pylint: disable=too-many-instance-attributes
     table_regions: dict[str, tuple[int, pymupdf.Rect]] = field(default_factory=dict)
 
     def load(self) -> None:
-        """Read the PDF, the source, main.aux and main.log."""
-        self.tex = strip_comments(self.tex_path.read_text(encoding="utf-8"))
+        """Read the PDF, the source with the files it inputs, main.aux and main.log."""
+        self.tex = strip_comments(read_with_inputs(self.tex_path))
         self.body_start = self.tex.find("\\begin{document}")
         self.body = self.tex[self.body_start :]
         self.doc = pymupdf.open(self.pdf_path)
