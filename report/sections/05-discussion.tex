@@ -4,9 +4,9 @@
 Three causes seem likely, though we did not test them.
 \begin{enumerate}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
-  \item As a check, FKGL filters drafts a capable model wrote; as a reward, it is the main training signal.
-  \item Prompting alone reaches dev FKGL 9.45, below the reply-time target of grade 10 (first-year undergraduate), so further drops cost facts.
-  \item FKGL cannot tell lost facts from useful condensing.
+  \item As a check, FKGL filters a capable model's drafts; as a reward, it is the main training signal.
+  \item Prompting alone already meets the reply-time target of grade 10, so further drops cost facts.
+  \item FKGL cannot tell lost facts from condensing.
 \end{enumerate}
 
 \paragraph{Other rewards.}
@@ -14,8 +14,7 @@ Our LLM-judge reward, the RL from AI feedback (RLAIF) option \cite{lee2024rlaif}
 Distillation would still need FKGL or an LLM judge to choose which rewrites of a larger model to train on.
 
 \paragraph{Grade-following.}
-Our 1.7B models miss requested grades as the 2023 LLMs of Section~\ref{sec:related} did.
-A next step is RL toward a requested grade, as \citet{ribeiro-etal-2023-generating} did for readability levels, plus an LLM-judge reward for quality.
+Like the 2023 LLMs of Section~\ref{sec:related}, our 1.7B models miss requested grades, so a next step is RL toward a requested grade \cite{ribeiro-etal-2023-generating} with an LLM-judge reward for quality.
 
 \paragraph{Iteration.}
 We added every-step runs and per-criterion judging to locate the decline, and the LLM-judge reward and the probe to test alternatives.

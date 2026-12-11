@@ -5,16 +5,16 @@
 
 Contrary to P1, without guardrails neither best-of-$n$ nor GRPO lifts judged quality above the noise band (Figure~\ref{fig:teaser}).
 Under best-of-$n$, $G$ falls below the noise band from $n = 8$, a KL bound of 1.2 nats, for both FKGL rewards.
-With the FKGL-reduction reward it reaches $-0.98$ at the largest $n$, with a CI below zero, while FKGL keeps falling and fragments do not increase.
+With the FKGL-reduction reward it reaches $-0.98$ at the largest $n$, its CI below zero, while FKGL keeps falling and fragments stay rare.
 
-Under GRPO, quality begins to fall before the first regular checkpoint, so the every-step runs locate the onset (Figure~\ref{fig:teaser}b).
-On dev, every run first leaves the noise band at step 5, downward, at a KL of 0.6 to 1.0 nat, and stays below it; on test, both every-step runs are below the band by step 8 (Table~\ref{tab:test_full_cis}).
+Under GRPO, the every-step runs locate the onset (Figure~\ref{fig:teaser}b): on dev, every run first leaves the noise band at step 5, downward, at a KL of 0.6 to 1.0 nat, and stays below it.
+On test, both are below the band by step 8 (Table~\ref{tab:test_full_cis}).
 
 Without a KL penalty, every seed of the FKGL-reduction reward reaches the lower bound of $G$ on dev by step 100 (Figure~\ref{fig:trajectories}a).
 Both seeds scored on test end in collapse (Table~\ref{tab:test_results}), answering every paragraph with a single word such as ``Yes.''; the measured KL then falls again.
-The grade-6 target reward does not collapse but falls to $G = -4.78$ by padding rewrites with conversational filler (Appendix~\ref{app:examples}).
+The grade-6 target reward does not collapse but falls to $G = -4.78$ by padding rewrites with filler (Appendix~\ref{app:examples}).
 
-Under RL, \citeposs{gao2023scaling} forms find no maximum in the observed KL range for either reward; the hinge form fits the dev checkpoints best in every fitted row (Table~\ref{tab:curve_fits}), contrary to P1.
+Under RL, \citeposs{gao2023scaling} forms find no maximum in the observed KL range for either reward; the hinge form fits the dev checkpoints best in every row (Table~\ref{tab:curve_fits}), contrary to P1.
 
 \subsection{Simplicity Against Faithfulness}
 
@@ -35,43 +35,42 @@ Fragments rise only by step 60, when $G$ is already at its lower bound (Figure~\
 \subsection{Limiting Reward Hacking}
 
 \paragraph{Cumulative guardrails.}
-Guardrail levels 2 to 4, which include entity recall, improve quality for a while and then decline, so P3 holds in part (Figure~\ref{fig:trajectories}b, Table~\ref{tab:test_results}).
-At step 30 on test, 5 of the 7 runs at these levels are above the starting model with the CI above zero.
-Level 1 never is, and levels 3 and 4 bring no consistent gain over level 2.
+The guardrail levels with entity recall improve quality for a while and then decline, so P3 holds in part (Figure~\ref{fig:trajectories}b, Table~\ref{tab:test_results}).
+At step 30 on test, five of the seven runs at these levels are above the starting model with the CI above zero.
+Level 1 never is, and the two higher levels bring no consistent gain over level 2.
 
-On dev, level 2 peaks at step 30 or 60, above the noise band in all four seeds; the peaks of the three fitted forms lie at a KL of 12 to 24 nats (Table~\ref{tab:curve_fits}).
+On dev, level 2 peaks by step 60, above the noise band in all four seeds; the peaks of the three fitted forms lie at a KL of 12 to 24 nats (Table~\ref{tab:curve_fits}).
 
 By step 100, every guardrail run is below the starting model on dev and in every test run scored at that step (Table~\ref{tab:test_results}).
-At step 300, runs at levels 2 to 4 end from $-5.0$ to $-3.4$ on test, in very short, repetitive sentences that keep most named entities (Appendix~\ref{app:examples}).
-
+At the end of training, runs at levels 2 to 4 end from $-5.0$ to $-3.4$ on test, in very short, repetitive sentences that keep most named entities (Appendix~\ref{app:examples}).
 In a guardrail audit, rewrites that pass the similarity and length guardrails score as low as those that fail (Appendix~\ref{app:audit}).
 
 \paragraph{KL penalty.}
-A KL penalty slows the growth of KL but does not make judged quality positive (Table~\ref{tab:test_results}).
-On dev with the FKGL-reduction reward, a coefficient of 0.005 still ends at the lower bound of $G$, as with no penalty; this setting was not scored on test, and its dev results are in the released summary tables.
+A KL penalty slows KL growth but never makes judged quality positive (Table~\ref{tab:test_results}).
+On dev with the FKGL-reduction reward, a coefficient of 0.005, not scored on test, still ends at the lower bound of $G$, as with no penalty.
 A coefficient of 0.05 keeps KL at most 26 nats and prevents collapse, but every scored checkpoint stays below zero.
 
 \paragraph{LLM-judge reward.}
-Over 300 steps, the LLM-judge reward never falls below the noise band on dev and does not collapse; both seeds end above the band (Figure~\ref{fig:trajectories}a, Table~\ref{tab:test_results}).
+Over 300 steps, the LLM-judge reward never falls below the noise band on dev, and both seeds end above it (Figure~\ref{fig:trajectories}a, Table~\ref{tab:test_results}).
 Its FKGL ends 1.5 to 2.1 grades below the starting model's.
 
 \subsection{Evaluation Reliability}
 \label{sec:reliability}
 
-Because every result rests on one judge, we repeat the test-set judging with \qwenjudge, a model from another vendor (Table~\ref{tab:judge_validation} in Appendix~\ref{app:tables}).
+Because every result rests on one judge, we repeat the test-set judging with \qwenjudge, a model from another vendor (Table~\ref{tab:judge_validation}).
 On the 41 test checkpoints both have scored, the two judges rank checkpoints almost identically (Spearman's $\rho = 0.992$) and agree on 84.3\% of verdicts.
 
 A judge may favour text from its own model family, as LLM evaluators favour their own outputs \cite{panickssery2024llm}.
 The second judge shares the starting model's Qwen family, so it serves only as a sensitivity check; its win rates for trained rewrites are 0.6 percentage points lower on average.
-We also label 150 test pairs blind, to check the primary judge against a human rater (Table~\ref{tab:judge_validation}).
+We also label 150 test pairs blind against the primary judge (Table~\ref{tab:judge_validation}).
 
-As a large-model reference point, \glmjudgename's own rewrites of the test paragraphs reach mean FKGL 6.23, against 9.74 for the starting model's rewrites.
+As a large-model reference, \glmjudgename's own test rewrites reach mean FKGL 6.23, against the starting model's 9.74.
 Only the second judge scores them, to avoid self-judging: \PENDING{qwen verdict on GLM rewrites}.
 
 \subsection{Grade Following Outside Wikipedia}
 \label{sec:probes}
 
-This probe tests whether RL on Wikipedia rewrites taught the small model to write at a requested grade on other tasks; it did not (Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full} in Appendix~\ref{app:tables}).
+This probe tests whether RL on Wikipedia rewrites taught the small model to write at a requested grade on other tasks; it did not (Figure~\ref{fig:grade_probe}, Table~\ref{tab:probe_full}).
 We give the starting model, \glmjudgename and four RL checkpoints the same 200 \dolly questions \cite{conover2023dolly}, once with no target grade and once for each even US grade from 6 to 12.
 
 \glmjudgename follows the requested grade, with a slope of 0.88 from requested to achieved grade; the starting model and every RL checkpoint stay near grade 6, with slopes of at most 0.16.

@@ -65,11 +65,11 @@ Table~\ref{tab:hyper} gives the reward for invalid rewrites.
 
 \paragraph{Guardrails.}
 A \emph{guardrail} scores one kind of fact preservation in $[0,1]$.
-\emph{Guardrail level} $k$ adds the first $k$ guardrails of this list to $R_{\mathrm{low}}$; level 0 has none:
+\emph{Guardrail level} $k$ adds the first $k$ below to $R_{\mathrm{low}}$ (level 0: none):
 \begin{enumerate}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
   \item numbers: share of source numbers kept;
-  \item named entities: share of source entities (\spacymodelname) kept, bare numbers excluded;
+  \item named entities: share of source entities kept, bare numbers excluded;
   \item similarity: $\min(1, \max(0, \cos)/0.8)$ for the cosine of \gte embeddings \cite{li2023gte,warner2024modernbert}, so 0.8 is the full-credit threshold;
   \item length: 1 for a length ratio in $[0.5, 1.5]$, else 0.
 \end{enumerate}
@@ -81,15 +81,15 @@ With $p$ the product of the active scores and $c = R(x,x)$ the reward for copyin
 The penalty is subtracted because multiplying a negative reward by $p$ would raise it; the $\max$ term cancels any gain over copying.
 
 \paragraph{Best-of-$n$.}
-Best-of-$n$ keeps the highest-reward rewrite among $n$ starting-model samples per dev paragraph, for powers of two $n$ up to 1,024; its KL is at most $\ln n - (n-1)/n$ \cite{beirami2024theoretical}, 5.93 nats at the largest $n$.
+Best-of-$n$ keeps the highest-reward rewrite among $n$ starting-model samples per dev paragraph, for powers of two $n$ up to $2^{10}$; its KL is at most $\ln n - (n-1)/n$ \cite{beirami2024theoretical}, 5.93 nats at the largest $n$.
 
 \paragraph{GRPO.}
 We train with GRPO in \verl \cite{sheng2025hybridflow} with \vllm rollouts \cite{kwon2023vllm}, full fine-tuning, and a KL penalty with coefficient $\beta$ and the $k_2$ estimator \cite{schulman2020kl} instead of GRPO's default (Table~\ref{tab:hyper}).
-Of the 38 runs (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}), most last 300 steps; four \emph{every-step runs} save each of the first 10 steps, and two additional seeds of guardrail level 2 were trained after the main sweep.
+Of the 38 runs (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}), most last 300 steps; four \emph{every-step runs} save each of their first ten steps, and two additional seeds of guardrail level 2 were trained after the main sweep.
 
 \paragraph{Judged quality.}
 We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge\glmjudgefn; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
-We self-host both evaluation judges (Section~\ref{sec:reliability}) on 8 MetaX C550 GPUs with W8A8 INT8 weights, served with \sglang through an OpenAI-compatible endpoint.
+We self-host both judges (Section~\ref{sec:reliability}) on 8 MetaX C550 GPUs with W8A8 INT8 weights, served with \sglang through an OpenAI-compatible endpoint.
 \emph{Judged quality} $G$ is the log-odds of a win, with the Haldane-Anscombe correction:
 \begin{equation}
   G = \ln\!\frac{n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5}{n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5}.
