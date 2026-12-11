@@ -2,6 +2,8 @@
 
 verl's ``naive`` manager decodes without special tokens and vLLM reports 'length' and 'stop' alike
 as completed, so ``compute_score`` cannot tell a cut-off response from a finished one.
+
+verl ships only in the cluster image, so mypy and pylint skip its imports on the PC.
 """
 
 from __future__ import annotations
@@ -10,8 +12,8 @@ from typing import Any
 
 import numpy as np
 from transformers import GenerationConfig
-from verl import DataProto  # type: ignore[import-not-found]
-from verl.experimental.reward_loop.reward_manager.naive import (  # type: ignore[import-not-found]
+from verl import DataProto  # type: ignore[import-not-found]  # pylint: disable=import-error
+from verl.experimental.reward_loop.reward_manager.naive import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     NaiveRewardManager,
 )
 
