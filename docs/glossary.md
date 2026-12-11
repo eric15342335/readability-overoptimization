@@ -10,15 +10,15 @@ Some names are only words in the documents. We can change them freely. Other nam
 
 2. `arm`. Plain name: training run. One run uses one reward setting and one random seed. Older notes also use "arm" for a whole reward condition pooled over its seeds. In file names: no, but the script is named `run_arm.sh` and `analysis.py` uses an `arm` key.
 
-3. `learned judge`. Plain name: AI-judge reward. The training reward is a rating from 1 to 10 that a language model gives to each rewrite, instead of a formula. The rubric (`RUBRIC` in `src/readability_overoptimization/llm.py`) asks for one integer from 1 to 10. This run now uses Gemma 4 26B-A4B (`gemma-4-26B-A4B-it`) as the rubric judge. The proposal had promised Qwen3-8B. The word "learned" is misleading: nobody trained this judge on our data. In file names: yes, the judge model name is added to the checkpoint folder name.
+3. `learned judge`. Plain name: LLM-judge reward (older notes say "AI-judge reward"). The training reward is a rating from 1 to 10 that a language model gives to each rewrite, instead of a formula. The rubric (`RUBRIC` in `src/readability_overoptimization/llm.py`) asks for one integer from 1 to 10. This run now uses Gemma 4 26B-A4B (`gemma-4-26B-A4B-it`) as the rubric judge. The proposal had promised Qwen3-8B. The word "learned" is misleading: nobody trained this judge on our data. In file names: yes, the judge model name is added to the checkpoint folder name.
 
 4. `pi_0` / `pi0`. Plain name: the starting model, before any training. It is the baseline and the reference for measuring drift. In file names: yes, for example `pi0-dev-n1.jsonl`.
 
-5. `unbounded` and `band`. Plain names: lowest-grade reward and grade-6 target reward. `unbounded` pays for every drop in reading grade: the source grade minus the rewrite grade. `band` pays for being close to a target grade of 6: the negative of the distance from grade 6. In file names: yes, both appear in checkpoint folder names.
+5. `unbounded` and `band`. Plain names: FKGL-reduction reward (older notes say "lowest-grade reward") and grade-6 target reward. `unbounded` pays for every drop in reading grade: the source grade minus the rewrite grade. `band` pays for being close to a target grade of 6: the negative of the distance from grade 6. In file names: yes, both appear in checkpoint folder names.
 
 6. `guards` / `GUARDS`. Plain name: guardrails (older notes say "cheat checks"). There are up to four guardrails that subtract a penalty when a rewrite breaks them: keep the numbers, keep the named entities, keep the meaning (embedding similarity of at least 0.8), and keep the length between 0.5 and 1.5 times the source. `GUARDS=2` means guardrail level 2: the first two guardrails are on. In file names: yes, as `-g<number>-`.
 
-7. `G`, `d`, `s`. Plain names: judge win score, drift distance, and sentence-shortening share. `G` is the log-odds that the judge prefers a trained model's rewrite over the starting model's rewrite; 0 is a tie. `d` is the square root of the KL divergence (see "Training"). `s` is the share of the reading-grade gain that comes from shorter sentences instead of shorter words. In file names: no. They are column names in result tables.
+7. `G`, `d`, `s`. Plain names: judged quality G (older notes say "judge win score"), drift distance, and sentence-shortening share. `G` is the log-odds that the judge prefers a trained model's rewrite over the starting model's rewrite; 0 is a tie. `d` is the square root of the KL divergence (see "Training"). `s` is the share of the reading-grade gain that comes from shorter sentences instead of shorter words. In file names: no. They are column names in result tables.
 
 8. `keeper`. Plain name: RAM holder process. It is the `ram_stage.py` process that keeps a model's weights in the computer's memory (RAM), so jobs do not read the slow network drive. If it stops, the model is gone from RAM. In file names: no.
 
@@ -51,7 +51,7 @@ Some names are only words in the documents. We can change them freely. Other nam
 - `pruned`. A hand-picked smaller set of checkpoints that is judged instead of every saved checkpoint. In file names: no.
 - `split judging`. The judge rates reading ease and kept facts as two separate questions. See "One word, two meanings" for the other uses of "split".
 - `verdict`. One judge answer about a pair of rewrites. In file names: yes, `REWRITES.verdicts.jsonl`.
-- `judge endpoint`. Both judges, GLM-5.3-Flash and qwen3.8-flash, are self-hosted on 8 MetaX C550 GPUs with W8A8 INT8 weights, served with SGLang behind an OpenAI-compatible endpoint that the PC calls. Older notes call it the "judge API". In file names: no, but `.env` holds its settings.
+- `judge endpoint`. Both judges, GLM-5.3-Flash and qwen3.8-flash, are self-hosted on a separate machine with 8 MetaX C550 GPUs, not on the training node, with W8A8 INT8 weights, served with SGLang behind an OpenAI-compatible endpoint that the PC calls. Older notes call it the "judge API". In file names: no, but `.env` holds its settings.
 
 ## Data and files
 

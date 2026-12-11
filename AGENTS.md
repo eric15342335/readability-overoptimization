@@ -50,7 +50,8 @@ uv run shellcheck -x scripts/*.sh scripts/cluster/*.sh && uv run shfmt -d -i 4 -
 
 ## Judging on the PC
 
-The judges are not served on the cluster. `scripts/judge.sh REWRITES.jsonl` judges a rewrites file
+The judges run on a separate self-hosted machine (8 MetaX C550, SGLang, W8A8 INT8), not on the
+training node; the PC reaches them through the OpenAI-compatible endpoint in `.env`. `scripts/judge.sh REWRITES.jsonl` judges a rewrites file
 from the PC against the judge endpoint that `.env` describes; `.env.example` lists the variables (the
 key, the base URL, the model names, and the concurrency cap). The endpoint's operator allows at most 8 calls
 at once, or 24 from 00:00 to 09:59 China Standard Time, so run one `judge.sh` at a time. The verdicts land beside the input as

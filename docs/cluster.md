@@ -547,7 +547,7 @@ of the training node, and prints the `JUDGE_URL` and `JUDGE_MODEL` that `run_arm
 
 `scripts/judge.sh REWRITES.jsonl [more readability-overoptimization judge options, such as --limit-per-group 100]`
 
-- The judges are not served on the cluster. The script judges a rewrites file from the PC against
+- The judges run on a separate self-hosted machine, not on the training node. The script judges a rewrites file from the PC against
   the judge endpoint that `.env` describes. `.env.example` lists the variables: `JUDGE_API_KEY`,
   `JUDGE_BASE_URL` (ending in `/v1`), `JUDGE_MODELS` (space-separated) and `JUDGE_MAX_CONCURRENCY`.
 - Concurrency limits of the endpoint's operator, and running one `judge.sh` at a time: see "Judging on the
