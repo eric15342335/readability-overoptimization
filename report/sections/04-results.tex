@@ -46,7 +46,9 @@ At step 300, runs with entity recall end from $-5.0$ to $-3.4$ on test, in very 
 In a guardrail audit, rewrites that pass the similarity and length guardrails score as low as those that fail (Appendix~\ref{app:audit}).
 
 \paragraph{KL penalty.}
-A KL penalty slows the growth of KL but does not make judged quality positive (Table~\ref{tab:test_results}): on dev, a coefficient of 0.005 ends at the lower bound of $G$, like no penalty; 0.05 keeps KL below 26 nats and prevents collapse, but every scored checkpoint stays below zero.
+A KL penalty slows the growth of KL but does not make judged quality positive (Table~\ref{tab:test_results}).
+On dev with the FKGL-reduction reward, a coefficient of 0.005 still ends at the lower bound of $G$, as with no penalty; this setting was not scored on test, and its dev results are in the released summary tables.
+A coefficient of 0.05 keeps KL at most 26 nats and prevents collapse, but every scored checkpoint stays below zero.
 
 \paragraph{LLM-judge reward.}
 Over 300 steps, the LLM-judge reward never falls below the noise band on dev and does not collapse; both seeds end above the band (Figure~\ref{fig:trajectories}a, Table~\ref{tab:test_results}).
