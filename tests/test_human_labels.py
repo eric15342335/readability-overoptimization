@@ -34,6 +34,7 @@ LETTERS: dict[float | None, tuple[str | None, str | None]] = {
     None: (None, "A"),
 }
 N_SOURCES = 15
+QWEN_ROWS = 2 * N_SOURCES
 
 
 def _write(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -43,6 +44,7 @@ def _write(path: Path, rows: list[dict[str, Any]]) -> None:
 def _fake_pool(folder: Path) -> Path:
     """Write two fake judged test files; the verdict lines are written in reverse row order."""
     folder.mkdir()
+    verdicts_a: list[dict[str, Any]] = []
     for name, middle in (("test-main-a-s1", "step60"), ("test-main-b-s1", "step100")):
         rows: list[dict[str, Any]] = []
         verdicts: list[dict[str, Any]] = []
@@ -65,7 +67,13 @@ def _fake_pool(folder: Path) -> Path:
                     {"row": row, "kind": kind, "panel": panel, "verdicts": {"j": LETTERS[panel]}}
                 )
         _write(folder / f"{name}.jsonl", rows)
+        verdicts_a = verdicts if name == "test-main-a-s1" else verdicts_a
         _write(folder / f"{name}.verdicts.jsonl", verdicts[::-1])
+    # Qwen has judged only the first two stages of one file, and its last line is torn.
+    qwen = folder / "test-main-a-s1.qwen.verdicts.jsonl"
+    _write(qwen, [v for v in verdicts_a if v["row"] < QWEN_ROWS])
+    with qwen.open("a", encoding="utf-8") as f:
+        f.write('{"row": 99')
     return folder
 
 
@@ -400,3 +408,45 @@ def test_score_reports_judge_order_consistency_and_the_ceiling(tmp_path: Path) -
 
 def _no_drop(_source: str, _rewrite: str) -> bool:
     return False
+
+
+def test_score_compares_human_glm_and_qwen_on_the_items_qwen_has_judged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pool, out = _export(tmp_path)
+    key = _key(out)
+    main = [i for i, row in key.items() if "retest_of" not in row]
+    export = [
+        {"data": {"id": i}, "annotations": [_annotation(_answer(key[i], True))]} for i in main
+    ]
+    (out / "export.json").write_text(json.dumps(export), encoding="utf-8")
+    rows = hl.score_labels(out / "export.json", out / "key.jsonl", pool, drop=_no_drop)
+    value = {(r["metric"], r["group"]): (r["n"], r["value"]) for r in rows}
+    judged = [
+        i for i in main if key[i]["file"] == "test-main-a-s1.jsonl" and key[i]["row"] < QWEN_ROWS
+    ]
+    assert 0 < len(judged) < len(main)
+    for group in ("human-glm", "human-qwen", "glm-qwen"):
+        assert value[("kappa_three_way", group)][0] == len(judged)
+    assert value[("order_agreement", "qwen")][0] == len(judged)
+    assert f"Qwen verdicts cover {len(judged)} of {len(main)}" in capsys.readouterr().out
+
+
+def test_the_hint_needs_the_judges_to_agree_far_more_with_each_other_than_with_the_human() -> None:
+    def rows(human_glm: float, human_qwen: float, glm_qwen: float) -> list[dict[str, Any]]:
+        kappas = {"human-glm": human_glm, "human-qwen": human_qwen, "glm-qwen": glm_qwen}
+        return [{"metric": "kappa_three_way", "group": g, "value": v} for g, v in kappas.items()]
+
+    hint = hl.judge_cluster_hint(rows(0.3, 0.35, 0.8))
+    assert hint is not None and hint.startswith("Hint, not proof") and "0.35" in hint
+    assert hl.judge_cluster_hint(rows(0.3, 0.65, 0.8)) is None
+    assert hl.judge_cluster_hint(rows(0.3, 0.35, math.nan)) is None
+    assert hl.judge_cluster_hint(rows(math.nan, math.nan, 0.8)) is None
+    assert hl.judge_cluster_hint([]) is None
+
+
+def test_letters_map_to_the_same_classes_as_the_panel() -> None:
+    for panel, letters in LETTERS.items():
+        expected = None if panel is None else hl.glm_class(panel)
+        assert hl.letters_class(letters) == expected
+    assert hl.letters_class(None) is None

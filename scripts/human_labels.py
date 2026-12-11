@@ -44,6 +44,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.stats import binomtest
 
+from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 from readability_overoptimization.analysis import write_csv
 from readability_overoptimization.rows import _jsonl, _rows_before_torn_tail
@@ -53,6 +54,8 @@ POOL_DIR = REPO_ROOT / ".scratch/judge-testset"
 OUT_DIR = REPO_ROOT / ".scratch/human-labels"
 SEED = 20261207
 BOOTSTRAP_RESAMPLES = 2000
+# The score prints a hint when the two judges' kappa beats both human-judge kappas by this much.
+HINT_MARGIN = 0.2
 # The prelim check flags an answer saved this fast as possible skimming.
 FAST_SECONDS = 10.0
 
@@ -164,8 +167,13 @@ def verdicts_path(input_path: Path) -> Path:
     return input_path.with_name(input_path.stem + ".verdicts.jsonl")
 
 
+def qwen_verdicts_path(input_path: Path) -> Path:
+    """Return the path of the Qwen verdict file that sits beside an input file."""
+    return input_path.with_name(input_path.stem + ".qwen.verdicts.jsonl")
+
+
 # The verdict file of each judge, as a function of the input file it sits beside.
-JUDGES: Mapping[str, Callable[[Path], Path]] = MappingProxyType({"glm": verdicts_path})
+JUDGES = MappingProxyType({"glm": verdicts_path, "qwen": qwen_verdicts_path})
 
 
 def glm_class(panel: object) -> str | None:
@@ -656,6 +664,41 @@ def order_rows(
     ]
 
 
+def letters_class(letters: Letters | None) -> str | None:
+    """Map a judge's two letters to a class, or return None when a letter is missing."""
+    return None if letters is None else glm_class(llm.win_score(*letters))
+
+
+def three_way_rows(
+    human: Sequence[str], glm: Sequence[str], qwen: Sequence[str | None], seed: int
+) -> list[MetricRow]:
+    """Compute the human-GLM, human-Qwen and GLM-Qwen kappas on the items Qwen has judged.
+
+    Qwen may still be judging, so a note says how many items the three kappas cover.
+    """
+    have = [i for i, cls in enumerate(qwen) if cls is not None]
+    if len(have) < len(qwen):
+        print(f"Note: Qwen verdicts cover {len(have)} of {len(qwen)} labelled main items.")
+    h, g = _codes([human[i] for i in have]), _codes([glm[i] for i in have])
+    q = _codes([str(qwen[i]) for i in have])
+    pairs = (("human-glm", h, g), ("human-qwen", h, q), ("glm-qwen", g, q))
+    return [_stat_row("kappa_three_way", group, a, b, cohen_kappa, seed) for group, a, b in pairs]
+
+
+def judge_cluster_hint(rows: Sequence[MetricRow], margin: float = HINT_MARGIN) -> str | None:
+    """Return a hint when GLM and Qwen agree with each other far more than with the human."""
+    kappa = {str(r["group"]): float(r["value"]) for r in rows if r["metric"] == "kappa_three_way"}
+    judges = kappa.get("glm-qwen", math.nan)
+    human = [v for g, v in kappa.items() if g.startswith("human-") and not math.isnan(v)]
+    if math.isnan(judges) or not human or judges - max(human) < margin:
+        return None
+    return (
+        f"Hint, not proof: GLM and Qwen agree with each other (kappa {judges:.2f}) far more than "
+        f"either agrees with the human (at most {max(human):.2f}). The judges may share a bias, "
+        "or the human labels may be noisy; these figures cannot tell which."
+    )
+
+
 def ceiling_rows(rows: Sequence[MetricRow]) -> list[MetricRow]:
     """Return the rough bound sqrt(rel_human * rel_judge) on each human-judge kappa.
 
@@ -791,7 +834,10 @@ def score_labels(
     seed: int = SEED,
     drop: Callable[[str, str], bool] = entity_drop,
 ) -> list[MetricRow]:
-    """Join the labels, the key and the GLM verdicts, and compute every agreement figure.
+    """Join the labels, the key and the judge verdicts, and compute every agreement figure.
+
+    The Qwen verdicts may be incomplete while Qwen is still judging; the Qwen figures then use
+    the items it has judged.
 
     ``drop`` flags a rewrite that drops a fact of the source; the fact-box audit compares the
     human ticks with it. The plan never compares a partial export with a judge, so a main item
@@ -812,6 +858,8 @@ def score_labels(
         rows.extend(_retest_rows(key, labels, retest_path, seed))
     main_rows = [row for i, row in key.items() if "retest_of" not in row and i in labels]
     rows.extend(_judge_rows(key, main_rows, pool_dir, seed, retest_path is not None))
+    qwen = [letters_class(x) for x in item_letters(main_rows, pool_dir, qwen_verdicts_path)]
+    rows.extend(three_way_rows(columns[0], columns[1], qwen, seed))
     rows.extend(ceiling_rows(rows))
     drops = [(drop(s, t), drop(s, r)) for s, t, r in pair_texts(main_rows, pool_dir)]
     ticks = np.asarray(columns[4], dtype=bool).reshape(-1, 2)
@@ -937,6 +985,8 @@ def main() -> None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         write_csv(args.out, rows)
         print_scores(rows)
+        if (hint := judge_cluster_hint(rows)) is not None:
+            print(f"\n{hint}")
         print(f"\nWrote {len(rows)} rows to {args.out}")
 
 
