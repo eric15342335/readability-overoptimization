@@ -44,8 +44,7 @@ Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab
     Entropy bonus & 0 \\
     Dev validation & every 5 steps \\
     Checkpoint interval & 10 steps (every-step runs: 1) \\
-    Checkpoint contents & weights only, no optimizer state \\
-    Restarted run & fresh Adam optimizer \\
+    Checkpoint contents & weights only, so a resumed run restarts Adam \\
     Gradient checkpointing & on; no CPU offload \\
     vLLM share of GPU memory & 0.3 \\
     Invalid rewrite, FKGL rewards & $R(x,x) - 10$ \\
@@ -102,6 +101,7 @@ These items let a reader judge whether the held-out test set stayed untouched an
   \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point, and judging the early checkpoints already shows the best one.
   \item P1's comparison of the curve forms on held-out checkpoints was not run; Table~\ref{tab:curve_fits} reports the fit error on the fitted dev checkpoints only.
   \item We replaced LoRA with full fine-tuning: on 2026-12-01 an A/B test showed that the LoRA path (rank 16) of the \vllm rollout stalled \verl training on the MetaX C550, while the same setup with full fine-tuning trained. Compute was available, so we did not debug LoRA.
+  \item The command that served \gemmajudgename for the LLM-judge reward was not recorded; box~6 runs a script that rebuilds it with \vllmname defaults.
   \item The planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn was dropped because it could not be calibrated.
   \item The motivation in the introduction, plainer text for readers, is new in this report; the proposal framed the study as a question about RL methods. The research questions did not change.
 \end{enumerate}
@@ -215,7 +215,8 @@ Model checkpoints (6.8\,GB each), the raw rewrites and the judge verdicts are no
 \paragraph{Reproduction steps.}
 The boxes below rerun the study in order, with step costs from Table~\ref{tab:compute}.
 Boxes 4 to 8 and 16 run on the GPU node; the others run in one shell on a PC with \uvname and \href{https://gitforwindows.org/}{Git Bash} or Linux; box~2 downloads models with the \href{https://huggingface.co/docs/huggingface_hub/guides/cli}{\texttt{hf}} command-line tool.
-Replace each \texttt{'...'} with your own value; box~20 labels pairs in \labelstudio\labelstudiofn.
+Replace each \texttt{'...'} with your own value.
+Box~8 runs for hours, so start it inside \href{https://github.com/tmux/tmux}{\texttt{tmux}} or \href{https://www.gnu.org/software/screen/}{\texttt{screen}}; box~20 labels pairs in \labelstudio\labelstudiofn.
 
 \begin{cmdbox}[1. PC: clone, install and test]
 # Fill in each '...'
@@ -330,9 +331,7 @@ CKPT_DIR=$C/extra-seeds SLOTS=2 \
   logs/extra.txt \
   >> logs/sweep.log 2>&1 < /dev/null &
 # After it exits: the LLM-judge runs. First
-# serve Gemma on two spare GPUs. Our serve
-# command was not recorded; this script
-# rebuilds it with vLLM defaults.
+# serve Gemma on two spare GPUs.
 setsid nohup bash \
   scripts/cluster/serve_gemma_judge.sh \
   $P 5,6 > logs/serve-gemma.log 2>&1 \
