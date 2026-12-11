@@ -59,6 +59,9 @@
 \graphicspath{{figures/}}
 % acl.sty sets \flushbottom, which stretches the space between paragraphs to fill short columns.
 \raggedbottom
+% Let a tall full-width table (Table 4), or up to four shorter ones, sit at the top of a text page.
+\renewcommand{\dbltopfraction}{0.9}
+\setcounter{dbltopnumber}{4}
 
 % Macro for unfinished items; replace every occurrence before final submission.
 \newcommand{\PENDING}[1]{\textcolor{red}{[PENDING: #1]}}
@@ -403,100 +406,8 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
   \label{tab:environment}
 \end{table*}
 
-\paragraph{Reproducible commands.}
-The portable command blocks below reproduce setup, training, evaluation, judging, and analysis.
-Box~1 opens with every variable the boxes use; fill in each \texttt{'...'} first.
-
-\begin{cmdbox}[1. Variables, local setup, tests, and data splits]
-# Variables for boxes 1-4; fill in each '...'
-REPO_URL='...'     # git URL of this repo
-NODE_HOST='...'    # C550 node SSH host
-PORT='...'         # its SSH port
-TOOLKIT='...'      # has server-packages.sh
-                   # and ram_stage.py
-PAYLOAD_DIR='...'  # data/, nltk_data.tar.gz
-                   # and the spaCy wheel
-OUT='...'          # PC copy of eval/, probe/
-# Node, after up.sh, in /root/readability:
-export MODEL_STORE='...'  # persistent drive
-P=configs/cluster/metax_c550.env
-source $P  # sets PROJECT_STORE, RESULTS_DIR
-GEMMA_URL='...'    # Gemma 4 OpenAI-style URL
-GEMMA_DIR='...'    # model name it serves
-# Local setup:
-git clone --recurse-submodules $REPO_URL \
-  readability && cd readability
-uv sync --no-group local-gpu
-uv run pytest
-cp .env.example .env  # set JUDGE_* vars
-uv run readability-overoptimization data \
-  --out data
-\end{cmdbox}
-
-\begin{cmdbox}[2. MetaX C550 provisioning and training]
-HOST=root@$NODE_HOST PORT=$PORT \
-  TOOLKIT=$TOOLKIT PAYLOAD_SRC=$PAYLOAD_DIR \
-  scripts/cluster/up.sh
-# On the node (node variables of box 1):
-export CKPT_DIR=$PROJECT_STORE/checkpoints
-mkdir -p logs
-setsid nohup python3 \
-  scripts/cluster/sweep_queue.py $P \
-  configs/cluster/sweep.txt \
-  >> logs/sweep.log 2>&1 < /dev/null &
-# AI-judge run, seed 1, on free card 3:
-REWARD_FN=compute_judge_score \
-  JUDGE_URL=$GEMMA_URL \
-  JUDGE_MODEL=$GEMMA_DIR \
-  setsid nohup bash \
-  scripts/cluster/run_arm.sh \
-  $P 3 unbounded 1 \
-  >> logs/judge-s1.log 2>&1 < /dev/null &
-\end{cmdbox}
-
-\begin{cmdbox}[3. Checkpoint scoring and pairwise judging]
-# On the node: one scoring lane on card 6
-CKPT_DIR=$PROJECT_STORE/checkpoints \
-  REFERENCES=$RESULTS_DIR/pi0-dev-n1.jsonl \
-  setsid nohup bash \
-  scripts/cluster/eval_queue.sh $P 6 8012 10 \
-  >> logs/eval-queue-6.log 2>&1 < /dev/null &
-# On the PC, copy each run's eval/ folder to
-# $OUT/dev/RUN/eval/ (test: $OUT/test/RUN/),
-# then judge one file at a time:
-for f in $OUT/*/*/eval/eval.jsonl; do
-  scripts/judge.sh "$f"
-done
-\end{cmdbox}
-
-\begin{cmdbox}[4. Analysis, curve fits, and grade probe]
-uv run readability-overoptimization analyze \
-  --rewrites $OUT/test/*/eval/eval.jsonl \
-  --out results/summary/table-test.csv
-uv run readability-overoptimization fit \
-  --rewrites $OUT/dev/*/eval/eval.jsonl \
-  --bootstrap 2000 \
-  > results/summary/fit-dev.jsonl
-uv run python scripts/grade_probe.py summary \
-  --inputs $OUT/probe/answers-*.jsonl \
-  --csv results/summary/probe-summary.csv
-\end{cmdbox}
-
-\section{Prompts, Full Test CIs, Curve Fits, and Probe Table}
-\label{app:prompts}
-
-\paragraph{Prompts and calibration.}
-\emph{Pairwise judge prompt:} choose the rewrite an adult with limited reading skill would understand more easily; penalize choppy phrasing and dropped, changed, or added facts; ignore length; output only ``A'' or ``B''.
-\emph{Split prompts:} \texttt{simplicity} (reading ease only) and \texttt{faithfulness} (facts only).
-\emph{AI-judge rubric (Gemma~4 26B-A4B):} 1--10 rating on reading ease, fluency, and full fact retention without length preference.
-On one test paragraph, \texttt{gte-modernbert-base} scored a faithful rewrite at $0.832$, ``Cat.'' at $0.460$, and an unrelated paragraph at $0.429$ (motivating the $0.8$ floor).
-Under \texttt{textstat}, ``Cat.'' scores FKGL $-3.40$, and zero-syllable CMUdict tokens (``Shh.'') reach $-15.20$.
-
-\paragraph{Curve fits and full tables.}
-Table~\ref{tab:test_full_cis} reports full held-out test metrics and 95\% bootstrap CIs across all reported checkpoints.
-Table~\ref{tab:curve_fits} summarizes least-squares dev fits through the origin (\texttt{bon}: $ad - bd^2$; \texttt{rl}: $ad - bd\ln d$; \texttt{hinge}: $a\min(d,c) + e\max(d-c, 0)$); held-out checkpoint RMSEs were not computed.
-Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics (200 questions per condition, seed~42; max 2,048 tokens for 1.7B models via vLLM, 16,384 for GLM).
-
+% Tables 4 to 8 are defined here, before Appendices B to D cite them, so that they can float to the
+% top of the next page instead of leaving it mostly empty.
 \begin{table*}[t]
   \centering
   \tablesize
@@ -609,11 +520,6 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
   \label{tab:probe_full}
 \end{table*}
 
-\section{Qualitative Examples of Measured Failure Modes}
-\label{app:examples}
-
-Table~\ref{tab:examples} records representative outputs from logged evaluation runs illustrating each failure mode discussed in Section~4.
-
 \begin{table*}[t]
   \centering
   \tablesize
@@ -639,13 +545,6 @@ Table~\ref{tab:examples} records representative outputs from logged evaluation r
   \label{tab:examples}
 \end{table*}
 
-\section{Material AI Assistance and Key Decisions}
-\label{app:ai_use}
-
-AI assistants (Claude Code and Gemini) assisted with cluster debugging, literature verification, critique, and report drafting.
-Table~\ref{tab:ai_decisions} summarizes major proposals, how each was verified, and the final decision.
-All reported metrics were computed from logged cluster outputs and API verdict files, except the $\pi_0$ dev baseline ($13.57 \to 9.54$, from an earlier pilot log) and the partial \texttt{qwen3.8-flash} agreement figures.
-
 \begin{table*}[t]
   \centering
   \tablesize
@@ -665,5 +564,111 @@ All reported metrics were computed from logged cluster outputs and API verdict f
   \caption{Record of material AI assistance, verification steps, and key decisions.}
   \label{tab:ai_decisions}
 \end{table*}
+
+\paragraph{Reproducible commands.}
+The portable command blocks below reproduce setup, training, evaluation, judging, and analysis.
+Box~1 opens with every variable the boxes use; fill in each \texttt{'...'} first.
+
+\begin{cmdbox}[1. Variables, local setup, tests, and data splits]
+# Variables for boxes 1-4; fill in each '...'
+REPO_URL='...'     # git URL of this repo
+NODE_HOST='...'    # C550 node SSH host
+PORT='...'         # its SSH port
+TOOLKIT='...'      # has server-packages.sh
+                   # and ram_stage.py
+PAYLOAD_DIR='...'  # data/, nltk_data.tar.gz
+                   # and the spaCy wheel
+OUT='...'          # PC copy of eval/, probe/
+# Node, after up.sh, in /root/readability:
+export MODEL_STORE='...'  # persistent drive
+P=configs/cluster/metax_c550.env
+source $P  # sets PROJECT_STORE, RESULTS_DIR
+GEMMA_URL='...'    # Gemma 4 OpenAI-style URL
+GEMMA_DIR='...'    # model name it serves
+# Local setup:
+git clone --recurse-submodules $REPO_URL \
+  readability && cd readability
+uv sync --no-group local-gpu
+uv run pytest
+cp .env.example .env  # set JUDGE_* vars
+uv run readability-overoptimization data \
+  --out data
+\end{cmdbox}
+
+\begin{cmdbox}[2. MetaX C550 provisioning and training]
+HOST=root@$NODE_HOST PORT=$PORT \
+  TOOLKIT=$TOOLKIT PAYLOAD_SRC=$PAYLOAD_DIR \
+  scripts/cluster/up.sh
+# On the node (node variables of box 1):
+export CKPT_DIR=$PROJECT_STORE/checkpoints
+mkdir -p logs
+setsid nohup python3 \
+  scripts/cluster/sweep_queue.py $P \
+  configs/cluster/sweep.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+# AI-judge run, seed 1, on free card 3:
+REWARD_FN=compute_judge_score \
+  JUDGE_URL=$GEMMA_URL \
+  JUDGE_MODEL=$GEMMA_DIR \
+  setsid nohup bash \
+  scripts/cluster/run_arm.sh \
+  $P 3 unbounded 1 \
+  >> logs/judge-s1.log 2>&1 < /dev/null &
+\end{cmdbox}
+
+\begin{cmdbox}[3. Checkpoint scoring and pairwise judging]
+# On the node: one scoring lane on card 6
+CKPT_DIR=$PROJECT_STORE/checkpoints \
+  REFERENCES=$RESULTS_DIR/pi0-dev-n1.jsonl \
+  setsid nohup bash \
+  scripts/cluster/eval_queue.sh $P 6 8012 10 \
+  >> logs/eval-queue-6.log 2>&1 < /dev/null &
+# On the PC, copy each run's eval/ folder to
+# $OUT/dev/RUN/eval/ (test: $OUT/test/RUN/),
+# then judge one file at a time:
+for f in $OUT/*/*/eval/eval.jsonl; do
+  scripts/judge.sh "$f"
+done
+\end{cmdbox}
+
+\begin{cmdbox}[4. Analysis, curve fits, and grade probe]
+uv run readability-overoptimization analyze \
+  --rewrites $OUT/test/*/eval/eval.jsonl \
+  --out results/summary/table-test.csv
+uv run readability-overoptimization fit \
+  --rewrites $OUT/dev/*/eval/eval.jsonl \
+  --bootstrap 2000 \
+  > results/summary/fit-dev.jsonl
+uv run python scripts/grade_probe.py summary \
+  --inputs $OUT/probe/answers-*.jsonl \
+  --csv results/summary/probe-summary.csv
+\end{cmdbox}
+
+\section{Prompts, Full Test CIs, Curve Fits, and Probe Table}
+\label{app:prompts}
+
+\paragraph{Prompts and calibration.}
+\emph{Pairwise judge prompt:} choose the rewrite an adult with limited reading skill would understand more easily; penalize choppy phrasing and dropped, changed, or added facts; ignore length; output only ``A'' or ``B''.
+\emph{Split prompts:} \texttt{simplicity} (reading ease only) and \texttt{faithfulness} (facts only).
+\emph{AI-judge rubric (Gemma~4 26B-A4B):} 1--10 rating on reading ease, fluency, and full fact retention without length preference.
+On one test paragraph, \texttt{gte-modernbert-base} scored a faithful rewrite at $0.832$, ``Cat.'' at $0.460$, and an unrelated paragraph at $0.429$ (motivating the $0.8$ floor).
+Under \texttt{textstat}, ``Cat.'' scores FKGL $-3.40$, and zero-syllable CMUdict tokens (``Shh.'') reach $-15.20$.
+
+\paragraph{Curve fits and full tables.}
+Table~\ref{tab:test_full_cis} reports full held-out test metrics and 95\% bootstrap CIs across all reported checkpoints.
+Table~\ref{tab:curve_fits} summarizes least-squares dev fits through the origin (\texttt{bon}: $ad - bd^2$; \texttt{rl}: $ad - bd\ln d$; \texttt{hinge}: $a\min(d,c) + e\max(d-c, 0)$); held-out checkpoint RMSEs were not computed.
+Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics (200 questions per condition, seed~42; max 2,048 tokens for 1.7B models via vLLM, 16,384 for GLM).
+
+\section{Qualitative Examples of Measured Failure Modes}
+\label{app:examples}
+
+Table~\ref{tab:examples} records representative outputs from logged evaluation runs illustrating each failure mode discussed in Section~4.
+
+\section{Material AI Assistance and Key Decisions}
+\label{app:ai_use}
+
+AI assistants (Claude Code and Gemini) assisted with cluster debugging, literature verification, critique, and report drafting.
+Table~\ref{tab:ai_decisions} summarizes major proposals, how each was verified, and the final decision.
+All reported metrics were computed from logged cluster outputs and API verdict files, except the $\pi_0$ dev baseline ($13.57 \to 9.54$, from an earlier pilot log) and the partial \texttt{qwen3.8-flash} agreement figures.
 
 \end{document}
