@@ -45,5 +45,5 @@ trap 'exit 1' INT TERM
 # plain curl never reached the server.
 wait_until_ready "$port" "$server" "$WORK/logs/server-$port.log" || exit 1
 args=(--base-url "http://127.0.0.1:$port/v1" --model pi0 --data "$data" --n "$n" --out "$out")
-[ "$limit" = - ] || args+=(--limit "$limit")
+[[ $limit == - ]] || args+=(--limit "$limit")
 readability-overoptimization bon "${args[@]}"

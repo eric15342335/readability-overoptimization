@@ -73,7 +73,7 @@ if ((${#steps[@]} == 0)); then
         | sed 's/global_step_//' | sort -n | awk -v last="$tracker" '$1 <= last')
 fi
 for step in "${steps[@]}"; do
-    [[ $step =~ ^[0-9]+$ && -d $run/global_step_$step ]] && ((step <= tracker)) || {
+    { [[ $step =~ ^[0-9]+$ && -d $run/global_step_$step ]] && ((step <= tracker)); } || {
         echo "step $step is not a finished save in $run (tracker at $tracker); pi_0 is EVAL_BASE=1" >&2
         exit 1
     }

@@ -81,7 +81,7 @@ while true; do
         name=$(basename "$run")
         tracker=$(cat "$run/latest_checkpointed_iteration.txt" 2> /dev/null || echo 0)
         # Only finished runs: a run still training would be evaluated with steps it has not saved.
-        [[ $tracker =~ ^[0-9]+$ ]] && ((tracker >= STEPS)) || continue
+        { [[ $tracker =~ ^[0-9]+$ ]] && ((tracker >= STEPS)); } || continue
         ((${fails[$name]:-0} < 3)) || continue
         mapfile -t steps < <(steps_for "$name")
         # With no step named, eval_checkpoints.sh would evaluate every saved step, so skip instead.
