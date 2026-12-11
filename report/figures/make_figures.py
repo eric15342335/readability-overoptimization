@@ -521,21 +521,22 @@ def figure3() -> None:
 def trade_off_path(ax_a: Axes) -> None:
     """Connected-scatter path of seed-1 dev G (facts only vs. ease only) from pi_0 at the origin."""
     split = read_csv("split-criterion")
-    x0, x1, y0, y1 = -5.6, 1.0, -1.2, 2.3
+    x0, x1, y0, y1 = -6.0, 1.6, -1.2, 2.5
     ax_a.fill_between([0, x1], 0, y1, color="#E8F5E9", alpha=0.5, lw=0, zorder=0)
     ax_a.fill_between([x0, 0], 0, y1, color="#FFF8E1", alpha=0.5, lw=0, zorder=0)
     ax_a.text(
-        0.5, 2.22, "Simpler &\nfaithful", color="#2E7D32", fontsize=TICK, ha="center", va="top"
+        0.8, 2.42, "Simpler &\nfaithful", color="#2E7D32", fontsize=TICK, ha="center", va="top"
     )
     ax_a.text(
-        -5.5, 2.22, "Simpler, drops facts", color="#8D6E00", fontsize=TICK, ha="left", va="top"
+        -0.6, 0.12, "Simpler, drops facts", color="#8D6E00", fontsize=TICK, ha="right", va="bottom"
     )
     ax_a.axhline(0, color=REF, lw=0.6, ls=(0, (4, 3)), zorder=0.5)
     ax_a.axvline(0, color=REF, lw=0.6, ls=(0, (4, 3)), zorder=0.5)
     ax_a.grid(False)
     step_offsets = {
-        "lowest": {10: (0.0, 6), 30: (-7, 4), 60: (-2, -9)},
-        "grade6": {10: (-7, -6), 30: (2, 8), 60: (6, -6)},
+        # Placed clear of the CI crosshairs.
+        "lowest": {10: (8, 6), 30: (-7, 7), 60: (-10, 0)},
+        "grade6": {10: (-7, -6), 30: (8, 7), 60: (6, -6)},
     }
     for kind, key in (("unbounded", "lowest"), ("band", "grade6")):
         st = STYLE[key]
@@ -547,6 +548,22 @@ def trade_off_path(ax_a: Axes) -> None:
         }
         steps = sorted(ease)
         pts = [(0.0, 0.0)] + [(facts[s], ease[s]) for s in steps]
+        # 95% CIs of both criteria, as thin crosshairs behind each point.
+        for s in steps:
+            e = pick(split, reward_kind=kind, criterion="simplicity", step=float(s))[0]
+            f = pick(split, reward_kind=kind, criterion="faithfulness", step=float(s))[0]
+            ax_a.errorbar(
+                f["G"],
+                e["G"],
+                xerr=[[f["G"] - f["G_lo"]], [f["G_hi"] - f["G"]]],
+                yerr=[[e["G"] - e["G_lo"]], [e["G_hi"] - e["G"]]],
+                fmt="none",
+                ecolor=st["color"],
+                elinewidth=0.6,
+                alpha=0.45,
+                capsize=0,
+                zorder=1.5,
+            )
         for p, q in pairwise(pts):
             ax_a.annotate(
                 "",
@@ -630,17 +647,17 @@ def fkgl_split(ax_b: Axes) -> None:
             ha="center",
             va="bottom",
         )
-    # Row names for the two annotation lines, above the pi_0 bar.
+    # Key for the two numbers above each step bar (pi_0's test sample has no such row).
     ax_b.text(
-        0,
-        pi0_drop + 0.5 + 1.25,
-        "fragments",
+        0.02,
+        0.74,
+        f"Above bars: fragment rate,\nlength ratio ({chr(0xD7)})",
+        transform=ax_b.transAxes,
         color="#444444",
         fontsize=TICK,
-        ha="center",
-        va="bottom",
+        ha="left",
+        va="top",
     )
-    ax_b.text(0, pi0_drop + 0.5, "length", color="#666666", fontsize=TICK, ha="center", va="bottom")
     ax_b.set_xticks([0, *xs], [PI0] + [str(int(r["step"])) for r in test])
     ax_b.tick_params(axis="x", length=0)
     ax_b.set_xlim(-0.6, len(xs) + 0.6)
