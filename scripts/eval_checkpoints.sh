@@ -1,35 +1,8 @@
 #!/usr/bin/env bash
-# Evaluate one GRPO run's saved checkpoints on development paragraphs: KL to pi_0 and rewrites
-# ready for `describe` and `judge`.
-#   MACA_VISIBLE_DEVICES=6 CUDA_VISIBLE_DEVICES=6 \
+# Evaluate one GRPO run's saved checkpoints: KL to pi_0 and rewrites for `describe` and `judge`.
+#   MACA_VISIBLE_DEVICES=N CUDA_VISIBLE_DEVICES=N \
 #       bash scripts/eval_checkpoints.sh configs/cluster/PROFILE.env RUN_DIR [STEP ...]
-# RUN_DIR is trainer.default_local_dir (${CKPT_DIR:-$WORK/checkpoints}/NAME), with global_step_N/.
-# Omit STEP to evaluate every saved step. Environment variables (defaults in brackets):
-#   MODEL [$RAM_DIR/Qwen3-1.7B, must match the run]  LORA_RANK [from the run name]  DATA [data]
-#   DATA_FILE [$DATA/dev.parquet]  LIMIT [200]  KL_SAMPLES [4]  PORT [8012]  OUT_DIR [RUN_DIR/eval]
-#   REFERENCES [none]  EVAL_BASE [0]
-# Both device variables are required. The node has 8 cards and training uses cards 0 to 5, so the
-# caller must choose the evaluation card; without them vLLM would start on card 0 beside an arm.
-# The run name records the LoRA rank as -rN- (train_grpo.sh), and -r0- is a full fine-tune. An
-# explicit LORA_RANK that disagrees with the name stops the script; a name without -rN- uses
-# LORA_RANK, or 16.
-# A full fine-tune (LORA_RANK=0) has no adapter: each step is merged and served on PORT + 1 in turn.
-# Both servers share the one card the caller chose.
-# pi_0 is served from MODEL under the fixed name "pi0", so its rows keep the same kind whatever path
-# MODEL has. EVAL_BASE=1 also evaluates pi_0 itself as a policy, whose KL should be near 0; this is
-# needed once, not once per run. With EVAL_BASE=1, RUN_DIR may hold no checkpoints at all.
-# REFERENCES is a JSONL file with one fixed pi_0 rewrite per source (cli.py evaluate --references),
-# so every checkpoint is compared against the same pi_0 rewrite. Without it, evaluate samples one.
-# A step is done when eval.jsonl has exactly one row of its kind for every source that DATA_FILE and
-# LIMIT select. Done steps are skipped before any server starts, and when none is left the script
-# exits at once with status 0.
-# To stop it, press Ctrl-C or kill its whole process group (kill -- -PGID). The exit trap then stops
-# both vLLM servers. A plain kill of this script's PID waits for the running evaluate call to end.
-# Writes under OUT_DIR:
-#   stepN/lora_adapter/  LoRA adapter per step
-#   eval.jsonl           one row per policy and paragraph ("stepN", and "pi0" when EVAL_BASE=1)
-#   kl.jsonl             per kind: mean KL, number of rows and standard error of the mean, rebuilt
-#                        from eval.jsonl after every evaluate call
+# See docs/cluster.md#eval_checkpointssh for the variables, outputs, resuming and stopping.
 set -euo pipefail
 profile=${1:?pass a profile, for example configs/cluster/metax_c550.env}
 run=${2:?pass a run directory, for example \$CKPT_DIR/NAME}
@@ -39,9 +12,11 @@ shift 2
 source "$profile"
 # shellcheck source=scripts/lib.sh
 source "$(dirname "$0")/lib.sh"
+# Required: without them vLLM would start on card 0, beside a training run.
 : "${MACA_VISIBLE_DEVICES:?set MACA_VISIBLE_DEVICES and CUDA_VISIBLE_DEVICES to the evaluation card}"
 : "${CUDA_VISIBLE_DEVICES:?set MACA_VISIBLE_DEVICES and CUDA_VISIBLE_DEVICES to the evaluation card}"
 MODEL=${MODEL:-$RAM_DIR/Qwen3-1.7B}
+# The run name records the LoRA rank as -rN- (train_grpo.sh); an explicit LORA_RANK must agree.
 if [[ $(basename "$run") =~ -r([0-9]+)- ]]; then
     name_rank=${BASH_REMATCH[1]}
     [[ -z ${LORA_RANK:-} || $LORA_RANK == "$name_rank" ]] || {
@@ -186,6 +161,7 @@ lora=()
 ((${#modules[@]} == 0)) || lora=(--enable-lora --max-lora-rank "$LORA_RANK" --max-loras 4
     --lora-modules "${modules[@]}")
 port_is_free "$PORT"
+# The fixed name pi0 keeps pi_0's rows under one kind whatever path MODEL has.
 vllm serve "$MODEL" --served-model-name pi0 --port "$PORT" --gpu-memory-utilization "$GPU_MEM_UTIL" \
     --max-model-len 4096 "${lora[@]}" \
     --default-chat-template-kwargs '{"enable_thinking": false}' > "$out/vllm.txt" 2>&1 &

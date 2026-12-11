@@ -1,40 +1,14 @@
 #!/usr/bin/env bash
-# One evaluation lane: evaluate the checkpoints of finished training runs on one card, again and
-# again, until no work is left.
-#   bash scripts/cluster/eval_queue.sh PROFILE <card> <port> <steps>
-# <steps> chooses the checkpoint steps of each run. "plan" is the run plan's choice (step 3.7):
-# every 30 steps for every run, and every 10 steps for the two runs whose names start with
-# unbounded-g0-kl0-s1- and band-g0-kl0-s1-. A number N means every N steps for every run.
-#
-# Why it exists: the sweep trains for days with nobody watching, and every run must be evaluated
-# when it finishes. This loop does that on its own. It looks at every run directory under CKPT_DIR,
-# takes the runs whose tracker file has reached STEPS (default 300), and calls
-# scripts/eval_checkpoints.sh on each with this lane's card and ports. That script skips the steps
-# that are already done and exits at once when none is left, so calling it again is cheap. Two lanes
-# run at once, one per card (run plan, Rule 9). A lock file per run in $WORK/eval-locks/ keeps two
-# lanes from evaluating the same run at the same time: a lane that finds a run locked moves on.
-# When a full pass finds no work left and no training queue (sweep_queue.py) is running, the loop
-# exits. Otherwise it sleeps 5 minutes and starts the next pass. A run that fails 3 times is given
-# up and named in the status file.
-#
-# Start it on the instance, from /root/readability, after sourcing the profile. CKPT_DIR must be an
-# absolute path; the loop refuses the profile's default, which holds old pilot checkpoints. setsid
-# and nohup keep the loop alive after the ssh session closes.
-#   CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1 setsid nohup bash scripts/cluster/eval_queue.sh \
-#       configs/cluster/metax_c550.env 6 8012 plan >> logs/eval-queue-6.log 2>&1 < /dev/null &
-# The second lane uses card 7 and port 8014. Each lane uses its port and the port after it.
-# Check on it:
-#   cat $WORK/eval-status-6.txt; tail logs/eval-queue-6.log
-# Each run's evaluation output is appended to $WORK/logs/eval-<run name>.log, which
-# backup_logs.sh copies to the tenant drive with the training logs.
-# Stop it, with the evaluation and the vLLM servers it started: the status file shows the loop's
-# PID, which is also its process group, and the minus sign sends the signal to the whole group:
-#   kill -- -PID
+# One evaluation lane: evaluate finished training runs' checkpoints on one card until none is left.
+#   CKPT_DIR=/absolute/checkpoint/root setsid nohup bash scripts/cluster/eval_queue.sh \
+#       PROFILE <card> <port> <plan | N> >> logs/eval-queue-<card>.log 2>&1 < /dev/null &
+# See docs/cluster.md#evaluation-lanes-eval_queuesh for the steps, status file and how to stop it.
 set -uo pipefail # no -e: one failed run must not stop the lane
 profile=${1:?pass a profile, for example configs/cluster/metax_c550.env}
 card=${2:?pass a card index, for example 6}
 port=${3:?pass a port, for example 8012}
 spec=${4:?pass the steps: plan, or a number N for every N steps}
+# Read before the profile on purpose: the profile's default CKPT_DIR holds old pilot checkpoints.
 ckpt_root=${CKPT_DIR:?set CKPT_DIR to the checkpoint root, for example \$PROJECT_STORE/checkpoints/sweep-v1}
 [[ $ckpt_root == /* ]] || {
     echo "CKPT_DIR must be an absolute path, not $ckpt_root" >&2; exit 1
@@ -71,7 +45,7 @@ write_status() {
 # steps_for NAME: print the checkpoint steps to evaluate for one run, one per line.
 steps_for() {
     local every=$spec
-    if [[ $spec == plan ]]; then
+    if [[ $spec == plan ]]; then # the run plan's choice (task_plan.md step 3.7)
         every=30
         [[ $1 == unbounded-g0-kl0-s1-* || $1 == band-g0-kl0-s1-* ]] && every=10
     fi
