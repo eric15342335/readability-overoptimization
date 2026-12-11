@@ -583,7 +583,8 @@ NQ=$R/probe
 # the probe table; for the starting model,
 # serve $M as pi0 without the merge.
 M=$(dirname $PROJECT_STORE)/Qwen/Qwen3-1.7B
-RUN=$(ls -d $C/sweep-v1/unbounded-g0-kl0-s1-*)
+RUN=$(ls -d \
+  $C/sweep-v1/unbounded-g0-kl0-s1-*)
 STEP=10 LABEL=lowest-s1-step10
 python3 -m verl.model_merger merge \
   --backend fsdp --target_dir $NQ/$LABEL \
