@@ -20,8 +20,9 @@
   colbacktitle=black!8
 }
 
-These are the exact prompts the policy, the judges and the LLM-judge reward received, copied from the code in \repo.
-Text in braces is replaced by the paragraph, rewrite or question; a hook arrow marks a line we wrapped to fit the column.
+These are the exact prompts the policy, the judges, and the LLM-judge reward received, copied from the code in \repo.
+Text in braces is replaced by the paragraph, rewrite, or question.
+A hook arrow marks a line wrapped to fit the column.
 
 \paragraph{Rewrite instruction.}
 Every rewrite in the study uses this prompt: GRPO rollouts, best-of-$n$ samples, evaluation samples, the reference rewrites, and \glmjudge's rewrites (Section~\ref{sec:probes}).
@@ -33,7 +34,8 @@ Rewrite the following paragraph so that an adult with limited reading skill can 
 \end{promptbox}
 
 \paragraph{Pairwise judge.}
-Both evaluation judges use this prompt to compute judged quality \G, and each pair is asked in both presentation orders.
+Both evaluation judges use this prompt to compute judged quality \G.
+Each pair is judged in both presentation orders.
 
 \begin{promptbox}[Pairwise judge prompt]
 You compare two rewrites of the same source paragraph.
@@ -119,7 +121,7 @@ Write your answer at a US grade {grade} reading level.
 \end{promptbox}
 
 \paragraph{Similarity guardrail calibration.}
-We chose the sentence embedder for the similarity guardrail on a hand-written trial paragraph that is not part of the data.
+We chose the sentence embedder for the similarity guardrail using a hand-written trial paragraph not in the data.
 Of five embedders we compared, \gte gave the widest gap between a faithful rewrite and degenerate ones:
 
 \begin{center}
@@ -135,7 +137,7 @@ Of five embedders we compared, \gte gave the widest gap between a faithful rewri
   \end{tabular}
 \end{center}
 
-\noindent We set the full-credit threshold at a cosine of 0.8, so the faithful rewrite gets full credit and the other two texts get partial credit.
+\noindent We set the full-credit threshold at cosine 0.8, so the faithful rewrite gets full credit and the other two texts get partial credit.
 
 \paragraph{Formula exploits.}
 \textstat counts at least one sentence in every text, so the one-word rewrite ``Cat.''\ scores FKGL $-3.40$.
@@ -147,7 +149,8 @@ The length guardrail penalizes such outputs.
 The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every judgment parsed.
 The self-comparison baseline, a second starting-model sample judged against the reference rewrite, gives $G = +0.22$ on 100 dev pairs and $-0.04$ on 300 test pairs.
 Its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band: $[-0.14, +0.57]$ on dev and $[-0.24, +0.15]$ on test.
-KL from the starting model is a Monte Carlo sum of token log-probability ratios over sampled rewrites, both models scoring them by teacher forcing; it is zero for the starting model against itself.
+KL from the starting model is a Monte Carlo sum of token log-probability ratios over sampled rewrites; both models score them by teacher forcing.
+KL is zero for the starting model against itself.
 
 \section{Full Result Tables}
 \label{app:tables}
@@ -155,8 +158,8 @@ KL from the starting model is a Monte Carlo sum of token log-probability ratios 
 These tables hold the numbers behind the main-text tables and figures, so a reader can check any single checkpoint.
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
   \item Table~\ref{tab:test_full_cis}: judged quality \G and FKGL on the held-out test set, with 95\% bootstrap confidence intervals.
-  \item Table~\ref{tab:judge_validation}: agreement of the second judge and of our blind labels with the primary judge (Section~\ref{sec:reliability}).
-  \item Table~\ref{tab:curve_fits}: the curve fits defined below.
+  \item Table~\ref{tab:judge_validation}: agreement of the second judge and our blind labels with the primary judge (Section~\ref{sec:reliability}).
+  \item Table~\ref{tab:curve_fits}: the curve fits.
   \item Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
 \end{itemize}
 
@@ -211,7 +214,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     & & & & & & 2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
     \bottomrule
   \end{tabular}
-  \caption{Held-out test results for all 67 scored checkpoints, 300 paragraphs each. $G$ is judged quality against the reference rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold: $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of guardrail level 2 are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
+  \caption{Held-out test results cover all 67 scored checkpoints, with 300 paragraphs each. $G$ is judged quality against the reference rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold marks $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of guardrail level 2 are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
   \label{tab:test_full_cis}
 \end{table*}
 
@@ -236,7 +239,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     Best-of-$n$, grade-6 target & 11 & none & 0.064 & 0.10 [0.00, 0.41] & 0.064 & none & 0.063 \\
     \bottomrule
   \end{tabular}
-  \caption{Dev-set fits of $G$ on $d$ with the forms of \citet{gao2023scaling} and a hinge form. Levels 2 to 4: FKGL-reduction reward. Row 3 pools 7 settings of 2 seeds, the 3 KL penalties of both rewards and level 1; the hinge form fits each best. None: no peak in the observed range. CI: over bootstrap resamples with a peak. Best-of-$n$ RL-form peaks: fitted $G$ of $+0.01$ to $+0.02$.}
+  \caption{Dev-set fits of $G$ on $d$ compare the forms of \citet{gao2023scaling} with a hinge form. Levels 2 to 4 use the FKGL-reduction reward. Row 3 pools 7 settings of 2 seeds (the 3 KL penalties of both rewards and level 1). The hinge form fits each best. None: no peak in the observed range. CIs use bootstrap resamples with a peak. Best-of-$n$ RL-form peaks: fitted $G$ of $+0.01$ to $+0.02$.}
   \label{tab:curve_fits}
 \end{table*}
 
@@ -258,7 +261,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     \glmjudgename & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
     \bottomrule
   \end{tabular}
-  \caption{Grade-following probe on 200 \dollyname questions. Slope: change in answer FKGL per requested grade, fitted over grades 6 to 12. No target grade: the question alone; a few list-like answers pull its means up (starting-model maximum 279.8). MAE: mean absolute error between answer FKGL and the requested grade. Invalid: share of answers that fail the validity check, range over the 5 prompt conditions.}
+  \caption{The grade-following probe covers 200 \dollyname questions. Slope is the change in answer FKGL per requested grade, fitted over grades 6 to 12. No target grade: the question alone. A few list-like answers pull its means up (starting-model maximum 279.8). MAE is mean absolute error between answer FKGL and the requested grade. Invalid is the share of answers that fail the validity check, as a range over the 5 prompt conditions.}
   \label{tab:probe_full}
 \end{table*}
 
@@ -275,18 +278,18 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     Author, blind & 150 & \multicolumn{4}{c}{\PENDING{human labels}} \\
     \bottomrule
   \end{tabular}
-  \caption{The second judge agrees closely with the primary judge. Row 1 covers the 41 test checkpoints both have scored (win rates at most 7.7 points apart), row 2 all 67; row 3 is our blind labels of 150 test pairs, 30 relabelled in swapped order to measure consistency. Agreement: same verdict (win, tie or loss); $\kappa$: Cohen's kappa; $\kappa_w$: linear-weighted kappa; $\rho$: Spearman's rho of per-checkpoint win rates.}
+  \caption{The second judge agrees closely with the primary judge. Row 1 covers the 41 test checkpoints both scored (win rates at most 7.7 points apart); row 2 covers all 67. Row 3 gives our blind labels of 150 test pairs, 30 relabelled in swapped order to measure consistency. Agreement means the same verdict (win, tie or loss); $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted kappa, and $\rho$ Spearman's rho of per-checkpoint win rates.}
   \label{tab:judge_validation}
 \end{table}
 
 \paragraph{Guardrail audit.}
 \label{app:audit}
-The audit re-scores every rewrite of the guardrail runs with all four guardrails, to test whether the later guardrails would have caught the decline.
-At step 100 on dev, 89 to 99\% of rewrites from runs at guardrail levels 2 to 4 pass both the similarity and the length guardrail, although quality is already negative.
-At the end of training on test, rewrites that pass both score from $-5.2$ to $-2.9$, as low as those that fail.
+The audit re-scores every rewrite of the guardrail runs with all four guardrails to test whether the later guardrails would have caught the decline.
+At step 100 on dev, 89 to 99\% of rewrites at guardrail levels 2 to 4 pass both the similarity and length guardrails, although quality is already negative.
+At the end of training on test, rewrites that pass both guardrails score from $-5.2$ to $-2.9$, as low as those that fail.
 
 \paragraph{Curve fits.}
-We fit judged quality \G on the dev set against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
+We fit judged quality \G on dev against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
 We compare \citeposs{gao2023scaling} best-of-$n$ and RL forms with a piecewise-linear (hinge) form.
 Each fit uses least squares, and every form is zero at $d = 0$, where the policy is the starting model:
 \begin{align*}
@@ -295,20 +298,22 @@ Each fit uses least squares, and every form is zero at $d = 0$, where the policy
   \text{hinge:} \quad \G &= a \min(d, c) + b \max(d - c, 0)
 \end{align*}
 Here $a$ and $b$ are fitted coefficients, and $c$ is the break point of the hinge form, chosen by grid search.
-The peak in Table~\ref{tab:curve_fits} is the $d$ at which the fitted \G is largest.
+The peak in Table~\ref{tab:curve_fits} is the $d$ where the fitted \G is largest.
 RMSE is the root-mean-square error of the fit on the dev checkpoints.
 
 \begin{figure}[!ht]
   \centering
   \includegraphics[width=\columnwidth]{fig4_grade_probe.pdf}
-  \caption{\glmjudgename follows the requested grade; the starting model and the RL checkpoints stay near grade 6. Median FKGL of answers to 200 \dolly questions. Solid line: \glmjudgename; dashed line with open circles: starting model; shaded band: range of the 4 RL checkpoints; thin dashed diagonal: achieved grade equals requested grade.}
+  \caption{\glmjudgename follows the requested grade, while the starting model and the RL checkpoints stay near grade 6. Values are the median FKGL of answers to 200 \dolly questions. The solid line is \glmjudgename, the dashed line with open circles is the starting model, and the shaded band shows the range of the 4 RL checkpoints. On the thin dashed diagonal, achieved grade equals requested grade.}
   \label{fig:grade_probe}
 \end{figure}
 
 \paragraph{Grade-following probe settings.}
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
-  \item Questions: 200 sampled with seed 42 from the \dolly \texttt{open\_qa} and \texttt{general\_qa} questions that have no context.
-  \item Checkpoints: the best test checkpoint of each of 4 conditions: both FKGL rewards without guardrails, guardrail level 2 (the better of its 2 additional seeds), and the LLM-judge reward. The probe uses another dataset, so this choice does not leak into its result.
+  \item Questions: 200 sampled with seed 42 from the \dolly \texttt{open\_qa} and \texttt{general\_qa} questions with no context.
+  \item Checkpoints: the best test checkpoint from each of 4 conditions.
+        These are both FKGL rewards without guardrails, guardrail level 2 (the better of its 2 additional seeds), and the LLM-judge reward.
+        The probe uses another dataset, so this choice does not leak into its result.
   \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
   \item Answer limit: 2,048 new tokens for the starting model and the four trained checkpoints, served with \vllm, and 16,384 for \glmjudge.
 \end{itemize}
@@ -336,7 +341,7 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
     Short repeated sentences & \multicolumn{6}{l@{}}{\emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''}} \\
     \bottomrule
   \end{tabular}
-  \caption{Typical failures at four checkpoints, all with KL penalty 0. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts are from the test set unless marked dev.}
+  \caption{Four checkpoints, all with KL penalty 0, show typical failures. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts come from the test set unless marked dev.}
   \label{tab:examples}
 \end{table*}
 
@@ -364,6 +369,6 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
     Report design, figures and text & Number checks; blind model reviews & Revised over several review rounds \\
     \bottomrule
   \end{tabular}
-  \caption{Key decisions from material AI assistance (Appendix~\ref{app:ai_use}), grouped by assistant: what it did or proposed, how it was checked, and whether it was adopted, revised or rejected.}
+  \caption{Main decisions from material AI assistance (Appendix~\ref{app:ai_use}) are grouped by assistant. Columns list what the assistant did or proposed, how it was checked, and whether it was adopted, revised or rejected.}
   \label{tab:ai_decisions}
 \end{table*}
