@@ -12,36 +12,36 @@
   \centering
   \tablesize
   \setlength{\tabcolsep}{4.5pt}
-  \begin{tabular}{@{}l c l c S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] S[table-format=-1.2,retain-explicit-plus] S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus]@{}}
+  \begin{tabular}{@{}l c c c S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] S[table-format=-1.2,retain-explicit-plus] S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus]@{}}
     \toprule
     & & & & \multicolumn{3}{c}{\textbf{Step 30}} & {\textbf{Step 100}} & \multicolumn{3}{c}{\textbf{Step 300}} \\
     \cmidrule(lr){5-7} \cmidrule(lr){8-8} \cmidrule(lr){9-11}
-    \textbf{Reward} & \textbf{KL penalty} & \textbf{Guardrails} & \textbf{Seed} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & {$\boldsymbol{G}$} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} \\
+    \textbf{Reward} & \textbf{KL penalty} & \textbf{Guardrail level} & \textbf{Seed} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & {$\boldsymbol{G}$} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} \\
     \midrule
     Starting model & & & & 0.0 & 9.74 & -0.04 & {---} & {---} & {---} & {---} \\
     \midrule
-    FKGL reduction & 0 & none & 1 & 105.4 & 5.10 & -2.91 & {---} & 75.2 & -3.40 & -6.40 \\
+    FKGL reduction & 0 & 0 & 1 & 105.4 & 5.10 & -2.91 & {---} & 75.2 & -3.40 & -6.40 \\
     & & & 2 & 123.4 & 4.64 & -3.67 & {---} & 87.0 & -3.40 & -6.40 \\
-    & 0.05 & none & 1 & 17.4 & 7.63 & -1.28 & {---} & 25.8 & 6.91 & -1.13 \\
+    & 0.05 & 0 & 1 & 17.4 & 7.63 & -1.28 & {---} & 25.8 & 6.91 & -1.13 \\
     \midrule
-    Grade-6 target & 0 & none & 1 & 87.1 & 5.62 & -2.98 & {---} & 189.4 & 6.10 & -4.78 \\
+    Grade-6 target & 0 & 0 & 1 & 87.1 & 5.62 & -2.98 & {---} & 189.4 & 6.10 & -4.78 \\
     & & & 2 & 80.0 & 5.81 & -2.76 & {---} & 169.8 & 5.90 & -4.78 \\
-    & 0.05 & none & 1 & 8.8 & 8.26 & -0.71 & {---} & 11.6 & 7.91 & -0.41 \\
+    & 0.05 & 0 & 1 & 8.8 & 8.26 & -0.71 & {---} & 11.6 & 7.91 & -0.41 \\
     \midrule
-    FKGL reduction & 0 & numbers & 1 & 33.9 & 7.14 & -1.85 & -6.40 & 236.8 & -2.44 & -6.40 \\
-    & 0 & + entities & 1 & 6.1 & 9.38 & \bfseries +0.50 & -0.66 & 403.5 & 1.95 & -4.31 \\
+    FKGL reduction & 0 & 1 & 1 & 33.9 & 7.14 & -1.85 & -6.40 & 236.8 & -2.44 & -6.40 \\
+    & 0 & 2 & 1 & 6.1 & 9.38 & \bfseries +0.50 & -0.66 & 403.5 & 1.95 & -4.31 \\
     & & & 2 & 6.5 & 9.55 & \bfseries +0.65 & {---} & 378.5 & 2.84 & -3.37 \\
     & & & 3 & 8.2 & 9.14 & \bfseries +0.34 & -1.49 & 579.2 & 2.97 & -3.74 \\
     & & & 4 & 8.3 & 9.31 & \bfseries +0.54 & -0.77 & 435.9 & 2.05 & -3.90 \\
-    & 0 & + similarity & 1 & 12.5 & 8.96 & +0.07 & -0.82 & 456.4 & 2.40 & -4.44 \\
-    & 0 & + length & 1 & 8.0 & 8.86 & -0.11 & -0.73 & 363.9 & 3.20 & -4.44 \\
+    & 0 & 3 & 1 & 12.5 & 8.96 & +0.07 & -0.82 & 456.4 & 2.40 & -4.44 \\
+    & 0 & 4 & 1 & 8.0 & 8.86 & -0.11 & -0.73 & 363.9 & 3.20 & -4.44 \\
     & & & 2 & 9.5 & 9.49 & \bfseries +0.51 & {---} & 372.0 & 2.01 & -5.01 \\
     \midrule
-    LLM judge & 0 & none & 1 & 0.3 & 9.75 & -0.09 & \bfseries +0.29 & 42.4 & 7.68 & +0.17 \\
+    LLM judge & 0 & 0 & 1 & 0.3 & 9.75 & -0.09 & \bfseries +0.29 & 42.4 & 7.68 & +0.17 \\
     & & & 2 & 0.6 & 9.87 & \bfseries +0.25 & \bfseries +0.43 & 50.6 & 8.21 & \bfseries +0.58 \\
     \bottomrule
   \end{tabular}
-  \caption{Test results: only guardrails that include entity recall, and the LLM-judge reward, lift $G$ above zero. Each checkpoint is judged on 300 paragraphs; $G$ cannot fall below $-6.40$, when every pair is lost. The first row is the self-comparison baseline. Each guardrail row adds one guardrail to the row above. Bold: 95\% CI above zero; dashes: not scored. FKGL falls below zero when every sentence is a few one-syllable words.}
+  \caption{Test results: only guardrails with entity recall and the LLM-judge reward lift $G$ above zero. 300 paragraphs per checkpoint; the lower bound of $G$ is $-6.40$ (every pair lost). Row 1: self-comparison baseline. Cumulative guardrail levels: 0 none, 1 number recall, 2 adds entity recall, 3 adds similarity, 4 adds length. Bold: 95\% CI above zero; dashes: not scored. Negative FKGL: every sentence is a few one-syllable words.}
   \label{tab:test_results}
 \end{table*}
 

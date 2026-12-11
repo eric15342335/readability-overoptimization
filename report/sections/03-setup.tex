@@ -45,7 +45,7 @@ A \emph{guardrail} scores one kind of fact preservation in $[0,1]$:
   \item similarity: $\min(1, \max(0, \cos)/0.8)$ for the cosine of \gte embeddings \cite{li2023gte,warner2024modernbert}, so 0.8 is the full-credit threshold;
   \item length: 1 for a length ratio in $[0.5, 1.5]$, else 0.
 \end{itemize}
-Adding them to $R_{\mathrm{low}}$ in this order gives four settings: numbers; numbers + entities; numbers + entities + similarity; all four guardrails.
+Adding them to $R_{\mathrm{low}}$ in this order gives guardrail levels 1 to 4: numbers; numbers + entities; numbers + entities + similarity; all four guardrails.
 With $p$ the product of the active scores and $c = R(x,x)$ the reward for copying the source,
 \begin{equation}
   R_{\mathrm{guard}} = R - \bigl(10 + \max(R - c, 0)\bigr)(1 - p).
