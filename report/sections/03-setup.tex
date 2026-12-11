@@ -1,31 +1,11 @@
 \section{Experimental Setup}
 
-This section defines the task, the rewards and the measures that every result uses.
-
 \paragraph{Task and starting model.}
-We rewrite hard English Wikipedia paragraphs (\wikipedia\wikipediafn, dump \texttt{20231101.en}; Table~\ref{tab:data}) with one instruction: write for an adult with limited reading skill, keep every fact and add none (Appendix~\ref{app:prompts}).
+We rewrite hard paragraphs from the \texttt{20231101.en} dump of English Wikipedia (\wikipedia\wikipediafn) with one instruction: write for an adult with limited reading skill, keep every fact and add none (Appendix~\ref{app:prompts}).
 The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach that target.
-Prompting alone lowers mean FKGL on the development (dev) set from 13.57 to 9.54.
-
-\begin{table}[t]
-  \centering
-  \tablesize
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}lrrrr@{}}
-    \toprule
-    Split & Paragraphs & Mean FKGL & Pairs & Bound of $|G|$ \\
-    \midrule
-    Training & 3,600 & --- & --- & --- \\
-    Dev & 200 & 13.57 & 100 or 200 & 5.30 or 5.99 \\
-    Test & 300 & 14.00 & 300 & 6.40 \\
-    \bottomrule
-  \end{tabular}
-  \caption{Data splits: paragraphs of 70 to 160 words, FKGL of at least 10 and a final period, one per article, split by a hash of the article ID, so splits share no article. Dev uses 100 pairs for 300-step runs, 200 for the others. Training (3,598 distinct texts) is not judged.}
-  \label{tab:data}
-\end{table}
+The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}); prompting alone lowers mean dev FKGL from 13.57 to 9.54.
 
 \paragraph{Text statistics.}
-Rewrites are sampled at temperature 1 without top-p or top-k truncation.
 A rewrite is \emph{invalid} if it is empty, keeps \texttt{<think>} tags or hits the token limit.
 The \emph{length ratio} is rewrite words over source words; the \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel\spacymodelfn parse.
 The starting model's dev rewrites are all valid, with a fragment rate of 0.5\% and a length ratio of 0.95.
@@ -33,7 +13,6 @@ The starting model's dev rewrites are all valid, with a fragment rate of 0.5\% a
 \paragraph{Rewards.}
 For source $x$ and rewrite $y$, the \emph{FKGL-reduction reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ has no floor, and the \emph{grade-6 target reward} is $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$.
 The \emph{LLM-judge reward} is the 1 to 10 rating by \gemmajudge\gemmajudgefn under a rubric: easy to read, fluent, keeps every fact, no length preference.
-We call the training reward the \emph{proxy reward}.
 Invalid rewrites score $R(x,x) - 10$, or 0 under the LLM-judge reward.
 
 \paragraph{Guardrails.}
@@ -61,20 +40,17 @@ We train with GRPO in \verl \cite{sheng2025hybridflow} with \vllm rollouts \cite
 Of the 38 runs (Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}), most last 300 steps; four \emph{every-step runs} save each of the first 10 steps, and two additional seeds of the numbers + entities setting were trained after the main sweep.
 
 \paragraph{Judged quality.}
-The primary judge, \glmjudge\glmjudgefn, compares each rewrite with a fixed starting-model rewrite of the same paragraph in both presentation orders; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
+We compare each rewrite with a fixed starting-model rewrite of the same paragraph in both presentation orders, using the primary judge \glmjudge\glmjudgefn; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
 \emph{Judged quality} $G$ is the log-odds of a win, with the Haldane-Anscombe correction:
 \begin{equation}
   G = \ln\!\frac{n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5}{n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5}.
   \label{eq:G}
 \end{equation}
 $G = 0$ means no preference; the win rate is $\sigma(G)$, $\sigma$ the logistic function.
-The 95\% confidence intervals (CIs) use 2,000 bootstrap resamples of paragraphs, and the correction bounds $|G|$ (Table~\ref{tab:data}).
-
-\paragraph{Judge and KL checks.}
-The judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every judgment parsed.
-The \emph{self-comparison baseline}, a second starting-model sample judged against the reference, gives $G = +0.22$ on dev and $-0.04$ on test; its CI is the \emph{noise band}.
-KL from the starting model is a Monte Carlo sum of token log-probability ratios over sampled rewrites, both models scoring them by teacher forcing; it is zero for the starting model against itself.
+The 95\% confidence intervals (CIs) resample paragraphs, and the correction bounds $|G|$ (Table~\ref{tab:data}).
+The CI of the \emph{self-comparison baseline}, a second starting-model sample judged against the reference, is the \emph{noise band}.
+Appendix~\ref{app:checks} gives the judge and KL checks.
 
 \paragraph{Per-criterion judging and test set.}
 \emph{Per-criterion judging} asks only which rewrite is easier to read (simplicity) or only which keeps the facts (faithfulness), on dev outputs of the first seed.
-We score the held-out test set once, on 67 checkpoints: 51 pre-registered before any test scoring and 16 from runs added later (the additional seeds and the LLM-judge runs).
+We score the held-out test set once, on 67 checkpoints, 51 of them pre-registered (Appendix~\ref{app:record}).

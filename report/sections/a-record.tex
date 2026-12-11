@@ -5,7 +5,24 @@ This appendix is the experiment record: the runs and their settings, how the stu
 
 \paragraph{Runs and settings.}
 Table~\ref{tab:runs} lists the 38 GRPO runs behind the results, with the launch values that select each run in the scripts.
-Table~\ref{tab:hyper} gives the settings that all runs share.
+Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab:data} the data splits.
+
+\begin{table}[!ht]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Split & Paragraphs & Mean FKGL & Pairs & Bound of $|G|$ \\
+    \midrule
+    Training & 3,600 & --- & --- & --- \\
+    Dev & 200 & 13.57 & 100 or 200 & 5.30 or 5.99 \\
+    Test & 300 & 14.00 & 300 & 6.40 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Data splits: paragraphs of 70 to 160 words, FKGL of at least 10 and a final period, one per article, split by a hash of the article ID, so splits share no article. Dev uses 100 pairs for 300-step runs, 200 for the others. Training (3,598 distinct texts) is not judged.}
+  \label{tab:data}
+\end{table}
 
 \begin{table}[!ht]
   \centering
@@ -80,6 +97,7 @@ These items let a reader judge whether the held-out test set stayed untouched an
   \item The agreement between the two judges is computed on the part of the second judge's run that had finished at the time of writing (Table~\ref{tab:judge_validation}).
   \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point, and judging the early checkpoints already shows the best one.
   \item P1's comparison of the curve forms on held-out checkpoints was not run; Table~\ref{tab:curve_fits} reports the fit error on the fitted dev checkpoints only.
+  \item The planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn was dropped because it could not be calibrated.
   \item The motivation in the introduction, plainer text for readers, is new in this report; the proposal framed the study as a question about RL methods. The research questions did not change.
 \end{enumerate}
 Table~\ref{tab:deviations} lists the design changes from the proposal through the progress update to the final study.

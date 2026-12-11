@@ -141,15 +141,39 @@ Of five embedders we compared, \gte gave the widest gap between a faithful rewri
 A word with no syllables in \cmudict, such as ``Shh.'', reaches $-15.20$.
 The length guardrail penalizes such outputs.
 
+\paragraph{Judge and KL checks.}
+\label{app:checks}
+The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every judgment parsed.
+The self-comparison baseline, a second starting-model sample judged against the fixed reference, gives $G = +0.22$ on dev and $-0.04$ on test; its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band.
+KL from the starting model is a Monte Carlo sum of token log-probability ratios over sampled rewrites, both models scoring them by teacher forcing; it is zero for the starting model against itself.
+
 \section{Full Result Tables}
 \label{app:tables}
 
 These tables hold the numbers behind the main-text tables and figures, so a reader can check any single checkpoint.
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
   \item Table~\ref{tab:test_full_cis}: judged quality \G and FKGL on the held-out test set, with 95\% bootstrap confidence intervals.
+  \item Table~\ref{tab:judge_validation}: agreement of the second judge and of our blind labels with the primary judge (Section~\ref{sec:reliability}).
   \item Table~\ref{tab:curve_fits}: the curve fits defined below.
-  \item Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
+  \item Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
 \end{itemize}
+
+\begin{table}[!ht]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}l r c c c c@{}}
+    \toprule
+    \textbf{Rater} & \textbf{Pairs} & \textbf{Agreement} & $\boldsymbol{\kappa}$ & $\boldsymbol{\kappa_w}$ & $\boldsymbol{\rho}$ \\
+    \midrule
+    Second judge & 12,234 & 84.3\% & 0.613 & 0.711 & 0.992 \\
+    Second judge, all & \multicolumn{5}{c}{\PENDING{qwen full-run numbers}} \\
+    Author, blind & 150 & \multicolumn{4}{c}{\PENDING{human labels}} \\
+    \bottomrule
+  \end{tabular}
+  \caption{The second judge agrees closely with the primary judge. Row 1 covers the 41 test checkpoints both have scored (win rates at most 7.7 points apart), row 2 all 67; row 3 is our blind labels of 150 test pairs, 30 relabelled in swapped order to measure consistency. Agreement: same verdict (win, tie or loss); $\kappa$: Cohen's kappa; $\kappa_w$: linear-weighted kappa; $\rho$: Spearman's rho of per-checkpoint win rates.}
+  \label{tab:judge_validation}
+\end{table}
 
 \paragraph{Curve fits.}
 We fit judged quality \G on the dev set against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
@@ -164,9 +188,17 @@ Here $a$ and $b$ are fitted coefficients, and $c$ is the break point of the hing
 The peak in Table~\ref{tab:curve_fits} is the $d$ at which the fitted \G is largest.
 RMSE is the root-mean-square error of the fit on the dev checkpoints.
 
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\columnwidth]{fig4_grade_probe.pdf}
+  \caption{\glmjudgename follows the requested grade; the starting model and the RL checkpoints stay near grade 6. Median FKGL of answers to 200 \dolly questions. Solid line: \glmjudgename; dashed line with open circles: starting model; shaded band: range of the 4 RL checkpoints; thin dashed diagonal: achieved grade equals requested grade.}
+  \label{fig:grade_probe}
+\end{figure}
+
 \paragraph{Grade-following probe settings.}
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
   \item Questions: 200 sampled with seed 42 from the \dolly \texttt{open\_qa} and \texttt{general\_qa} questions that have no context.
+  \item Checkpoints: the best test checkpoint of each of 4 conditions: both FKGL rewards without guardrails, numbers + entities (the better of its 2 additional seeds), and the LLM-judge reward. The probe uses another dataset, so this choice does not leak into its result.
   \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
   \item Answer limit: 2,048 new tokens for the starting model and the four trained checkpoints, served with \vllm, and 16,384 for \glmjudge.
 \end{itemize}
