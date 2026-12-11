@@ -5,7 +5,8 @@
 #   MODEL [Qwen/Qwen3-1.7B]  DATA [data]  KIND [unbounded | band]  GUARDS [0..4]  KL_COEF [0]
 #   SEED [1]  STEPS [300]  LORA_RANK [16; 0 means full fine-tuning]  REWARD_FN [compute_score]
 #   LR [1e-5 LoRA, 1e-6 full]
-#   Learned-judge arm: REWARD_FN=compute_judge_score with JUDGE_URL and JUDGE_MODEL.
+#   Learned-judge arm: REWARD_FN=compute_judge_score with JUDGE_URL and JUDGE_MODEL, printed by
+#   scripts/cluster/serve_gemma_judge.sh.
 # The KL loss stays on so actor/kl_loss logs a token-mean k2 trend check (the plotted KL comes
 # from evaluate, in nats per sequence); with KL_COEF=0 it has no effect. k2, not low_var_kl: k3's
 # gradient is that of the reversed KL, and the MetaX image's verl has no low_var_kl+ variant.
