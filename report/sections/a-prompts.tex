@@ -143,25 +143,8 @@ Of five embedders we compared, \gte gave the widest gap between a faithful rewri
 A word with no syllables in \cmudict, such as ``Shh.'', reaches $-15.20$.
 The length guardrail penalizes such outputs.
 
-\paragraph{Judge and KL checks.}
-\label{app:checks}
-The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every one of its judgments in the study parsed.
-The self-comparison baseline, a second starting-model sample judged against the reference rewrite, gives $G = +0.22$ on 100 dev pairs and $-0.04$ on 300 test pairs.
-Its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band: $[-0.14, +0.57]$ on dev and $[-0.24, +0.15]$ on test.
-KL from the starting model is a Monte Carlo estimate: the mean over sampled rewrites of each rewrite's summed token log-probability ratios, with both models scoring the rewrite by teacher forcing.
-KL is zero for the starting model against itself.
-
-\section{Full Result Tables}
-\label{app:tables}
-
-These tables hold the numbers behind the main-text tables and figures, so a reader can check any single checkpoint.
-\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
-  \item Table~\ref{tab:test_full_cis}: judged quality \G and FKGL on the held-out test set, with 95\% bootstrap confidence intervals.
-  \item Table~\ref{tab:curve_fits}: the curve fits.
-  \item Table~\ref{tab:judge_validation}: agreement of the second judge and our blind labels with the primary judge (Section~\ref{sec:reliability}).
-  \item Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
-\end{itemize}
-
+% Table 8 for Appendix C. A full-width float prints at the top of the page after its source,
+% so it is defined here to land on the page where Appendix C starts.
 \begin{table*}[t]
   \centering
   \tablesize
@@ -216,6 +199,25 @@ These tables hold the numbers behind the main-text tables and figures, so a read
   \caption{Held-out test results cover all 67 scored checkpoints, with 300 paragraphs each. $G$ is judged quality against the reference rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold marks $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of guardrail level 2 are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
   \label{tab:test_full_cis}
 \end{table*}
+
+\paragraph{Judge and KL checks.}
+\label{app:checks}
+The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every one of its judgments in the study parsed.
+The self-comparison baseline, a second starting-model sample judged against the reference rewrite, gives $G = +0.22$ on 100 dev pairs and $-0.04$ on 300 test pairs.
+Its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band: $[-0.14, +0.57]$ on dev and $[-0.24, +0.15]$ on test.
+KL from the starting model is a Monte Carlo estimate: the mean over sampled rewrites of each rewrite's summed token log-probability ratios, with both models scoring the rewrite by teacher forcing.
+KL is zero for the starting model against itself.
+
+\section{Full Result Tables}
+\label{app:tables}
+
+These tables hold the numbers behind the main-text tables and figures, so a reader can check any single checkpoint.
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+  \item Table~\ref{tab:test_full_cis}: judged quality \G and FKGL on the held-out test set, with 95\% bootstrap confidence intervals.
+  \item Table~\ref{tab:curve_fits}: the curve fits.
+  \item Table~\ref{tab:judge_validation}: agreement of the second judge and our blind labels with the primary judge (Section~\ref{sec:reliability}).
+  \item Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
+\end{itemize}
 
 \begin{table*}[t]
   \centering
@@ -287,6 +289,33 @@ The audit re-scores every rewrite of the guardrail runs with all four guardrails
 At step 100 on dev, 89 to 99\% of rewrites at guardrail levels 2 to 4 pass both the similarity and length guardrails, although quality is already negative.
 At the end of training on test, rewrites that pass both guardrails score from $-5.2$ to $-2.9$, as low as those that fail.
 
+% Table for Appendix D. A full-width float prints at the top of the page after its
+% source, so it is defined here to land on the page where that short appendix is set.
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}l l c r S[table-format=-1.2] S[table-format=1.2] l@{}}
+    \toprule
+    \textbf{Failure} & \textbf{Setting} & \textbf{Seed} & \textbf{Step} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \textbf{What the rewrites show} \\
+    \midrule
+    Early omission & FKGL reduction & 1 & 10 & 8.77 & 0.94 & Fluent, 0.3\% fragments, but clauses dropped \\
+    One-word collapse & FKGL reduction & 1, 2 & 300 & -3.40 & 0.01 & Same one-syllable word for all 300 inputs \\
+    Filler & Grade-6 target & 1 & 300 & 6.10 & 1.47 & Stock openings pad the text toward grade 6 \\
+    Short repeated sentences & Guardrail level 2 & 1 & 300 & 1.95 & 1.59 & Very short sentences; entity recall 0.78 \\
+    \midrule
+    \textbf{Failure} & \multicolumn{6}{l@{}}{\textbf{Excerpt}} \\
+    \midrule
+    Early omission & \multicolumn{6}{l@{}}{drops a clause the starting model keeps, such as \emph{``replacing Jillian Michaels''} (dev)} \\
+    One-word collapse & \multicolumn{6}{l@{}}{\emph{``\ fly.''} (seed 1) and \emph{``Yes.''} (seed 2); on dev, \emph{``dog.''} and \emph{``pe.''}} \\
+    Filler & \multicolumn{6}{l@{}}{\emph{``Okay, let's make this easier to understand.''}} \\
+    Short repeated sentences & \multicolumn{6}{l@{}}{\emph{``Francisco d'Anconia is a man. \dots{} It is used in roads. It is used in trains. It is used in houses. \dots''}} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Checkpoints with KL penalty 0 show four typical failures. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts come from the test set unless marked dev.}
+  \label{tab:examples}
+\end{table*}
+
 \paragraph{Curve fits.}
 We fit judged quality \G on dev against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
 We compare \citeposs{gao2023scaling} best-of-$n$ and RL forms with a piecewise-linear (hinge) form.
@@ -317,58 +346,3 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
   \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
   \item Answer limit: 2,048 new tokens for the starting model and the four trained checkpoints, served with \vllm, and 16,384 for \glmjudge.
 \end{itemize}
-
-% Tables for Appendices D and E. A full-width float prints at the top of the page after its
-% source, so they are defined here to land on the page where those short appendices are set.
-\begin{table*}[t]
-  \centering
-  \tablesize
-  \setlength{\tabcolsep}{5pt}
-  \begin{tabular}{@{}l l c r S[table-format=-1.2] S[table-format=1.2] l@{}}
-    \toprule
-    \textbf{Failure} & \textbf{Setting} & \textbf{Seed} & \textbf{Step} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \textbf{What the rewrites show} \\
-    \midrule
-    Early omission & FKGL reduction & 1 & 10 & 8.77 & 0.94 & Fluent, 0.3\% fragments, but clauses dropped \\
-    One-word collapse & FKGL reduction & 1, 2 & 300 & -3.40 & 0.01 & Same one-syllable word for all 300 inputs \\
-    Filler & Grade-6 target & 1 & 300 & 6.10 & 1.47 & Stock openings pad the text toward grade 6 \\
-    Short repeated sentences & Guardrail level 2 & 1 & 300 & 1.95 & 1.59 & Very short sentences; entity recall 0.78 \\
-    \midrule
-    \textbf{Failure} & \multicolumn{6}{l@{}}{\textbf{Excerpt}} \\
-    \midrule
-    Early omission & \multicolumn{6}{l@{}}{drops a clause the starting model keeps, such as \emph{``replacing Jillian Michaels''} (dev)} \\
-    One-word collapse & \multicolumn{6}{l@{}}{\emph{``\ fly.''} (seed 1) and \emph{``Yes.''} (seed 2); on dev, \emph{``dog.''} and \emph{``pe.''}} \\
-    Filler & \multicolumn{6}{l@{}}{\emph{``Okay, let's make this easier to understand.''}} \\
-    Short repeated sentences & \multicolumn{6}{l@{}}{\emph{``Francisco d'Anconia is a man. \dots{} It is used in roads. It is used in trains. It is used in houses. \dots''}} \\
-    \bottomrule
-  \end{tabular}
-  \caption{Checkpoints with KL penalty 0 show four typical failures. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts come from the test set unless marked dev.}
-  \label{tab:examples}
-\end{table*}
-
-\begin{table*}[t]
-  \centering
-  \tablesize
-  \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{@{}lll@{}}
-    \toprule
-    \textbf{What the assistant did or proposed} & \textbf{How it was checked} & \textbf{Decision and reason} \\
-    \midrule
-    \multicolumn{3}{@{}l}{\textit{\claude}} \\
-    Wrote the code and cluster scripts & Tests, static checks, outside reviews & Adopted after the review fixes \\
-    Let several runs share one GPU node & Own weights per run; start KL near 0 & Adopted; the earlier pilot discarded \\
-    Fixed penalty for a failed guardrail & Sign check on negative rewards & Adopted (Eq.~\ref{eq:guard}); penalty raised after reviews \\
-    Found papers and checked each citation & Paper text read against each claim & Revised: claims reworded or re-cited \\
-    \multicolumn{3}{@{}l}{\textit{\gemini}} \\
-    Which checkpoints to score on test & Compared with two other options & Revised: seed 3 and KL 0.005 dropped (61 to 51) \\
-    Change the rewrite instruction & Effect on the starting model & Rejected: it would change the starting model \\
-    \multicolumn{3}{@{}l}{\textit{\gpt}} \\
-    Save optimizer state in checkpoints & Checkpoint size against restart rate & Rejected: twice the size; restarts were rare \\
-    \multicolumn{3}{@{}l}{\textit{\claudename and \gemininame}} \\
-    Steps 1 to 10 saved; per-criterion judging & Run on dev, confirmed on test & Adopted: located the decline and its cause \\
-    Critique of motivation and novelty & Proposal and cited papers & Revised: novelty narrowed; FKGL as a check \\
-    Report design, figures and text & Number checks; blind model reviews & Revised over several review rounds \\
-    \bottomrule
-  \end{tabular}
-  \caption{Main decisions from material AI assistance (Appendix~\ref{app:ai_use}) are grouped by assistant. Columns list what the assistant did or proposed, how it was checked, and whether it was adopted, revised or rejected.}
-  \label{tab:ai_decisions}
-\end{table*}

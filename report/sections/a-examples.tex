@@ -1,6 +1,35 @@
 \section{Examples of Measured Failures}
 \label{app:examples}
 
+% Table for Appendix E, defined here to land on its page (see the note in a-prompts.tex).
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{What the assistant did or proposed} & \textbf{How it was checked} & \textbf{Decision and reason} \\
+    \midrule
+    \multicolumn{3}{@{}l}{\textit{\claude}} \\
+    Wrote the code and cluster scripts & Tests, static checks, outside reviews & Adopted after the review fixes \\
+    Let several runs share one GPU node & Own weights per run; start KL near 0 & Adopted; the earlier pilot discarded \\
+    Fixed penalty for a failed guardrail & Sign check on negative rewards & Adopted (Eq.~\ref{eq:guard}); penalty raised after reviews \\
+    Found papers and checked each citation & Paper text read against each claim & Revised: claims reworded or re-cited \\
+    \multicolumn{3}{@{}l}{\textit{\gemini}} \\
+    Which checkpoints to score on test & Compared with two other options & Revised: seed 3 and KL 0.005 dropped (61 to 51) \\
+    Change the rewrite instruction & Effect on the starting model & Rejected: it would change the starting model \\
+    \multicolumn{3}{@{}l}{\textit{\gpt}} \\
+    Save optimizer state in checkpoints & Checkpoint size against restart rate & Rejected: twice the size; restarts were rare \\
+    \multicolumn{3}{@{}l}{\textit{\claudename and \gemininame}} \\
+    Steps 1 to 10 saved; per-criterion judging & Run on dev, confirmed on test & Adopted: located the decline and its cause \\
+    Critique of motivation and novelty & Proposal and cited papers & Revised: novelty narrowed; FKGL as a check \\
+    Report design, figures and text & Number checks; blind model reviews & Revised over several review rounds \\
+    \bottomrule
+  \end{tabular}
+  \caption{Main decisions from material AI assistance (Appendix~\ref{app:ai_use}) are grouped by assistant. Columns list what the assistant did or proposed, how it was checked, and whether it was adopted, revised or rejected.}
+  \label{tab:ai_decisions}
+\end{table*}
+
 Table~\ref{tab:examples} shows how the failure patterns from Section~\ref{sec:results} look in the text.
 For each pattern, the table gives a checkpoint where it appears (two for the collapse), with that checkpoint's FKGL and length ratio on the held-out test set.
 

@@ -6,7 +6,6 @@ Boxes 4 to 8 and 16 run on the GPU node.
 The others run in one shell on a PC with \uvname and \href{https://gitforwindows.org/}{Git Bash} or Linux.
 Box~2 downloads models with the \href{https://huggingface.co/docs/huggingface_hub/guides/cli}{\texttt{hf}} command-line tool.
 Replace each \texttt{'...'} with your own value.
-Box~8 runs for hours, so start it inside \href{https://github.com/tmux/tmux}{\texttt{tmux}} or \href{https://www.gnu.org/software/screen/}{\texttt{screen}}.
 Box~20 labels pairs in \labelstudio\labelstudiofn.
 
 \begin{cmdbox}[1. PC: clone, install and test]
@@ -54,6 +53,8 @@ for r in Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B \
 done
 \end{cmdbox}
 
+% Box 3 starts a new column, so boxes 3 to 5 fill the next column and no page ends half blank.
+\newpage
 \begin{cmdbox}[3. PC: provision the GPU node]
 P=configs/cluster/metax_c550.env
 sed -i -e \
@@ -158,6 +159,8 @@ lane extra-seeds 6 10; lane llm-judge 7 10
 # When the GPU 6 worker has exited:
 STEPS=10 lane sweep-v1-dense 6 1
 \end{cmdbox}
+
+Box~8 runs for hours, so start it inside \href{https://github.com/tmux/tmux}{\texttt{tmux}} or \href{https://www.gnu.org/software/screen/}{\texttt{screen}}.
 
 \begin{cmdbox}[8. Node: score the test checkpoints once]
 # 51 fixed checkpoints, then 16 more;

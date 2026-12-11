@@ -93,32 +93,7 @@ Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data
   \label{tab:runs}
 \end{table*}
 
-\paragraph{Deviations from the proposal.}
-The deviations let readers judge whether the held-out test set stayed untouched and where the study changed its plans.
-\begin{enumerate}
-  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
-  \item We discarded an early pilot sweep because runs sharing a node could silently load each other's weights.
-        Every reported run was trained after the fix.
-  \item We sampled the starting model's test-set reference rewrites before setting the rule that the test set is scored only once.
-        No test statistic was computed before that single scoring.
-  \item Of the 67 test checkpoints, 51 were fixed by step number before any test scoring.
-        The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
-  \item Agreement between the two judges is computed on the part of the second judge's run finished at the time of writing (Table~\ref{tab:judge_validation}).
-  \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point.
-        Judging the early checkpoints already shows the best one.
-  \item We did not run P1's comparison of curve forms on held-out checkpoints.
-        Table~\ref{tab:curve_fits} reports fit error on the fitted dev checkpoints only.
-  \item We replaced LoRA with full fine-tuning after a 2026-12-01 A/B test on the MetaX C550.
-        The LoRA path (rank 16) of the \vllm rollout stalled \verl training, while the same setup with full fine-tuning trained.
-        Compute was available, so we did not debug LoRA.
-  \item The command serving \gemmajudgename for the LLM-judge reward was not recorded; box~6 in Appendix~\ref{app:runbook} runs a script that rebuilds it with \vllmname defaults.
-  \item We dropped the planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn because it could not be calibrated.
-  \item The introduction's motivation, plainer text for readers, is new in this report.
-        The proposal framed the study as a question about RL methods.
-        The research questions did not change.
-\end{enumerate}
-Table~\ref{tab:deviations} lists the design changes from the proposal through the progress update to the final study.
-
+% Tables 5 to 7 are defined here, ahead of their paragraphs, so they print on this appendix's pages.
 \begin{table*}[t]
   \centering
   \tablesize
@@ -145,10 +120,6 @@ Table~\ref{tab:deviations} lists the design changes from the proposal through th
   \label{tab:deviations}
 \end{table*}
 
-\paragraph{Compute resources.}
-Table~\ref{tab:compute} gives the GPU and judge time for a full rerun.
-Table~\ref{tab:environment} lists the hardware and software.
-
 \begin{table}[!ht]
   \centering
   \tablesize
@@ -171,7 +142,6 @@ Table~\ref{tab:environment} lists the hardware and software.
   \caption{Per-item times were measured with 4 runs at once on one node. A run takes 300 steps at 14 s plus validation and checkpoint saves. Starred estimates ($^{*}$) use those rates; the training total omits the every-step runs, and the LLM-judge and additional-seed runs were not timed. Each judgment is 2 judge calls at about 1.25 calls per second; the total includes pilot judging.}
   \label{tab:compute}
 \end{table}
-
 
 \begin{table*}[t]
   \centering
@@ -220,6 +190,37 @@ Table~\ref{tab:environment} lists the hardware and software.
   \caption{All reported experiments used this hardware and software. Library and model names link to their source pages.}
   \label{tab:environment}
 \end{table*}
+
+\paragraph{Deviations from the proposal.}
+The deviations let readers judge whether the held-out test set stayed untouched and where the study changed its plans.
+\begin{enumerate}
+  \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
+  \item We discarded an early pilot sweep because runs sharing a node could silently load each other's weights.
+        Every reported run was trained after the fix.
+  \item We sampled the starting model's test-set reference rewrites before setting the rule that the test set is scored only once.
+        No test statistic was computed before that single scoring.
+  \item Of the 67 test checkpoints, 51 were fixed by step number before any test scoring.
+        The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
+  \item Agreement between the two judges is computed on the part of the second judge's run finished at the time of writing (Table~\ref{tab:judge_validation}).
+  \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point.
+        Judging the early checkpoints already shows the best one.
+  \item We did not run P1's comparison of curve forms on held-out checkpoints.
+        Table~\ref{tab:curve_fits} reports fit error on the fitted dev checkpoints only.
+  \item We replaced LoRA with full fine-tuning after a 2026-12-01 A/B test on the MetaX C550.
+        The LoRA path (rank 16) of the \vllm rollout stalled \verl training, while the same setup with full fine-tuning trained.
+        Compute was available, so we did not debug LoRA.
+  \item The command serving \gemmajudgename for the LLM-judge reward was not recorded; box~6 in Appendix~\ref{app:runbook} runs a script that rebuilds it with \vllmname defaults.
+  \item We dropped the planned omission check with the natural language inference (NLI) model \nlimodel\nlimodelfn because it could not be calibrated.
+  \item The introduction's motivation, plainer text for readers, is new in this report.
+        The proposal framed the study as a question about RL methods.
+        The research questions did not change.
+\end{enumerate}
+Table~\ref{tab:deviations} lists the design changes from the proposal through the progress update to the final study.
+
+\paragraph{Compute resources.}
+Table~\ref{tab:compute} gives the GPU and judge time for a full rerun.
+Table~\ref{tab:environment} lists the hardware and software.
+
 
 \paragraph{Code and data availability.}
 The code is released at \repo; the list of test checkpoints fixed before scoring and the summary tables behind every table and figure are in its folder \path{results/summary}, so every reported number can be checked without a rerun.
