@@ -1,15 +1,20 @@
 \section{Record of Material AI Assistance}
 \label{app:ai_use}
 
-The course asks for a record of material AI assistance: what each tool did, how its output was checked, and whether it was adopted, revised or rejected.
+The course asks for a record of material AI assistance: what each tool did, how we checked its output, and whether we adopted, revised or rejected it.
 We used assistants from three vendors.
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
-  \item \textbf{Claude} (Anthropic). Claude Opus 5.5, through \href{https://claude.com/claude-code}{Claude Code}, wrote and debugged the training, evaluation and analysis code and the cluster scripts. It also set up and debugged the GPU cluster environment, searched for and checked papers and citations, and revised the figures and report text. Claude Fable, another Anthropic model, gave one critique of the research motivation.
-  \item \textbf{Gemini} (Google). Gemini 4 Neon and Gemini 4 Hydrogen, through the \href{https://antigravity.google/}{Antigravity} command-line tool and the \href{https://gemini.google.com/}{Gemini web chat}, reviewed the code, the run plan and the choice of test checkpoints. Gemini also designed the report layout and figures and wrote the first full draft of the report.
-  \item \textbf{GPT} (OpenAI). GPT-6.2 Astra and GPT-6.2 Sol, through the \href{https://github.com/openai/codex}{Codex} command-line tool, reviewed the code, the run plan and the progress report without editing them, and researched which RL trainers support our GPU.
+  \item Anthropic's Claude Opus 5.5, through \href{https://claude.com/claude-code}{Claude Code}, wrote and debugged the training, evaluation and analysis code and the cluster scripts.
+        It also set up and debugged the GPU cluster environment, searched for and checked papers and citations, and revised the figures and report text.
+        Claude Fable, another Anthropic model, gave one critique of the research motivation.
+  \item Google's Gemini 4 Neon and Gemini 4 Hydrogen reviewed the code, run plan and choice of test checkpoints through the \href{https://antigravity.google/}{Antigravity} command-line tool and the \href{https://gemini.google.com/}{Gemini web chat}.
+        Gemini also designed the report layout and figures and wrote the first full draft of the report.
+  \item OpenAI's GPT-6.2 Astra and GPT-6.2 Sol, through the \href{https://github.com/openai/codex}{Codex} command-line tool, reviewed the code, run plan and progress report without editing them.
+        They also researched which RL trainers support our GPU.
 \end{itemize}
 
 We treated every AI output as a proposal to check.
-Code changes had to pass the unit tests and static checks, and each bug a reviewer reported was reproduced before it was fixed.
+Code changes had to pass the unit tests and static checks.
+Each bug a reviewer reported was reproduced before it was fixed.
 Every number in the report was checked against the released result tables.
-Table~\ref{tab:ai_decisions} lists the key decisions: what was proposed, how it was checked, and what we adopted, revised or rejected, and why.
+Table~\ref{tab:ai_decisions} lists the main decisions: what was proposed, how it was checked, and what we adopted, revised or rejected, and why.
