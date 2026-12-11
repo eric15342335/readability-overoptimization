@@ -131,7 +131,7 @@ def bon(args: argparse.Namespace) -> None:
             "kinds": args.kinds,
             "n": args.n,
             "temperature": args.temperature,
-            "selection": "finished-first",  # files from the old pick rule are refused
+            "selection": "finished-first",  # a file picked by any other rule is refused
         },
     )
     done = finished_sources(args.out, [(k, n) for k in args.kinds for n in ns])
@@ -464,16 +464,16 @@ def _judge_jobs(jobs: list[_Job], workers: int, gate: throttle.Throttle | None) 
 
     One task asks one judge about one row, in both orders. A row is written as soon as all its
     judges have answered, so the rows can land out of input order, and tasks of the next file start
-    while the last ones of a file finish. A task that fails with
-    an API error skips its row and the others go on; at the end the run exits with an error, so a
-    resumed run judges the skipped rows. Any other error cancels the tasks that have not started
-    and goes to the caller. Each call waits for a slot of ``gate`` if one is given; once it
-    drains, the rows still open are skipped and the run exits with ``throttle.DRAINED``.
+    while the last ones of a file finish. A task that fails with an API error skips its row and the
+    others go on; at the end the run exits with an error, so a resumed run judges the skipped rows.
+    Any other error cancels the tasks that have not started and goes to the caller. Each call waits
+    for a slot of ``gate`` if one is given; once it drains, the rows still open are skipped and the
+    run exits with ``throttle.DRAINED``.
     """
     for job in jobs:
         job.gate = gate
         if not job.left:
-            job.finish()  # nothing left to judge in this file
+            job.finish()
     failed = 0
     with ThreadPoolExecutor(workers) as pool:
         tasks = {
