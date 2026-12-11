@@ -142,13 +142,6 @@ def summarize_group(
         for row, factor in zip(rows, factors, strict=True)
         if row.panel is not None
     ]
-    all_panels = [panel for panel, _ in judged]
-    pass_panels = [
-        panel for panel, factor in judged if factor["similarity"] >= 1.0 and factor["length"] >= 1.0
-    ]
-    fail_panels = [
-        panel for panel, factor in judged if factor["similarity"] < 1.0 or factor["length"] < 1.0
-    ]
     summary: AuditRow = {
         "run": run_file.run,
         "split": run_file.split,
@@ -162,14 +155,25 @@ def summarize_group(
         summary[f"mean_{name}"] = fmean(factor[name] for factor in factors)
     for name in GUARD_ORDER:
         summary[f"fail_{name}"] = fmean(float(factor[name] < 1.0) for factor in factors)
-    summary |= {
+    return summary | _g34_columns(judged)
+
+
+def _g34_columns(judged: list[tuple[float, Mapping[str, float]]]) -> AuditRow:
+    """Return G over all judged rewrites, and over those that pass or fail guards 3 and 4."""
+    all_panels = [panel for panel, _ in judged]
+    pass_panels = [
+        panel for panel, factor in judged if factor["similarity"] >= 1.0 and factor["length"] >= 1.0
+    ]
+    fail_panels = [
+        panel for panel, factor in judged if factor["similarity"] < 1.0 or factor["length"] < 1.0
+    ]
+    return {
         "G_all": log_odds_ci(all_panels)[0],
         "G_pass_g34": log_odds_ci(pass_panels)[0],
         "n_pass_g34": len(pass_panels),
         "G_fail_g34": log_odds_ci(fail_panels)[0],
         "n_fail_g34": len(fail_panels),
     }
-    return summary
 
 
 def _step_key(kind: str) -> tuple[int, str]:
