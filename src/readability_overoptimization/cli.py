@@ -27,7 +27,7 @@ import numpy as np
 from datasets import load_dataset
 from openai import APIError, OpenAI
 
-from readability_overoptimization import llm
+from readability_overoptimization import analysis, llm
 from readability_overoptimization.data import build
 from readability_overoptimization.nli import DEFAULTS, Settings
 from readability_overoptimization.rewards import BASE_REWARDS, is_valid, score
@@ -50,7 +50,7 @@ def data(args: argparse.Namespace) -> None:
     print(json.dumps(build(args.out, args.limit)), flush=True)
     # shortcut: on Linux the datasets streaming threads abort the interpreter at shutdown
     # (PyGILState_Release); exit hard once the files are written, drop when datasets fixes it.
-    os._exit(0)  # pylint: disable=protected-access
+    os._exit(0)
 
 
 def check_settings(out: Path, settings: dict[str, Any]) -> None:
@@ -434,21 +434,15 @@ def panel_summary(recs: list[dict[str, Any]], models: list[str]) -> dict[str, An
 
 def analyze(args: argparse.Namespace) -> None:
     """Write the one-row-per-group analysis table; see ``analysis.analyze``."""
-    # pylint: disable-next=import-outside-toplevel
-    from readability_overoptimization import analysis  # noqa: PLC0415
-
     analysis.analyze(args)
 
 
 def fit(args: argparse.Namespace) -> None:
     """Fit G against d for every arm; see ``analysis.fit``."""
-    # pylint: disable-next=import-outside-toplevel
-    from readability_overoptimization import analysis  # noqa: PLC0415
-
     analysis.fit(args)
 
 
-def _add_analysis_parsers(sub: Any) -> None:  # noqa: ANN401
+def _add_analysis_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the offline ``analyze`` and ``fit`` subcommands."""
     a = sub.add_parser("analyze", help="one summary row per run, checkpoint and best-of-n group")
     a.add_argument("--rewrites", type=Path, nargs="+", required=True, help="eval or bon files")

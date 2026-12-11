@@ -124,6 +124,7 @@ ignore_missing_imports = true
 py-version = "3.12"
 jobs = 0
 recursive = true
+fail-on = ["useless-suppression"]  # a stale disable fails the gate
 extension-pkg-allow-list = ["scipy.special"]
 
 [tool.pylint.typecheck]
@@ -134,6 +135,7 @@ max-line-length = 100
 
 [tool.pylint."messages control"]
 disable = ["too-few-public-methods"]
+enable = ["useless-suppression"]
 
 [tool.pylint.design]
 max-args = 7
