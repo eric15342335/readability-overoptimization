@@ -1,20 +1,37 @@
-\begin{thebibliography}{19}
+\begin{thebibliography}{26}
 \providecommand{\natexlab}[1]{#1}
 
 \bibitem[{Agrawal and Carpuat(2023)}]{agrawal-carpuat-2023-controlling}
 Sweta Agrawal and Marine Carpuat. 2023.
-\newblock \href {https://aclanthology.org/2023.emnlp-main.790/} {Controlling
+\newblock \href {https://doi.org/10.18653/v1/2023.emnlp-main.790} {Controlling
   pre-trained language models for grade-specific text simplification}.
 \newblock In \emph{Proceedings of the 2023 Conference on Empirical Methods in
-  Natural Language Processing (EMNLP 2023)}.
+  Natural Language Processing (EMNLP 2023)}, pages 12807--12819.
 
 \bibitem[{Agrawal and Carpuat(2024)}]{agrawal-carpuat-2024-text}
 Sweta Agrawal and Marine Carpuat. 2024.
-\newblock \href {https://aclanthology.org/2024.tacl-1.24/} {Do text
-  simplification systems preserve meaning? a human evaluation via reading
-  comprehension}.
+\newblock \href {https://doi.org/10.1162/tacl_a_00653} {Do text simplification
+  systems preserve meaning? {A} human evaluation via reading comprehension}.
 \newblock \emph{Transactions of the Association for Computational Linguistics},
-  12.
+  12:432--448.
+
+\bibitem[{Beirami et~al.(2024)Beirami, Agarwal, Berant, D'Amour, Eisenstein,
+  Nagpal, and Suresh}]{beirami2024theoretical}
+Ahmad Beirami, Alekh Agarwal, Jonathan Berant, Alexander D'Amour, Jacob
+  Eisenstein, Chirag Nagpal, and Ananda~Theertha Suresh. 2024.
+\newblock \href {https://arxiv.org/abs/2401.01879} {Theoretical guarantees on
+  the best-of-$n$ alignment policy}.
+\newblock \emph{Preprint}, arXiv:2401.01879.
+
+\bibitem[{Conover et~al.(2023)Conover, Hayes, Mathur, Xie, Wan, Shah, Ghodsi,
+  Wendell, Zaharia, and Xin}]{conover2023dolly}
+Mike Conover, Matt Hayes, Ankit Mathur, Jianwei Xie, Jun Wan, Sam Shah, Ali
+  Ghodsi, Patrick Wendell, Matei Zaharia, and Reynold Xin. 2023.
+\newblock \href
+  {https://www.databricks.com/blog/2023/04/12/dolly-first-open-commercially-viable-instruction-tuned-llm}
+  {Free {D}olly: Introducing the world's first truly open instruction-tuned
+  {LLM}}.
+\newblock Databricks Blog.
 
 \bibitem[{Coste et~al.(2024)Coste, Anwar, Kirk, and Krueger}]{coste2024reward}
 Thomas Coste, Usman Anwar, Robert Kirk, and David Krueger. 2024.
@@ -38,26 +55,44 @@ Leo Gao, John Schulman, and Jacob Hilton. 2023.
   for reward model overoptimization}.
 \newblock In \emph{Proceedings of the 40th International Conference on Machine
   Learning (ICML 2023)}, volume 202 of \emph{Proceedings of Machine Learning
-  Research}.
+  Research}, pages 10835--10866.
 
 \bibitem[{Ichihara et~al.(2026)Ichihara, Jinnai, Morimura, Sakamoto,
   Mitsuhashi, and Uchibe}]{ichihara2026mogrpo}
 Yuki Ichihara, Yuu Jinnai, Tetsuro Morimura, Mitsuki Sakamoto, Ryota
   Mitsuhashi, and Eiji Uchibe. 2026.
-\newblock \href {https://aclanthology.org/2026.tacl-1.84/} {{MO-GRPO}:
-  Mitigating reward hacking of group relative policy optimization on
-  multi-objective problems}.
+\newblock \href {https://doi.org/10.1162/tacl.a.782} {{MO-GRPO}: Mitigating
+  reward hacking of group relative policy optimization on multi-objective
+  problems}.
 \newblock \emph{Transactions of the Association for Computational Linguistics},
-  14.
+  14:1867--1882.
 
 \bibitem[{Imperial and
   Tayyar~Madabushi(2023)}]{imperial-tayyar-madabushi-2023-flesch}
 Joseph~Marvin Imperial and Harish Tayyar~Madabushi. 2023.
 \newblock \href {https://aclanthology.org/2023.gem-1.18/} {{F}lesch or fumble?
-  evaluating readability standard alignment of instruction-tuned language
+  {E}valuating readability standard alignment of instruction-tuned language
   models}.
 \newblock In \emph{Proceedings of the 3rd Workshop on Natural Language
-  Generation, Evaluation, and Metrics (GEM 2023)}.
+  Generation, Evaluation, and Metrics (GEM 2023)}, pages 205--223.
+
+\bibitem[{Kincaid et~al.(1975)Kincaid, Fishburne, Rogers, and
+  Chissom}]{kincaid1975derivation}
+J.~Peter Kincaid, Robert~P. Fishburne, Richard~L. Rogers, and Brad~S. Chissom.
+  1975.
+\newblock Derivation of new readability formulas (automated readability index,
+  fog count and flesch reading ease formula) for navy enlisted personnel.
+\newblock Technical Report Report 8-75, Naval Technical Training Command,
+  Research Branch.
+
+\bibitem[{Kwon et~al.(2023)Kwon, Li, Zhuang, Sheng, Zheng, Yu, Gonzalez, Zhang,
+  and Stoica}]{kwon2023vllm}
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu,
+  Joseph~E. Gonzalez, Hao Zhang, and Ion Stoica. 2023.
+\newblock \href {https://doi.org/10.1145/3600006.3613165} {Efficient memory
+  management for large language model serving with {PagedAttention}}.
+\newblock In \emph{Proceedings of the 29th Symposium on Operating Systems
+  Principles (SOSP 2023)}, pages 611--626.
 
 \bibitem[{Laban et~al.(2021)Laban, Schnabel, Bennett, and
   Hearst}]{laban-etal-2021-keep}
@@ -66,16 +101,19 @@ Philippe Laban, Tobias Schnabel, Paul Bennett, and Marti~A. Hearst. 2021.
   simple: Unsupervised simplification of multi-paragraph text}.
 \newblock In \emph{Proceedings of the 59th Annual Meeting of the Association
   for Computational Linguistics and the 11th International Joint Conference on
-  Natural Language Processing (ACL-IJCNLP 2021)}.
+  Natural Language Processing (ACL-IJCNLP 2021)}, pages 6365--6378.
 
-\bibitem[{Lee et~al.(2024)}]{lee2024rlaif}
-Harrison Lee et~al. 2024.
+\bibitem[{Lee et~al.(2024)Lee, Phatale, Mansoor, Mesnard, Ferret, Lu, Bishop,
+  Hall, Carbune, Rastogi, and Prakash}]{lee2024rlaif}
+Harrison Lee, Samrat Phatale, Hassan Mansoor, Thomas Mesnard, Johan Ferret,
+  Kellie Lu, Colton Bishop, Ethan Hall, Victor Carbune, Abhinav Rastogi, and
+  Sushant Prakash. 2024.
 \newblock \href {https://proceedings.mlr.press/v235/lee24t.html} {{RLAIF} vs.\
   {RLHF}: Scaling reinforcement learning from human feedback with {AI}
   feedback}.
 \newblock In \emph{Proceedings of the 41st International Conference on Machine
   Learning (ICML 2024)}, volume 235 of \emph{Proceedings of Machine Learning
-  Research}.
+  Research}, pages 26874--26901.
 
 \bibitem[{Moskovitz et~al.(2024)Moskovitz, Singh, Strouse, Sandholm,
   Salakhutdinov, Dragan, and McAleer}]{moskovitz2024confronting}
@@ -92,7 +130,7 @@ Arjun Panickssery, Samuel~R. Bowman, and Shi Feng. 2024.
 \newblock \href {https://arxiv.org/abs/2404.13076} {{LLM} evaluators recognize
   and favor their own generations}.
 \newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS
-  2024)}.
+  2024)}, volume~37.
 
 \bibitem[{{Qwen Team}(2025)}]{qwen3}
 {Qwen Team}. 2025.
@@ -113,8 +151,16 @@ Donya Rooein, Amanda Cercas~Curry, and Dirk Hovy. 2023.
   {LLM}s adapt to different age and education levels?}
 \newblock \emph{Preprint}, arXiv:2312.02065.
 
-\bibitem[{Shao et~al.(2024)Shao, Wang, Zhu et~al.}]{shao2024deepseekmath}
-Zhihong Shao, Peiyi Wang, Qihao Zhu, et~al. 2024.
+\bibitem[{Schulman(2020)}]{schulman2020kl}
+John Schulman. 2020.
+\newblock \href {http://joschu.net/blog/kl-approx.html} {Approximating {KL}
+  divergence}.
+\newblock Blog post.
+
+\bibitem[{Shao et~al.(2024)Shao, Wang, Zhu, Xu, Song, Bi, Zhang, Zhang, Li, Wu,
+  and Guo}]{shao2024deepseekmath}
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei
+  Zhang, Mingchuan Zhang, Y.~K. Li, Y.~Wu, and Daya Guo. 2024.
 \newblock \href {https://arxiv.org/abs/2402.03300} {{DeepSeekMath}: Pushing the
   limits of mathematical reasoning in open language models}.
 \newblock \emph{Preprint}, arXiv:2402.03300.
@@ -126,7 +172,7 @@ Guangming Sheng, Chi Zhang, Zilingfeng Ye, Xibin Wu, Wang Zhang, Ru~Zhang,
 \newblock \href {https://doi.org/10.1145/3689031.3696075} {{HybridFlow}: A
   flexible and efficient {RLHF} framework}.
 \newblock In \emph{Proceedings of the Twentieth European Conference on Computer
-  Systems (EuroSys '25)}.
+  Systems (EuroSys '25)}, pages 1279--1297.
 
 \bibitem[{Sokova et~al.(2025)Sokova, Bezobrazova, and
   Or{\u{a}}san}]{sokova-etal-2025-squrel}
@@ -134,19 +180,44 @@ Daria Sokova, Anastasiia Bezobrazova, and Constantin Or{\u{a}}san. 2025.
 \newblock \href {https://aclanthology.org/2025.tsar-1.21/} {{SQUREL} at {TSAR}
   2025 shared task: {CEFR}-controlled text simplification with prompting and
   reinforcement fine-tuning}.
-\newblock In \emph{Proceedings of the TSAR 2025 Workshop}.
+\newblock In \emph{Proceedings of the Fourth Workshop on Text Simplification,
+  Accessibility and Readability (TSAR 2025)}, pages 242--250.
 
 \bibitem[{Tanprasert and Kauchak(2021)}]{tanprasert-kauchak-2021-flesch}
 Teerapaun Tanprasert and David Kauchak. 2021.
 \newblock \href {https://doi.org/10.18653/v1/2021.gem-1.1} {{F}lesch-{K}incaid
   is not a text simplification evaluation metric}.
 \newblock In \emph{Proceedings of the 1st Workshop on Natural Language
-  Generation, Evaluation, and Metrics (GEM 2021)}.
+  Generation, Evaluation, and Metrics (GEM 2021)}, pages 1--14.
 
-\bibitem[{Wang et~al.(2024)}]{wang2024science}
-Haining Wang et~al. 2024.
-\newblock \href {https://arxiv.org/abs/2410.17088} {Science out of its ivory
-  tower: Improving accessibility with reinforcement learning}.
-\newblock \emph{Preprint}, arXiv:2410.17088.
+\bibitem[{Wang et~al.(2025)Wang, Clark, McKelvey, Sterman, Gao, Tian,
+  K{\"u}bler, and Liu}]{wang2025science}
+Haining Wang, Jason Clark, Hannah McKelvey, Leila Sterman, Zheng Gao, Zuoyu
+  Tian, Sandra K{\"u}bler, and Xiaozhong Liu. 2025.
+\newblock \href {https://doi.org/10.1007/s11192-025-05386-z} {Science out of
+  its ivory tower: Improving accessibility with reinforcement learning}.
+\newblock \emph{Scientometrics}, 130(8):4519--4543.
+
+\bibitem[{Warner et~al.(2024)Warner, Chaffin, Clavi{\'e}, Weller,
+  Hallstr{\"o}m, Taghadouini, Gallagher, Raja, Ladhak, Aarsen, Cooper, Adams,
+  Howard, and Poli}]{warner2024modernbert}
+Benjamin Warner, Antoine Chaffin, Benjamin Clavi{\'e}, Orion Weller, Oskar
+  Hallstr{\"o}m, Said Taghadouini, Alexis Gallagher, Raja Raja, Faisal Ladhak,
+  Tom Aarsen, Nathan Cooper, Griffin Adams, Jeremy Howard, and Iacopo Poli.
+  2024.
+\newblock \href {https://arxiv.org/abs/2412.13663} {Smarter, better, faster,
+  longer: A modern bidirectional encoder for fast, memory efficient, and long
+  context finetuning and inference}.
+\newblock \emph{Preprint}, arXiv:2412.13663.
+
+\bibitem[{Zheng et~al.(2023)Zheng, Chiang, Sheng, Zhuang, Wu, Zhuang, Lin, Li,
+  Li, Xing, Zhang, Gonzalez, and Stoica}]{zheng2023judging}
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao
+  Zhuang, Zi~Lin, Zhuohan Li, Dacheng Li, Eric~P. Xing, Hao Zhang, Joseph~E.
+  Gonzalez, and Ion Stoica. 2023.
+\newblock \href {https://arxiv.org/abs/2306.05685} {Judging {LLM}-as-a-judge
+  with {MT}-bench and chatbot arena}.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS
+  2023, Datasets and Benchmarks Track)}, volume~36.
 
 \end{thebibliography}
