@@ -14,14 +14,14 @@ Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}lrrrr@{}}
     \toprule
-    Split & Paragraphs & Mean FKGL & Pairs & Bound of $|G|$ \\
+    Split & Paragraphs & Mean FKGL & Judged pairs & Bound of $|G|$ \\
     \midrule
     Training & 3,600 & --- & --- & --- \\
     Dev & 200 & 13.57 & 100 or 200 & 5.30 or 5.99 \\
     Test & 300 & 14.00 & 300 & 6.40 \\
     \bottomrule
   \end{tabular}
-  \caption{Splits share no article: a hash of the article ID assigns each article to one split, with one paragraph per article. Each paragraph has 70 to 160 words, FKGL of at least 10, and a final period. Dev uses 100 pairs for 300-step runs and 200 for the others. Training (3,598 distinct texts) is not judged.}
+  \caption{Splits share no article: a hash of the article ID assigns each article to one split, with one paragraph per article. Each paragraph has 70 to 160 words, FKGL of at least 10, and a final period. Dev uses 100 pairs for 300-step runs and 200 for the others. Training is not judged and its FKGL is not reported (dashes); two of its paragraphs repeat another's text (3,598 distinct).}
   \label{tab:data}
 \end{table}
 
@@ -34,6 +34,7 @@ Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data
     \textbf{Setting} & \textbf{Value} \\
     \midrule
     Algorithm & GRPO, full fine-tuning \\
+    GPUs per run & 1 \\
     Learning rate & $10^{-6}$ \\
     Prompts $\times$ rollouts per step & $8 \times 8$ \\
     Prompts per policy update & 8 (micro-batch: 4 per GPU) \\
