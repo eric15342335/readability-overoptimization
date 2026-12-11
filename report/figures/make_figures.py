@@ -707,7 +707,7 @@ def test_axes(ax_b: Axes, conditions: list[Condition]) -> None:
 
 def figure3() -> None:
     """Draw (a) the ease-vs-faithfulness path on dev and (b) the two-term FKGL drop on test."""
-    fig = Figure(figsize=(FULL_IN, 2.30), layout="constrained")
+    fig = Figure(figsize=(FULL_IN, 2.10), layout="constrained")
     ax_a, ax_b = fig.subplots(1, 2)
     trade_off_path(ax_a)
     letter(ax_a, "(a)")
