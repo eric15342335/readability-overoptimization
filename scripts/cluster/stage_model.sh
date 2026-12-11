@@ -4,10 +4,10 @@
 # Prints the RAM path. The keeper process must stay alive while the model is loaded or served.
 set -euo pipefail
 # shellcheck source=/dev/null
-source "$1"
+source "${1:?pass a profile, for example configs/cluster/metax_c550.env}"
 : "${RAM_DIR:?RAM_DIR is empty in $1; this script is for cluster profiles}"
-src=$2
-name=$3
+src=${2:?pass the source directory, for example /root/models/Qwen/Qwen3-1.7B}
+name=${3:?pass a name for the RAM copy, for example Qwen3-1.7B}
 dest=$RAM_DIR/$name
 if [[ -f $dest/RAM_STAGE_READY.json ]]; then
     echo "Reusing $dest; check that its keeper is alive: pgrep -af ram_stage.py" >&2

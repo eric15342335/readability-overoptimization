@@ -6,7 +6,7 @@
 # Logs go to $WORK/logs/smoke-STAMP.
 #   bash scripts/smoke.sh configs/cluster/PROFILE.env
 set -euo pipefail
-profile=$1
+profile=${1:?pass a profile, for example configs/cluster/local_3090.env}
 # shellcheck source=/dev/null
 source "$profile"
 # shellcheck source=scripts/lib.sh

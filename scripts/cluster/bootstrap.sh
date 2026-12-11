@@ -5,7 +5,7 @@
 # what constraints cannot (direct-URL and editable vendor installs, same-version rebuilds).
 set -euo pipefail
 # shellcheck source=/dev/null
-source "$1"
+source "${1:?pass a profile, for example configs/cluster/metax_c550.env}"
 cd "$WORK"
 state=$WORK/.provision
 mkdir -p "$state"

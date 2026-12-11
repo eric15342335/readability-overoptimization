@@ -31,8 +31,9 @@
 #   kl.jsonl             per kind: mean KL, number of rows and standard error of the mean, rebuilt
 #                        from eval.jsonl after every evaluate call
 set -euo pipefail
-profile=$1
-run=${2%/}
+profile=${1:?pass a profile, for example configs/cluster/metax_c550.env}
+run=${2:?pass a run directory, for example \$CKPT_DIR/NAME}
+run=${run%/}
 shift 2
 # shellcheck source=/dev/null
 source "$profile"

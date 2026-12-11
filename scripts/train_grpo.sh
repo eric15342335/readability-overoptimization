@@ -12,7 +12,7 @@
 # gradient is that of the reversed KL, and the MetaX image's verl has no low_var_kl+ variant.
 set -euo pipefail
 # shellcheck source=/dev/null
-source "$1"
+source "${1:?pass a profile, for example configs/cluster/metax_c550.env}"
 shift
 MODEL=${MODEL:-Qwen/Qwen3-1.7B}
 DATA=${DATA:-data}
