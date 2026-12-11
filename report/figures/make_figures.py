@@ -38,6 +38,8 @@ import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+from matplotlib.patheffects import withStroke
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent
@@ -331,6 +333,9 @@ def figure2() -> None:
             )
         md, mg = seed_mean(runs)
         ends[key] = (md, mg)
+        # The AI-judge mean runs along the level-2 mean for d < 7, and the KL arm sits on the
+        # start of the KL-0 lines: draw both on top, the AI-judge line with a white halo.
+        top = {"aijudge": 5, "kl": 4}.get(key, 3)
         ax_a.plot(
             md,
             mg,
@@ -339,7 +344,10 @@ def figure2() -> None:
             lw=1.6,
             marker=st["marker"],
             ms=MS[st["marker"]],
-            zorder=3,
+            zorder=top,
+            path_effects=[withStroke(linewidth=3.0, foreground="white")]
+            if key == "aijudge"
+            else None,
         )
     zero_line(ax_a)
     ax_a.axhline(-DEV_CAP, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=0.5)
@@ -394,10 +402,10 @@ def figure2() -> None:
         read_csv("table-test-aijudge"),
     )
     conditions = [
-        ("Low\nKL 0", "lowest", [run_rows(test, f"unbounded-g0-kl0-s{s}-test") for s in (1, 2)]),
-        ("G6\nKL 0", "grade6", [run_rows(test, f"band-g0-kl0-s{s}-test") for s in (1, 2)]),
-        ("Low\nKL .05", "kl", [run_rows(test, "unbounded-g0-kl0.05-s1-test")]),
-        ("G6\nKL .05", "kl", [run_rows(test, "band-g0-kl0.05-s1-test")]),
+        ("Low", "lowest", [run_rows(test, f"unbounded-g0-kl0-s{s}-test") for s in (1, 2)]),
+        ("G6", "grade6", [run_rows(test, f"band-g0-kl0-s{s}-test") for s in (1, 2)]),
+        ("Low", "kl", [run_rows(test, "unbounded-g0-kl0.05-s1-test")]),
+        ("G6", "kl", [run_rows(test, "band-g0-kl0.05-s1-test")]),
         ("L1\n+num", "cheat", [run_rows(test, "unbounded-g1-kl0-s1-test")]),
         (
             "L2\n+ent",
@@ -420,10 +428,19 @@ def figure2() -> None:
             at = {int(r["step"]): r for r in rows}
             early, late = at[30], at[300]
             x = i + off
-            ax_b.plot([x, x], [early["G"], late["G"]], color="#999999", lw=0.6, alpha=0.4, zorder=1)
-            for r, face in ((early, st["color"]), (late, "white")):
+            # A lone run's two steps can sit within a marker of each other: set them apart.
+            nudge = 0.09 if len(runs) == 1 else 0.0
+            ax_b.plot(
+                [x - nudge, x + nudge],
+                [early["G"], late["G"]],
+                color="#999999",
+                lw=0.6,
+                alpha=0.4,
+                zorder=1,
+            )
+            for r, face, dx in ((early, st["color"], -nudge), (late, "white", nudge)):
                 ax_b.errorbar(
-                    x,
+                    x + dx,
                     r["G"],
                     yerr=[[r["G"] - r["G_lo"]], [r["G_hi"] - r["G"]]],
                     fmt=st["marker"],
@@ -442,7 +459,7 @@ def figure2() -> None:
     ax_b.text(
         2.5,
         -TEST_CAP + 0.12,
-        minus("Test cap (-6.40)"),
+        minus("Test cap\n(-6.40)"),
         color="#555555",
         fontsize=TICK,
         ha="center",
@@ -467,6 +484,20 @@ def figure2() -> None:
     )
     ax_b.set_xticks(range(len(conditions)), [c[0] for c in conditions])
     ax_b.tick_params(axis="x", length=0)
+    # The KL coefficient names a group of two ticks, on the second tick-label line.
+    for x, text in ((0.5, "KL 0"), (2.5, "KL 0.05")):
+        ax_b.annotate(
+            text,
+            xy=(x, 0),
+            xycoords=("data", "axes fraction"),
+            xytext=(0, -mpl.rcParams["xtick.major.pad"] - 1.2 * TICK),
+            textcoords="offset points",
+            fontsize=TICK,
+            ha="center",
+            va="top",
+        )
+    # sharey hides the left tick labels of (b); show them, so G can be read without (a).
+    ax_b.tick_params(axis="y", labelleft=True)
     ax_b.set_xlim(-0.6, len(conditions) - 0.4)
     ax_b.set_xlabel("Condition, held-out test (lowest-grade reward unless G6)")
     win_rate_axis(ax_b, [1, 10, 50, 75])
