@@ -4,21 +4,26 @@
 \paragraph{Reward over-optimization.}
 \citet{gao2023scaling} fitted the gold reward as $d(\alpha - \beta d)$ under best-of-$n$ and $d(\alpha - \beta \ln d)$ under RL, with $d = \sqrt{\KL}$ and fitted constants $\alpha, \beta$.
 Reward-model ensembles reduce this over-optimization \cite{coste2024reward}.
-In dialogue generation, \citet{moskovitz2024confronting} found that held-out scores rise and then fall when one component reward, such as METEOR, is optimized alone.
+In dialogue generation, \citet{moskovitz2024confronting} found that held-out scores rise and then fall when one component reward (such as METEOR) is optimized alone.
 
 \paragraph{Reward hacking of readability formulas.}
-Artificial edits, such as random periods, lower FKGL without simplifying the text \cite{tanprasert-kauchak-2021-flesch}.
+Artificial edits (such as random periods) lower FKGL without simplifying the text \cite{tanprasert-kauchak-2021-flesch}.
 A reward based only on the Automated Readability Index (ARI) led to over-compressed summaries, and validation readability declined after a plateau \cite{wang2025science}.
 GRPO raised a Japanese readability score in translation while lowering its second reward, the translation metric BLEURT \cite{ichihara2026mogrpo}.
 We add checkpoints at every step from 1 to 10, separate judging of simplicity and faithfulness, a cumulative ablation of guardrails, and a held-out test set scored once.
 
 \paragraph{Readability control.}
-\citet{laban-etal-2021-keep} trained an unsupervised GPT-2 medium simplifier by RL on the product of simplicity, fluency and salience rewards, with brevity and inaccuracy guardrails; their guardrail penalizes added entities, ours dropped ones.
-RL has also targeted Flesch Reading Ease (FRE) scores \cite{ribeiro-etal-2023-generating} and, with GRPO, levels of the Common European Framework of Reference (CEFR), where omissions caused many meaning errors \cite{sokova-etal-2025-squrel}.
-\citet{agrawal-carpuat-2023-controlling} instead control grade-specific simplification with control tokens predicted for each input, without RL.
-Instruction-tuned LLMs of 2023 missed a Grade-2 FKGL target \cite{imperial-tayyar-madabushi-2023-flesch}, and LLMs asked for an age or grade level mostly missed the matching FRE range \cite{rooein2023know}; our 1.7B models also do not follow requested grades (Section~\ref{sec:probes}).
+\citet{laban-etal-2021-keep} trained an unsupervised GPT-2 medium simplifier by RL on the product of simplicity, fluency, and salience rewards, with brevity and inaccuracy guardrails.
+Their guardrail penalizes added entities; ours penalizes dropped ones.
+Other RL work targeted Flesch Reading Ease (FRE) scores \cite{ribeiro-etal-2023-generating}.
+GRPO has also targeted Common European Framework of Reference (CEFR) levels, where omissions caused many meaning errors \cite{sokova-etal-2025-squrel}.
+Without RL, \citet{agrawal-carpuat-2023-controlling} control grade-specific simplification with control tokens predicted for each input.
+Instruction-tuned LLMs of 2023 missed a Grade-2 FKGL target \cite{imperial-tayyar-madabushi-2023-flesch}.
+LLMs asked for an age or grade level mostly missed the matching FRE range \cite{rooein2023know}.
+Our 1.7B models also do not follow requested grades (Section~\ref{sec:probes}).
 
 \paragraph{LLM judges.}
-Pairwise LLM judges show position bias \cite{zheng2023judging}, length bias \cite{dubois2024length} and self-preference \cite{panickssery2024llm}, so we judge both presentation orders and add a second judge.
+Pairwise LLM judges show position bias \cite{zheng2023judging}, length bias \cite{dubois2024length}, and self-preference \cite{panickssery2024llm}.
+We therefore judge both presentation orders and add a second judge.
 In direct RL from AI feedback (d-RLAIF), an LLM's 1 to 10 rating is the reward \cite{lee2024rlaif}, as in our LLM-judge reward.
 \citet{agrawal-carpuat-2024-text} argue that reading comprehension tests meaning preservation better.
