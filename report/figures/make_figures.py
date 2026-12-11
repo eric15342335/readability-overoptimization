@@ -11,9 +11,9 @@ Inputs are the released summary files in ``results/summary/`` (built by
 - ``probe-medians.csv`` (Figure 4)
 
 Figures are drawn at their printed size (3.03 in for one ACL column, 6.30 in for both), so the
-text sizes set here are the printed sizes: 6.5 pt ticks, 7.5 pt labels, 8.5 pt bold panel letters,
-all in a sans-serif face. ``STYLE`` is the one colour, line and marker map for every figure; each
-series differs by marker or line style as well as colour. After saving, the script checks the
+text sizes set here are the printed sizes: 7 pt ticks, 7.5 pt labels, 8.5 pt bold panel letters,
+all in Arial, maths included. ``STYLE`` is the one colour, line and marker map for every figure;
+each series differs by marker or line style as well as colour. After saving, the script checks the
 MediaBox width and that the panels of each figure have equal plot areas.
 """
 
@@ -44,10 +44,10 @@ OUT = Path(__file__).resolve().parent
 TABLES = ROOT / "results" / "summary"
 
 COLUMN_IN, FULL_IN = 3.03, 6.30
-TICK, LABEL, LETTER = 6.5, 7.5, 8.5
+TICK, LABEL, LETTER = 7.0, 7.5, 8.5
 INK, REF = "#222222", "#888888"
 DEV_CAP, TEST_CAP = 5.30, 6.40
-PI0 = "\N{GREEK SMALL LETTER PI}\N{SUBSCRIPT ZERO}"
+PI0 = r"$\pi_0$"  # mathtext, set in Arial below
 SQRT = "\N{SQUARE ROOT}"
 MINUS = "\N{MINUS SIGN}"
 
@@ -55,11 +55,11 @@ MINUS = "\N{MINUS SIGN}"
 STYLE: dict[str, dict[str, Any]] = {
     "lowest": {"color": "#0072B2", "ls": "-", "marker": "o"},
     "grade6": {"color": "#E69F00", "ls": "-", "marker": "s"},
-    "kl": {"color": "#D55E00", "ls": "--", "marker": "^"},
+    "kl": {"color": "#000000", "ls": "--", "marker": "^"},
     "cheat2": {"color": "#009E73", "ls": "-", "marker": "D"},
     "cheat": {"color": "#56B4E9", "ls": ":", "marker": "v"},
     "aijudge": {"color": "#CC79A7", "ls": "-", "marker": "*"},
-    "glm": {"color": "#000000", "ls": "-", "marker": "o"},
+    "glm": {"color": "#D55E00", "ls": "-", "marker": "o"},
     "pi0": {"color": "#666666", "ls": "--", "marker": "o", "mfc": "white"},
 }
 # Marker sizes that look equal across shapes (the star and diamond read small).
@@ -67,8 +67,13 @@ MS = {"o": 3.6, "s": 3.4, "^": 4.0, "D": 3.2, "v": 4.0, "*": 5.6}
 
 mpl.rcParams.update(
     {
-        # Font fallback: DejaVu Sans only supplies glyphs Arial lacks (the subscript zero in pi_0).
-        "font.family": ["Arial", "DejaVu Sans"],
+        "font.family": ["Arial"],
+        # Maths (pi_0) in Arial too, so a label never mixes two faces.
+        "mathtext.fontset": "custom",
+        "mathtext.rm": "Arial",
+        "mathtext.it": "Arial:italic",
+        "mathtext.bf": "Arial:bold",
+        "mathtext.sf": "Arial",
         "font.size": LABEL,
         "axes.labelsize": LABEL,
         "axes.titlesize": LABEL,
@@ -579,7 +584,7 @@ def fkgl_split(ax_b: Axes) -> None:
             x,
             top + 1.25,
             f"{frag:.0f}%" if big else f"{frag:.1f}%",
-            color=STYLE["kl"]["color"] if big else "#444444",
+            color=INK if big else "#444444",
             fontweight="bold" if big else "normal",
             fontsize=TICK,
             ha="center",
