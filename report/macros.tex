@@ -19,6 +19,18 @@
     \expandafter\def\csname #1name\endcsname{#3 }%
   }%
 }
+% \reportbrand{<key>}{<url>}{<printed name>} is the same as \reportname but sets the name in the body
+% font: for AI products and companies, which the prose names as products, not as model IDs.
+\NewDocumentCommand{\reportbrand}{m m m}{%
+  \expandafter\NewDocumentCommand\csname #1\endcsname{}{\href{#2}{#3}\xspace}%
+  \expandafter\NewDocumentCommand\csname #1name\endcsname{}{#3\xspace}%
+  \expandafter\NewDocumentCommand\csname #1fn\endcsname{}{%
+    \footnote{\expandafter\url\expandafter{#2}}\xspace}%
+  \pdfstringdefDisableCommands{%
+    \expandafter\def\csname #1\endcsname{#3 }%
+    \expandafter\def\csname #1name\endcsname{#3 }%
+  }%
+}
 
 % Code repository. The repository name is not confirmed yet; change it here only.
 \newcommand{\repourl}{https://github.com/eric15342335/readability-overoptimization}
@@ -64,6 +76,25 @@
 \reportname{matplotlib}{https://matplotlib.org/}{Matplotlib}
 \reportname{uv}{https://docs.astral.sh/uv/}{uv}
 \reportname{labelstudio}{https://labelstud.io/}{Label Studio}
+
+% AI assistants (Appendix on AI use), in the body font: companies link to their homepages, products
+% to their release posts. The Claude Fable version was not recorded, so it links the Fable overview.
+\reportbrand{anthropic}{https://www.anthropic.com/}{Anthropic}
+\reportbrand{google}{https://about.google/}{Google}
+\reportbrand{openai}{https://openai.com/}{OpenAI}
+\reportbrand{claude}{https://www.anthropic.com/claude}{Claude}
+\reportbrand{opus}{https://www.anthropic.com/claude-opus-5-5}{Claude Opus 5.5}
+\reportbrand{fable}{https://www.anthropic.com/claude/fable}{Claude Fable}
+\reportbrand{claudecode}{https://claude.com/product/claude-code}{Claude Code}
+\reportbrand{gemini}{https://deepmind.google/models/gemini/}{Gemini}
+\reportbrand{geminineon}{https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/}{Gemini 4 Neon}
+\reportbrand{geminihydrogen}{https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/}{Gemini 4 Hydrogen}
+\reportbrand{antigravity}{https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/}{Antigravity}
+\reportbrand{geminiapp}{https://gemini.google.com/}{Gemini web chat}
+\reportbrand{gpt}{https://openai.com/index/introducing-gpt-6-2-astra-sol/}{GPT}
+\reportbrand{gptastra}{https://openai.com/index/introducing-gpt-6-2-astra-sol/}{GPT-6.2 Astra}
+\reportbrand{gptsol}{https://openai.com/index/introducing-gpt-6-2-astra-sol/}{GPT-6.2 Sol}
+\reportbrand{codex}{https://openai.com/codex/}{Codex}
 
 % Symbols that drifted between sections (sweep.md section 1, T5, T8, T17, T39).
 \NewDocumentCommand{\G}{}{\ensuremath{G}\xspace}                 % judged quality
