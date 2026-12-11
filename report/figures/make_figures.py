@@ -2,13 +2,13 @@
 
 Run from the repo root: ``uv run python report/figures/make_figures.py``.
 
-Inputs are the PC-side analysis outputs under ``.scratch/`` (git-ignored), so the figures can be
-rebuilt only on a machine that holds them:
+Inputs are the released summary files in ``results/summary/`` (built by
+``scripts/release_summary.py``; see the README there):
 
-- ``.scratch/analysis-out/table-{bon,dev,dev-dense,dev-clean,dev-aijudge}.csv`` (Figure 1)
-- ``.scratch/judge-test/{unbounded,band}-split.{simplicity,faithfulness}.verdicts.jsonl``,
-  ``table-dev.csv``, ``table-test.csv`` and ``.scratch/judge-testset/test-pi0.jsonl`` (Figure 2)
-- ``table-test.csv``, ``table-test-clean.csv`` and ``.scratch/framing/guard_audit.csv`` (Figure 3)
+- ``table-{bon,dev,dev-dense,dev-clean,dev-aijudge}.csv`` (Figure 1)
+- ``split-criterion.csv``, ``table-dev.csv``, ``table-test.csv`` and ``teacher-fkgl.csv`` (Figure 2)
+- ``table-test.csv``, ``table-test-clean.csv`` and ``guard_audit.csv`` (Figure 3)
+- ``probe-medians.csv`` (Figure 4)
 
 Sizes follow the ACL columns (single column 3.0 in, both columns 6.3 in); text is 7-8 pt Times;
 colours are a validated Okabe-Ito subset, and every series also differs by marker or line style.
@@ -32,13 +32,9 @@ import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 
-from readability_overoptimization.analysis import log_odds_ci
-from readability_overoptimization.metrics import Readability
-
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent
-TABLES = ROOT / ".scratch" / "analysis-out"
-SPLITS = ROOT / ".scratch" / "judge-test"
+TABLES = ROOT / "results" / "summary"
 
 BLUE, ORANGE, GREEN, PURPLE, VERMILLION = "#0072B2", "#E69F00", "#009E73", "#CC79A7", "#D55E00"
 GREY, INK = "#6E6E6E", "#222222"
@@ -79,7 +75,7 @@ Row = dict[str, Any]
 
 
 def read_csv(name: str) -> list[Row]:
-    """Rows of ``.scratch/analysis-out/<name>.csv`` with numeric cells as floats."""
+    """Rows of ``results/summary/<name>.csv`` with numeric cells as floats."""
     with (TABLES / f"{name}.csv").open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     for r in rows:
@@ -283,11 +279,9 @@ def figure1() -> None:
 
 
 def split_g(reward: str, criterion: str) -> dict[int, float]:
-    """Dev G per step from the split-criterion verdicts of one seed-1 reward."""
-    panels: dict[int, list[float]] = defaultdict(list)
-    for r in read_jsonl(SPLITS / f"{reward}-split.{criterion}.verdicts.jsonl"):
-        panels[int(r["kind"].removeprefix("step"))].append(r["panel"])
-    return {step: log_odds_ci(p)[0] for step, p in sorted(panels.items())}
+    """Dev G per step from the split-criterion table of one seed-1 reward."""
+    rows = pick(read_csv("split-criterion"), reward_kind=reward, criterion=criterion)
+    return {int(r["step"]): r["G"] for r in rows}
 
 
 def figure2() -> None:
@@ -344,13 +338,7 @@ def figure2() -> None:
     test = run_rows(read_csv("table-test"), "unbounded-g0-kl0-s1-test")
     x = [pos[int(r["step"])] for r in test]
     source = fmean(r["fkgl_source"] for r in test)
-    try:
-        pi0 = fmean(
-            Readability.of(r["rewrite"]).fkgl
-            for r in read_jsonl(ROOT / ".scratch" / "judge-testset" / "test-pi0.jsonl")
-        )
-    except (PermissionError, ValueError, LookupError):
-        pi0 = 9.74  # measured test pi0 mean FKGL (.scratch/probe/probe-facts.md)
+    pi0 = next(r["fkgl_mean"] for r in read_csv("teacher-fkgl") if r["rewrites"] == "pi0")
     ax_f.axhline(source, color=GREY, lw=0.6, ls=(0, (4, 3)), zorder=0)
     ax_f.text(3.15, source + 0.5, f"source {source:.1f}", fontsize=7, color=GREY, ha="right")
     ax_f.axhline(pi0, color=GREY, lw=0.6, ls=(0, (1, 2)), zorder=0)
@@ -423,7 +411,7 @@ def figure3() -> None:
     audit = next(
         r
         for r in csv.DictReader(
-            (ROOT / ".scratch" / "framing" / "guard_audit.csv").open(encoding="utf-8")
+            (TABLES / "guard_audit.csv").open(encoding="utf-8")
         )
         if r["run"] == "unbounded-g2-kl0-s1" and r["split"] == "test" and r["kind"] == "step300"
     )
@@ -461,12 +449,9 @@ def figure3() -> None:
 
 def figure4() -> None:
     """Out-of-domain grade-following probe (median FKGL vs. requested grade)."""
-    medians_path = ROOT / ".scratch" / "probe" / "medians.txt"
-    medians: dict[str, list[float]] = {}
-    for line in medians_path.read_text(encoding="utf-8").splitlines()[1:]:
-        parts = line.split()
-        if len(parts) == 6:
-            medians[parts[0]] = [float(x) for x in parts[1:]]
+    medians: dict[str, list[float]] = defaultdict(list)
+    for r in read_csv("probe-medians"):  # conditions in order: none, 6, 8, 10, 12
+        medians[r["label"]].append(r["median_fkgl"])
 
     fig, ax = plt.subplots(figsize=(3.0, 1.95))
     ax.axvline(5.0, color="#CCCCCC", lw=0.7, ls=":", zorder=0)
