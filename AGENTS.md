@@ -51,8 +51,8 @@ uv run shellcheck -x scripts/*.sh scripts/cluster/*.sh && uv run shfmt -d -i 4 -
 ## Judging on the PC
 
 The judges are not served on the cluster. `scripts/judge.sh REWRITES.jsonl` judges a rewrites file
-from the PC against the judge API that `.env` describes; `.env.example` lists the variables (the
-key, the base URL, the model names, and the concurrency cap). The API owner allows at most 8 calls
+from the PC against the judge endpoint that `.env` describes; `.env.example` lists the variables (the
+key, the base URL, the model names, and the concurrency cap). The endpoint's operator allows at most 8 calls
 at once, or 24 from 00:00 to 09:59 China Standard Time, so run one `judge.sh` at a time. The verdicts land beside the input as
 `REWRITES.verdicts.jsonl`, where `analyze` and `fit` find them.
 

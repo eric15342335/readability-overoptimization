@@ -29,7 +29,7 @@ and caveats are here.
 | `scripts/cluster/eval_queue.sh` | node | score every finished run, one GPU per lane | [Evaluation lanes](#evaluation-lanes-eval_queuesh) |
 | `scripts/cluster/sample_pi0.sh` | node | sample the starting model (baselines, best-of-n) | [Sample the starting model](#sample-the-starting-model) |
 | `scripts/cluster/serve_gemma_judge.sh` | node | serve the Gemma judge for the LLM-judge reward runs | [Serve the Gemma judge](#serve-the-gemma-judge) |
-| `scripts/judge.sh` | PC | judge a rewrites file against the judge API | [Judge rewrites on the PC](#judge-rewrites-on-the-pc) |
+| `scripts/judge.sh` | PC | judge a rewrites file against the judge endpoint | [Judge rewrites on the PC](#judge-rewrites-on-the-pc) |
 | `scripts/lib.sh` | sourced by others | vLLM readiness and port helpers | [Conventions](#conventions) |
 
 Python helpers that the shell scripts call or that belong to the same workflow:
@@ -548,13 +548,13 @@ of the training node, and prints the `JUDGE_URL` and `JUDGE_MODEL` that `run_arm
 `scripts/judge.sh REWRITES.jsonl [more readability-overoptimization judge options, such as --limit-per-group 100]`
 
 - The judges are not served on the cluster. The script judges a rewrites file from the PC against
-  the judge API that `.env` describes. `.env.example` lists the variables: `JUDGE_API_KEY`,
+  the judge endpoint that `.env` describes. `.env.example` lists the variables: `JUDGE_API_KEY`,
   `JUDGE_BASE_URL` (ending in `/v1`), `JUDGE_MODELS` (space-separated) and `JUDGE_MAX_CONCURRENCY`.
-- Concurrency limits of the API owner, and running one `judge.sh` at a time: see "Judging on the
+- Concurrency limits of the endpoint's operator, and running one `judge.sh` at a time: see "Judging on the
   PC" in `AGENTS.md`.
 - The verdicts go to `REWRITES.verdicts.jsonl` beside the input, where `analyze` and `fit` look for
   them. The judging resumes from that file.
-- Every judge thinks at the API's highest effort (`"reasoning_effort": "max"` in the request
+- Every judge thinks at the endpoint's highest effort (`"reasoning_effort": "max"` in the request
   body). The reasoning comes back apart from the answer, so the letter parser sees only the answer;
   the token cap (`--max-tokens 16384`) covers both. These two settings shape the verdicts, so they
   live in the script and not in `.env`.

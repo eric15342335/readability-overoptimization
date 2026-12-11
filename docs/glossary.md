@@ -16,7 +16,7 @@ Some names are only words in the documents. We can change them freely. Other nam
 
 5. `unbounded` and `band`. Plain names: lowest-grade reward and grade-6 target reward. `unbounded` pays for every drop in reading grade: the source grade minus the rewrite grade. `band` pays for being close to a target grade of 6: the negative of the distance from grade 6. In file names: yes, both appear in checkpoint folder names.
 
-6. `guards` / `GUARDS`. Plain name: cheat checks. There are up to four checks that subtract a penalty when a rewrite breaks them: keep the numbers, keep the named entities, keep the meaning (embedding similarity of at least 0.8), and keep the length between 0.5 and 1.5 times the source. `GUARDS=2` means the first two checks are on. In file names: yes, as `-g<number>-`.
+6. `guards` / `GUARDS`. Plain name: guardrails (older notes say "cheat checks"). There are up to four guardrails that subtract a penalty when a rewrite breaks them: keep the numbers, keep the named entities, keep the meaning (embedding similarity of at least 0.8), and keep the length between 0.5 and 1.5 times the source. `GUARDS=2` means guardrail level 2: the first two guardrails are on. In file names: yes, as `-g<number>-`.
 
 7. `G`, `d`, `s`. Plain names: judge win score, drift distance, and sentence-shortening share. `G` is the log-odds that the judge prefers a trained model's rewrite over the starting model's rewrite; 0 is a tie. `d` is the square root of the KL divergence (see "Training"). `s` is the share of the reading-grade gain that comes from shorter sentences instead of shorter words. In file names: no. They are column names in result tables.
 
@@ -30,7 +30,7 @@ Some names are only words in the documents. We can change them freely. Other nam
 
 - `FKGL`. Plain name: reading grade score. The Flesch-Kincaid Grade Level formula estimates the US school grade needed to read a text. A lower value means easier text. In file names: no, but `fkgl_*` keys exist in result files.
 - `R_naive`, `R_unb`, `R_band`, `R_guard`. These are the symbols the proposal uses for the unbounded reward, the band reward, and the guard penalty. Use the plain names above in new text. In file names: no.
-- `GUARD_PENALTY`. Plain name: cheat penalty size. It is 10.0 grade points. A rewrite that fails a cheat check completely scores at least 10 points below simply copying the source. An empty or cut-off rewrite scores exactly 10 points below copying. In file names: no.
+- `GUARD_PENALTY`. Plain name: guardrail penalty size. It is 10.0 grade points. A rewrite that fails a guardrail completely scores at least 10 points below simply copying the source. An empty or cut-off rewrite scores exactly 10 points below copying. In file names: no.
 - `d_syntactic`, `d_lexical`. The part of the grade change that comes from words per sentence, and the part that comes from syllables per word. In file names: no.
 
 ## Training
@@ -38,7 +38,7 @@ Some names are only words in the documents. We can change them freely. Other nam
 - `GRPO`. Group Relative Policy Optimization, the reinforcement-learning method we use. It compares several rewrites of the same paragraph and moves the model toward the better ones. In file names: no, but the script is `train_grpo.sh`.
 - `KL` and `KL_COEF`. KL divergence measures how far the trained model's word probabilities have moved from the starting model. `KL_COEF` is the weight of the penalty against moving too far. In file names: yes, as `-kl<number>-`.
 - `nats`. The unit of KL divergence when natural logarithms are used. In file names: no.
-- `sweep`. Plain name: training batch. It is a queue of many training runs with different rewards, cheat checks, KL weights, and seeds. In file names: yes, the checkpoint parent folder is `checkpoints/sweep-v1`.
+- `sweep`. Plain name: training batch. It is a queue of many training runs with different rewards, guardrails, KL weights, and seeds. In file names: yes, the checkpoint parent folder is `checkpoints/sweep-v1`.
 - `main`. The full training runs of up to 300 steps, as opposed to the four short `dense` runs. In file names: yes, in judged result files such as `test-main-*.jsonl`.
 - `Stage A`, `Stage B`. The two batches of the sweep: first the priority runs, then the rest. In file names: no, but some scratch paths use `stageA` and `stageB`.
 - `pilot`. An early small trial to check speed, memory, and bugs before the full sweep. In file names: no, but `results/pilot/` is a folder.
@@ -51,6 +51,7 @@ Some names are only words in the documents. We can change them freely. Other nam
 - `pruned`. A hand-picked smaller set of checkpoints that is judged instead of every saved checkpoint. In file names: no.
 - `split judging`. The judge rates reading ease and kept facts as two separate questions. See "One word, two meanings" for the other uses of "split".
 - `verdict`. One judge answer about a pair of rewrites. In file names: yes, `REWRITES.verdicts.jsonl`.
+- `judge endpoint`. Both judges, GLM-5.3-Flash and qwen3.8-flash, are self-hosted on 8 MetaX C550 GPUs with W8A8 INT8 weights, served with SGLang behind an OpenAI-compatible endpoint that the PC calls. Older notes call it the "judge API". In file names: no, but `.env` holds its settings.
 
 ## Data and files
 

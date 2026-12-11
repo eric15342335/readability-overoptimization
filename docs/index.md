@@ -11,10 +11,10 @@ CS40008.01 NLP and LLMs, Fall 2026.
 - Trains a language model with GRPO to rewrite Wikipedia paragraphs at a lower reading
   grade, using the Flesch-Kincaid Grade Level (FKGL) as the reward.
 - Compares two reward types: the lowest-grade reward (`unbounded`) and the grade-6 target reward
-  (`band`), with and without cheat checks (`GUARDS`).
+  (`band`), with and without guardrails (`GUARDS`).
 - Measures when the formula keeps improving while an independent AI judge stops preferring the
   rewrites over those of the starting model (pi_0).
-- Training runs on a rented MetaX C550 cluster; judging runs from the PC against a judge API.
+- Training runs on a rented MetaX C550 cluster; judging runs from the PC against a self-hosted judge endpoint.
 
 ## Read the results
 
