@@ -3,45 +3,52 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
-  \caption{As FKGL drop rises, judged quality stays in or below the noise band, leaving it downward at GRPO step 5 and at $n = 8$ for best-of-$n$ ($d = 1.1$). (a)~At $d=0$ the prompted starting model removes 4 grades. (b)~\G, 200 dev pairs per point; right axis: \winrate. Dashed lines: best-of-$n$. Solid lines: GRPO steps 1 to 10, thin per seed, thick the mean. Grey band: noise band, 100 pairs.}
+  \caption{As FKGL drop rises, judged quality stays in or below the grey 100-pair noise band. (a)~At $d=0$, the prompted starting model removes 4 grades. (b)~Each point plots \G on 200 dev pairs; the right axis shows \winrate. Solid GRPO lines (steps 1 to 10, thin per seed, thick the mean) leave the band downward at step 5. Dashed best-of-$n$ lines leave it at $n = 8$ ($d = 1.1$).}
   \label{fig:teaser}
 \end{figure}
 
 Our goal is clearer communication between large language models (LLMs) and their readers, many of whom read English as a second language.
-Default LLM answers are dense: asked open questions with no target grade, a large LLM writes at a median Flesch-Kincaid grade of 14.26, about second-year university text (Section~\ref{sec:probes}).
+Default LLM answers are dense.
+On open questions with no target grade, a large LLM writes at a median Flesch-Kincaid grade of 14.26, about second-year university text (Section~\ref{sec:probes}).
 
-We first addressed this with an agent skill of our own: after the assistant drafts a reply, it computes the draft's grade level and revises until the score is below grade 10 (first-year undergraduate).
-A grade formula is only one cheap measure of a readable reply; it cannot see whether a reply leads with what the reader needs or leaves out needless detail.
-It was the check we already used, so our first question was whether a model can learn it, with the formula as the reward in reinforcement learning (RL).
+We first addressed this with our own agent skill.
+After the assistant drafts a reply, it computes the draft's grade level and revises until the score is below grade 10 (first-year undergraduate).
+A grade formula is only one cheap measure of a readable reply.
+It cannot see whether a reply leads with what the reader needs or leaves out needless detail.
+Because we already used this check, our first question was whether a model can learn it with the formula as the reward in reinforcement learning (RL).
 
 Prompted LLMs miss requested reading levels \cite{imperial-tayyar-madabushi-2023-flesch,rooein2023know}, and a formula reward is cheap and needs no labels.
-But the formula sees only sentence and word length, so a policy can lower it by deleting content, a form of reward hacking.
-The problem is how far such training can go before the rewrites stop helping readers.
+But the formula sees only sentence and word length, so a policy can lower the score by deleting content, a form of reward hacking.
+The problem is how far training can go before the rewrites stop helping readers.
 
-\citet{gao2023scaling} found that as a policy $\pi_t$ is optimized against a learned reward model, the gold reward (the score of a larger reward model standing in for human raters) first rises and then falls in $d = \sqrt{\KL(\pi_t \,\|\, \pi_0)}$, where $\pi_0$ is the starting policy and KL the Kullback-Leibler divergence.
-We test whether this holds for a fixed formula, the Flesch-Kincaid Grade Level \cite{kincaid1975derivation},
+We test whether the rise-then-fall curve of \citet{gao2023scaling} holds for a fixed formula.
+They optimized a policy $\pi_t$ from starting policy $\pi_0$ against a learned reward model, using Kullback-Leibler (KL) divergence to define $d = \sqrt{\KL(\pi_t \,\|\, \pi_0)}$.
+The gold reward (the score of a larger reward model standing in for human raters) first rose and then fell in $d$.
+Our formula is the Flesch-Kincaid Grade Level \cite{kincaid1975derivation},
 \begin{equation}
   \mathrm{FKGL} = 0.39\,W/S + 11.8\,\mathit{Syl}/W - 15.59,
 \end{equation}
 where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
-The formula is linear, so any FKGL change splits exactly into a sentence-length part and a word-length part.
+The formula is linear, so any FKGL change splits exactly into sentence-length and word-length parts.
 We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization (GRPO) \cite{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
 Judged quality \G is the log-odds that a separate LLM judge prefers the trained model's rewrite over the starting model's.
 Prompting alone already brings the starting model to dev FKGL 9.45, under grade 10.
-RL is meant to lower the grade further without losing facts, and to make plain writing a habit, which Section~\ref{sec:probes} tests.
+RL is meant to lower the grade further without losing facts and make plain writing a habit, which Section~\ref{sec:probes} tests.
 
 The project proposal stated four predictions:
 \begin{itemize}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
-  \item[(P1)] Without guardrails, judged quality rises and then falls as $d$ grows, under best-of-$n$ and RL; \citeposs{gao2023scaling} fitted forms beat a piecewise-linear (hinge) form on held-out checkpoints.
+  \item[(P1)] Without guardrails, judged quality rises and then falls as $d$ grows under best-of-$n$ and RL.
+        \citeposs{gao2023scaling} fitted forms beat a piecewise-linear (hinge) form on held-out checkpoints.
   \item[(P2)] The decline coincides with rising sentence fragments and omitted facts.
-  \item[(P3)] Guardrails, penalties for rewrites that lose facts or shrink too much, move the peak to a higher KL without preventing the decline.
+  \item[(P3)] Guardrails (penalties for rewrites that lose facts or shrink too much) move the peak to a higher KL without preventing the decline.
   \item[(P4)] A curve fitted on the first 100 steps predicts the KL at which to stop.
 \end{itemize}
 
 Figure~\ref{fig:teaser} refutes the rise in P1.
-Judged quality never rises above the noise band, the range a second starting-model sample reaches, and falls below it once the KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$.
+Judged quality never rises above the noise band (the range of a second starting-model sample).
+It falls below that band once KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$.
 Rewrites lose facts long before sentence fragments appear, so P2 holds only in part.
-P3 also holds only in part, since guardrails that include named-entity recall lift quality only briefly.
+P3 also holds only in part, because guardrails with named-entity recall lift quality only briefly.
 With a different LLM judge's rating as the reward, judged quality never falls below the noise band on the development set.
 P4 was not tested (Appendix~\ref{app:record}).
