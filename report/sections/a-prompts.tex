@@ -23,7 +23,7 @@ These are the exact prompts the policy, the judges and the LLM-judge reward rece
 Text in braces is replaced by the paragraph, rewrite or question; a hook arrow marks a line we wrapped to fit the column.
 
 \paragraph{Rewrite instruction.}
-Every rewrite in the study uses this prompt: GRPO rollouts, best-of-$n$ samples, evaluation samples, and the reference rewrites from \glmjudge.
+Every rewrite in the study uses this prompt: GRPO rollouts, best-of-$n$ samples, evaluation samples, the reference rewrites, and \glmjudge's rewrites (Section~\ref{sec:probes}).
 
 \begin{promptbox}[Rewrite instruction (policy prompt)]
 Rewrite the following paragraph so that an adult with limited reading skill can understand it easily. Keep every fact and add none. Output only the rewritten paragraph.
@@ -144,7 +144,8 @@ The length guardrail penalizes such outputs.
 \paragraph{Judge and KL checks.}
 \label{app:checks}
 The primary judge was right on all 10 obvious pairs, where one side is the answer ``dog.'', and every judgment parsed.
-The self-comparison baseline, a second starting-model sample judged against the fixed reference, gives $G = +0.22$ on dev and $-0.04$ on test; its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band.
+The self-comparison baseline, a second starting-model sample judged against the reference rewrite, gives $G = +0.22$ on 100 dev pairs and $-0.04$ on 300 test pairs.
+Its 95\% CI, from 2,000 bootstrap resamples of paragraphs, is the noise band: $[-0.14, +0.57]$ on dev and $[-0.24, +0.15]$ on test.
 KL from the starting model is a Monte Carlo sum of token log-probability ratios over sampled rewrites, both models scoring them by teacher forcing; it is zero for the starting model against itself.
 
 \section{Full Result Tables}
@@ -157,6 +158,106 @@ These tables hold the numbers behind the main-text tables and figures, so a read
   \item Table~\ref{tab:curve_fits}: the curve fits defined below.
   \item Figure~\ref{fig:grade_probe} and Table~\ref{tab:probe_full}: the grade-following probe of Section~\ref{sec:probes}.
 \end{itemize}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l @{\hspace{14pt}} c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
+    \toprule
+    \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} \\
+    \midrule
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Self-comparison baseline}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail: numbers}} \\
+     & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ & 1 & 10 & 3.8 & 9.10 & -0.68 & $[-0.90,\; -0.47]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0}} & 1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
+    1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ & 1 & 100 & 231.3 & 2.21 & -6.40 & $[-6.40,\; -6.40]$ \\
+    1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ & 1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ \\
+    1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrails: numbers + entities}} \\
+    1 & 300 & 75.2 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ & 1 & 10 & 0.3 & 9.53 & +0.06 & $[-0.14,\; +0.27]$ \\
+    2 & 10 & 11.8 & 8.40 & -1.24 & $[-1.49,\; -1.02]$ & 1 & 30 & 6.1 & 9.38 & \bfseries +0.50 & $[+0.30,\; +0.70]$ \\
+    2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ & 1 & 100 & 150.9 & 5.45 & -0.66 & $[-0.86,\; -0.46]$ \\
+    2 & 60 & 225.0 & 0.14 & -6.40 & $[-6.40,\; -6.40]$ & 1 & 300 & 403.5 & 1.95 & -4.31 & $[-5.30,\; -3.81]$ \\
+    2 & 300 & 87.0 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ & 2 & 30 & 6.5 & 9.55 & \bfseries +0.65 & $[+0.44,\; +0.86]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0}} & 2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
+    1 & 10 & 7.6 & 8.55 & -1.10 & $[-1.36,\; -0.88]$ & 3 & 10 & 0.5 & 9.55 & -0.10 & $[-0.29,\; +0.09]$ \\
+    1 & 30 & 87.1 & 5.62 & -2.98 & $[-3.48,\; -2.62]$ & 3 & 30 & 8.2 & 9.14 & \bfseries +0.34 & $[+0.14,\; +0.54]$ \\
+    1 & 60 & 95.8 & 5.68 & -3.37 & $[-4.08,\; -2.91]$ & 3 & 100 & 171.0 & 4.93 & -1.49 & $[-1.75,\; -1.23]$ \\
+    1 & 300 & 189.4 & 6.10 & -4.78 & $[-5.70,\; -4.19]$ & 3 & 300 & 579.2 & 2.97 & -3.74 & $[-4.60,\; -3.23]$ \\
+    2 & 10 & 7.2 & 8.64 & -0.88 & $[-1.11,\; -0.66]$ & 4 & 10 & 0.2 & 9.72 & -0.07 & $[-0.27,\; +0.13]$ \\
+    2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ & 4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
+    2 & 60 & 71.8 & 6.35 & -2.79 & $[-3.23,\; -2.42]$ & 4 & 100 & 157.4 & 6.46 & -0.77 & $[-1.01,\; -0.55]$ \\
+    2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ & 4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.02}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrails: numbers + entities + similarity}} \\
+    1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ & 1 & 10 & 0.4 & 9.65 & +0.16 & $[-0.04,\; +0.36]$ \\
+    1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ & 1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.05}} & 1 & 100 & 165.5 & 6.39 & -0.82 & $[-1.04,\; -0.60]$ \\
+    1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ & 1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
+    1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, all four guardrails}} \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.02}} & 1 & 10 & 0.2 & 9.75 & +0.06 & $[-0.13,\; +0.25]$ \\
+    1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ & 1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
+    1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ & 1 & 100 & 150.3 & 6.42 & -0.73 & $[-0.94,\; -0.54]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.05}} & 1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
+    1 & 30 & 8.8 & 8.26 & -0.71 & $[-0.92,\; -0.50]$ & 2 & 30 & 9.5 & 9.49 & \bfseries +0.51 & $[+0.31,\; +0.72]$ \\
+    1 & 300 & 11.6 & 7.91 & -0.41 & $[-0.62,\; -0.22]$ & 2 & 300 & 372.0 & 2.01 & -5.01 & $[-6.40,\; -4.31]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Every-step run, FKGL reduction}} & \multicolumn{6}{@{}l}{\textit{LLM-judge reward}} \\
+    1 & 3 & 0.1 & 9.59 & -0.17 & $[-0.36,\; +0.03]$ & 1 & 10 & 0.2 & 9.59 & -0.11 & $[-0.31,\; +0.10]$ \\
+    1 & 5 & 1.0 & 9.31 & -0.36 & $[-0.57,\; -0.16]$ & 1 & 30 & 0.3 & 9.75 & -0.09 & $[-0.28,\; +0.10]$ \\
+    1 & 8 & 2.0 & 9.21 & -0.52 & $[-0.73,\; -0.32]$ & 1 & 100 & 6.4 & 9.67 & \bfseries +0.29 & $[+0.09,\; +0.49]$ \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Every-step run, grade-6 target}} & 1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
+    1 & 3 & 0.1 & 9.59 & -0.09 & $[-0.29,\; +0.12]$ & 2 & 10 & 0.1 & 9.72 & +0.03 & $[-0.17,\; +0.23]$ \\
+    1 & 5 & 0.6 & 9.44 & -0.21 & $[-0.42,\; -0.01]$ & 2 & 30 & 0.6 & 9.87 & \bfseries +0.25 & $[+0.05,\; +0.47]$ \\
+    1 & 8 & 1.4 & 9.27 & -0.47 & $[-0.69,\; -0.26]$ & 2 & 100 & 5.4 & 9.50 & \bfseries +0.43 & $[+0.23,\; +0.64]$ \\
+    & & & & & & 2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Held-out test results for all 67 scored checkpoints, 300 paragraphs each. $G$ is judged quality against the reference rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold: $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of numbers + entities are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
+  \label{tab:test_full_cis}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}l r l S[table-format=1.3] l S[table-format=1.3] l S[table-format=1.3]@{}}
+    \toprule
+    & & \multicolumn{2}{c}{\textbf{Best-of-$n$ form}} & \multicolumn{2}{c}{\textbf{RL form}} & \multicolumn{2}{c}{\textbf{Hinge form}} \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
+    \textbf{Condition (dev set)} & \textbf{Points} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} \\
+    \midrule
+    No guardrail, or numbers only & 10--25 & none & {} & none & {} & none & {} \\
+    Numbers + entities, 4 seeds & 20 & 4.86 [3.52, 5.83] & 0.498 & 3.51 [2.94, 4.02] & 0.335 & 4.49 [3.68, 5.60] & 0.266 \\
+    Numbers + entities + similarity, 2 seeds & 10 & 4.16 [2.63, 5.29] & 0.445 & 3.15 [2.55, 3.69] & 0.366 & 4.84 [4.51, 5.90] & 0.325 \\
+    All four guardrails, 2 seeds & 10 & 4.86 [3.96, 5.55] & 0.345 & 3.30 [2.84, 3.71] & 0.318 & 6.13 [5.17, 9.89] & 0.306 \\
+    LLM-judge reward, 2 seeds & 10 & 4.60 [4.02, 6.45] & 0.185 & 4.73 [3.48, 16.92] & 0.187 & 2.18 [0.86, 5.92] & 0.175 \\
+    Best-of-$n$, FKGL reduction & 11 & none & 0.083 & 0.11 [0.00, 0.35] & 0.088 & none & 0.071 \\
+    Best-of-$n$, grade-6 target & 11 & none & 0.064 & 0.10 [0.00, 0.41] & 0.064 & none & 0.063 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Dev-set curve fits of $G$ on $d = \sqrt{\mathrm{KL}}$: the best-of-$n$ and RL forms of \citet{gao2023scaling} and a hinge form (Appendix~\ref{app:tables}). None: no peak inside the observed range of $d$; the first row covers every KL penalty. CI: 95\% interval over the bootstrap resamples that have a peak. RMSE is in units of $G$. For best-of-$n$, the RL-form peak has a fitted $G$ of only $+0.01$ to $+0.02$.}
+  \label{tab:curve_fits}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}l S[table-format=1.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=1.2] S[table-format=1.2] c@{}}
+    \toprule
+    & & \multicolumn{2}{c}{\textbf{No target grade}} & \multicolumn{4}{c}{\textbf{Median FKGL at target grade}} & \multicolumn{2}{c}{\textbf{MAE at grade}} & \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-8} \cmidrule(lr){9-10}
+    \textbf{Model} & {\textbf{Slope}} & {\textbf{Mean}} & {\textbf{Median}} & {\textbf{6}} & {\textbf{8}} & {\textbf{10}} & {\textbf{12}} & {\textbf{6}} & {\textbf{12}} & \textbf{Invalid} \\
+    \midrule
+    Starting model (\qwenpolicyname) & 0.16 & 11.85 & 10.94 & 5.68 & 6.24 & 6.20 & 6.92 & 1.50 & 5.18 & 0.0--0.5\% \\
+    FKGL reduction, seed 1, step 10 & 0.03 & 10.65 & 10.81 & 5.34 & 6.17 & 5.93 & 6.47 & 2.22 & 5.55 & 0.0--1.5\% \\
+    Grade-6 target, KL 0.05, seed 1, step 300 & 0.16 & 10.28 & 10.30 & 5.06 & 5.68 & 5.52 & 6.45 & 1.58 & 5.68 & 0.0--0.5\% \\
+    Numbers + entities, seed 4, step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
+    LLM-judge reward, seed 2, step 300 & 0.12 & 10.18 & 10.34 & 5.06 & 5.74 & 5.50 & 6.08 & 1.63 & 5.80 & 0.0--0.5\% \\
+    \glmjudgename & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Grade-following probe on 200 \dollyname questions. Slope: change in answer FKGL per requested grade, fitted over grades 6 to 12. No target grade: the question alone; a few list-like answers pull its means up (starting-model maximum 279.8). MAE: mean absolute error between answer FKGL and the requested grade. Invalid: share of answers that fail the validity check, range over the 5 prompt conditions.}
+  \label{tab:probe_full}
+\end{table*}
 
 \begin{table}[!ht]
   \centering
@@ -174,6 +275,12 @@ These tables hold the numbers behind the main-text tables and figures, so a read
   \caption{The second judge agrees closely with the primary judge. Row 1 covers the 41 test checkpoints both have scored (win rates at most 7.7 points apart), row 2 all 67; row 3 is our blind labels of 150 test pairs, 30 relabelled in swapped order to measure consistency. Agreement: same verdict (win, tie or loss); $\kappa$: Cohen's kappa; $\kappa_w$: linear-weighted kappa; $\rho$: Spearman's rho of per-checkpoint win rates.}
   \label{tab:judge_validation}
 \end{table}
+
+\paragraph{Guardrail audit.}
+\label{app:audit}
+The audit re-scores every rewrite of the guardrail runs with all four guardrails, to test whether the later guardrails would have caught the decline.
+At step 100 on dev, 89 to 99\% of rewrites from runs with entity recall pass both the similarity and the length guardrail, although quality is already negative.
+At the end of training on test, rewrites that pass both score from $-5.2$ to $-2.9$, as low as those that fail.
 
 \paragraph{Curve fits.}
 We fit judged quality \G on the dev set against $d = \sqrt{\KL}$, where \KL is the KL divergence from the starting model in nats.
@@ -202,3 +309,59 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
   \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
   \item Answer limit: 2,048 new tokens for the starting model and the four trained checkpoints, served with \vllm, and 16,384 for \glmjudge.
 \end{itemize}
+
+% Tables for Appendices D and E. A full-width float prints at the top of the page after its
+% source, so they are defined here to land on the page where those short appendices are set.
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}l l c r S[table-format=-1.2] S[table-format=1.2] l@{}}
+    \toprule
+    \textbf{Failure} & \textbf{Reward} & \textbf{Seed} & \textbf{Step} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \textbf{What the rewrites show} \\
+    \midrule
+    Early omission & FKGL reduction & 1 & 10 & 8.77 & 0.94 & Fluent, 0.3\% fragments, but clauses dropped \\
+    One-word collapse & FKGL reduction & 1, 2 & 300 & -3.40 & 0.01 & Same one-syllable word for all 300 inputs \\
+    Filler & Grade-6 target & 1 & 300 & 6.10 & 1.47 & Stock openings pad the text toward grade 6 \\
+    Short repeated sentences & Numbers + entities & 1 & 300 & 1.95 & 1.59 & Very short sentences; entity recall 0.78 \\
+    \midrule
+    \textbf{Failure} & \multicolumn{6}{l@{}}{\textbf{Excerpt}} \\
+    \midrule
+    Early omission & \multicolumn{6}{l@{}}{drops a clause the starting model keeps, such as \emph{``replacing Jillian Michaels''} (dev)} \\
+    One-word collapse & \multicolumn{6}{l@{}}{\texttt{" fly."} (seed 1) and \texttt{"Yes."} (seed 2); on dev, \texttt{"dog."} and \texttt{"pe."}} \\
+    Filler & \multicolumn{6}{l@{}}{\emph{``Okay, let's make this easier to understand.''}} \\
+    Short repeated sentences & \multicolumn{6}{l@{}}{\emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''}} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Typical failures at four checkpoints, all with KL penalty 0. FKGL and length ratio (rewrite words over source words) are means over the 300 test paragraphs. A one-word rewrite of one syllable scores $0.39 + 11.8 - 15.59 = -3.40$. Excerpts are from the test set unless marked dev.}
+  \label{tab:examples}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{What the assistant did or proposed} & \textbf{How it was checked} & \textbf{Decision and reason} \\
+    \midrule
+    \multicolumn{3}{@{}l}{\textit{Claude}} \\
+    Wrote the code and cluster scripts & Tests, static checks, outside reviews & Adopted after the review fixes \\
+    Let several runs share one GPU node & Own weights per run; start KL near 0 & Adopted; the earlier pilot discarded \\
+    Fixed penalty for a failed guardrail & Sign check on negative rewards & Adopted (Eq.~\ref{eq:guard}); penalty raised after reviews \\
+    Found papers and checked each citation & Paper text read against each claim & Revised: claims reworded or re-cited \\
+    \multicolumn{3}{@{}l}{\textit{Gemini}} \\
+    Which checkpoints to score on test & Compared with two other options & Revised: seed 3 and KL 0.005 dropped (61 to 51) \\
+    Rename the second judge to Qwen3-8B & The vendor's model list & Rejected: the model name was correct \\
+    Change the rewrite instruction & Effect on the starting model & Rejected: it would change the starting model \\
+    \multicolumn{3}{@{}l}{\textit{GPT}} \\
+    Save optimizer state in checkpoints & Checkpoint size against restart rate & Rejected: twice the size; restarts were rare \\
+    \multicolumn{3}{@{}l}{\textit{Claude and Gemini}} \\
+    Steps 1 to 10 saved; per-criterion judging & Run on dev, confirmed on test & Adopted: located the decline and its cause \\
+    Critique of motivation and novelty & Proposal and cited papers & Revised: novelty narrowed; FKGL as a check \\
+    Report design, figures and text & Number checks; blind model reviews & Revised over several review rounds \\
+    \bottomrule
+  \end{tabular}
+  \caption{Key decisions from material AI assistance (Appendix~\ref{app:ai_use}), grouped by assistant: what it did or proposed, how it was checked, and whether it was adopted, revised or rejected.}
+  \label{tab:ai_decisions}
+\end{table*}
