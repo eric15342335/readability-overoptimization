@@ -1,0 +1,18 @@
+# latexindent settings for the report sources (indentation only; line breaks are left alone).
+# Run from report/; the check command is in AGENTS.md under "Commands on the PC".
+defaultIndent: "  "
+# The command and prompt boxes are listings: their text prints exactly as typed.
+verbatimEnvironments:
+  verbatim: 1
+  lstlisting: 1
+  cmdbox: 1
+  promptbox: 1
+# Keep table and equation rows as written: padding cells to align at & makes wide tables unreadable.
+lookForAlignDelims:
+  tabular: 0
+  tabularx: 0
+  align: 0
+  align*: 0
+removeTrailingWhitespace:
+  beforeProcessing: 0
+  afterProcessing: 1

@@ -35,6 +35,7 @@ uv sync
 uv run pytest
 uv run ruff check src scripts tests report && uv run ruff format --check src scripts tests report
 uv run mypy && uv run pylint src scripts tests report && uv run pyscn check src scripts tests report
+cd report && perl -I ~/perl5/lib/perl5 "$LOCALAPPDATA/Programs/MiKTeX/scripts/latexindent/latexindent.pl" -k -s -l .latexindent.yaml -g /dev/null *.tex sections/*.tex  # LaTeX format check in Git Bash; -w -c "$TEMP" instead of -k rewrites; needs YAML::Tiny, File::HomeDir, File::Which from CPAN in ~/perl5/lib/perl5
 uv run shellcheck -x scripts/*.sh scripts/cluster/*.sh && uv run shfmt -d -i 4 -ci -sr scripts/*.sh scripts/cluster/*.sh
 ```
 
