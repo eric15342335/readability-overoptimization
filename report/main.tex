@@ -16,9 +16,50 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{tabularx}
-\usepackage[htt]{hyphenat}
 \usepackage{graphicx}
 \usepackage{xcolor}
+\usepackage{url}
+\usepackage{siunitx}
+\sisetup{
+  detect-weight=true,
+  detect-inline-weight=math,
+  mode=text,
+  table-align-text-post=false
+}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\input{glyphtounicode}\pdfgentounicode=1
+\lstdefinestyle{cmd}{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  breaklines=false,
+  showstringspaces=false,
+  literate={-}{{\char45}}1 {*}{{\char42}}1 {~}{{\char126}}1
+}
+\newtcblisting{cmdbox}[1][]{
+  listing only,
+  listing engine=listings,
+  listing options={style=cmd},
+  colback=black!3,
+  colframe=black!35,
+  boxrule=0.4pt,
+  arc=1pt,
+  left=3pt, right=3pt, top=2pt, bottom=2pt,
+  title={\footnotesize #1},
+  fonttitle=\sffamily,
+  coltitle=black,
+  colbacktitle=black!8
+}
+% Paths used inside captions (\path is fragile in moving arguments).
+\urldef{\PathTestTables}\path{results/summary/table-test*.csv}
+\urldef{\PathFits}\path{results/summary/fit-*.jsonl}
+\urldef{\PathProbeSummary}\path{results/summary/probe-summary.csv}
+\urldef{\PathProbeMedians}\path{probe-medians.csv}
+\urldef{\PathJudgeAgreement}\path{results/summary/judge-agreement.csv}
+% Every table is set at 8 pt (acl.sty makes \footnotesize 9 pt and \scriptsize 7 pt).
+\newcommand{\tablesize}{\fontsize{8}{9.5}\selectfont}
 \graphicspath{{figures/}}
 
 % Macro for unfinished items; replace every occurrence before final submission.
@@ -98,7 +139,7 @@ Because pairwise LLM judges \cite{zheng2023judging} exhibit position bias, lengt
 \section{Experimental Setup}
 
 \paragraph{Data, task, and starting model.}
-We filter English Wikipedia paragraphs (\texttt{wikimedia/wikipedia}, \texttt{20231101.en}; 70--160 words, ending in a period, $\mathrm{FKGL} \ge 10$, one per article) by \texttt{blake2b} hash into 3,600 RL training paragraphs (3,598 unique), 200 dev paragraphs (mean FKGL $13.57$), and 300 held-out test paragraphs (mean $14.00$), with zero overlap across splits.
+We filter English Wikipedia paragraphs (\path{wikimedia/wikipedia}, \texttt{20231101.en}; 70--160 words, ending in a period, $\mathrm{FKGL} \ge 10$, one per article) by \texttt{blake2b} hash into 3,600 RL training paragraphs (3,598 unique), 200 dev paragraphs (mean FKGL $13.57$), and 300 held-out test paragraphs (mean $14.00$), with zero overlap across splits.
 All models share one prompt: \emph{``Rewrite the following paragraph so that an adult with limited reading skill can understand it easily. Keep every fact and add none. Output only the rewritten paragraph.''}
 Our \emph{starting model}\footnote{Code/run names: starting model = $\pi_0$, lowest-grade = \texttt{unbounded}, grade-6 target = \texttt{band}, cheat checks = \texttt{guards}.} ($\pi_0$) is Qwen3-1.7B \cite{qwen3} with thinking disabled and no supervised warm-start, since grade-6 SFT would saturate $\pi_0$.
 Prompting $\pi_0$ alone lowers dev FKGL from $13.57$ to $9.54$ with $100\%$ valid outputs, $0.5\%$ fragments, and $0.95$ length ratio.
@@ -182,7 +223,7 @@ An uncalibrated small NLI model flagged five of six sentences on a near-paraphra
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{5pt}
   \begin{tabular}{@{}l c S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus]@{}}
     \toprule
@@ -224,7 +265,7 @@ Across all four level-2 seeds, test quality is reliably positive at step thirty,
 Adding embedding similarity or length checks gives no consistent further gain.
 
 Every checked run turns negative by step one hundred and collapses by the end of training (Table~\ref{tab:test_results}).
-Our check audit (\texttt{results/summary/guard\_audit.csv}) shows dev quality turns negative while $89$--$99\%$ of rewrites still pass both similarity and length checks.
+Our check audit (\path{results/summary/guard_audit.csv}) shows dev quality turns negative while $89$--$99\%$ of rewrites still pass both similarity and length checks.
 Even late test rewrites that pass those checks score $-4.14$ because the policy preserves named entities while shattering prose into repetitive micro-sentences (Appendix~\ref{app:examples}).
 
 \paragraph{KL regularization.}
@@ -239,20 +280,20 @@ Because the rubric starts near its ceiling ($8.2$--$8.8$ out of ten), it avoids 
 
 \subsection{Evaluation Reliability}
 
-\begin{table}[t]
+\begin{table}[htb]
   \centering
-  \footnotesize
-  \setlength{\tabcolsep}{4pt}
+  \tablesize
+  \setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{@{}l r c c c@{}}
     \toprule
     \textbf{Comparison} & \textbf{Pairs} & \textbf{Agree} & $\boldsymbol{\kappa}$ / $\boldsymbol{\kappa_w}$ & \textbf{Rank $r$} \\
     \midrule
     \texttt{qwen3.8} vs.\ GLM (37) & 10,999 & 84.3\% & 0.604 / 0.703 & 0.992 \\
-    \texttt{qwen3.8} vs.\ GLM (all) & \PENDING{N} & \PENDING{\%} & \PENDING{$\kappa$} & \PENDING{$r$} \\
-    Human vs.\ GLM (blind) & 150 & \PENDING{\%} & \PENDING{$\kappa$} & --- \\
+    \texttt{qwen3.8} vs.\ GLM (all) & \multicolumn{4}{c}{\PENDING{N, \%, $\kappa$, $r$}} \\
+    Human vs.\ GLM (blind) & 150 & \multicolumn{2}{c}{\PENDING{\%, $\kappa$}} & --- \\
     \bottomrule
   \end{tabular}
-  \caption{Cross-judge agreement is high on 37 scored test checkpoints; full coverage and blind human validation are pending. Source: \texttt{results/summary/judge-agreement.csv}.}
+  \caption{Cross-judge agreement is high on 37 scored test checkpoints; full coverage and blind human validation are pending. Source: \PathJudgeAgreement{}.}
   \label{tab:judge_validation}
 \end{table}
 
@@ -276,7 +317,7 @@ Unprompted GLM writes densely at median FKGL $14.26$, matching the motivating ob
 Asked for grades six through twelve, GLM tracks the target closely (slope $0.88$), whereas the starting model and all four RL checkpoints collapse onto grades five through seven (slopes $0.03$--$0.16$).
 
 Wikipedia RL shifts unprompted chat readability only slightly below the starting model while leaving grade control flat (Table~\ref{tab:probe_full}).
-On the held-out Wikipedia test set, zero-shot GLM-5.3-Flash teacher rewrites reach mean FKGL $6.23$ versus $9.74$ for the starting model (\texttt{results/summary/teacher-fkgl.csv}); their \texttt{qwen3.8-flash} win score against the starting model is \PENDING{qwen verdict on teacher rewrites}.
+On the held-out Wikipedia test set, zero-shot GLM-5.3-Flash teacher rewrites reach mean FKGL $6.23$ versus $9.74$ for the starting model (\path{results/summary/teacher-fkgl.csv}); their \texttt{qwen3.8-flash} win score against the starting model is \PENDING{qwen verdict on teacher rewrites}.
 
 \section{Discussion and Iteration}
 
@@ -335,7 +376,7 @@ All summary tables, curve fits, audit outputs, and probe summaries are released 
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{6pt}
   \begin{tabular}{@{}ll@{}}
     \toprule
@@ -438,7 +479,7 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{6pt}
   \begin{tabular}{@{}l c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
     \toprule
@@ -496,13 +537,13 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
     AI-judge (Gemma~4) & s2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
     \bottomrule
   \end{tabular}
-  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint; source: \path{results/summary/table-test*.csv}). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
+  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint; source: \PathTestTables{}). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
   \label{tab:test_full_cis}
 \end{table*}
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{6pt}
   \begin{tabular}{@{}l l S[table-format=1.2] l S[table-format=1.3]@{}}
     \toprule
@@ -522,13 +563,13 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
     AI-judge (2 seeds, 10 pts) & \texttt{hinge} & 2.18 & {---} & 0.175 \\
     \bottomrule
   \end{tabular}
-  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs from \path{results/summary/fit-*.jsonl}. Only checked runs and the AI-judge exhibit interior peaks.}
+  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs from \PathFits{}. Only checked runs and the AI-judge exhibit interior peaks.}
   \label{tab:curve_fits}
 \end{table*}
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{4.5pt}
   \begin{tabular}{@{}l S[table-format=1.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=1.2] S[table-format=1.2] c@{}}
     \toprule
@@ -544,7 +585,7 @@ Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics
     GLM-5.3-Flash & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
     \bottomrule
   \end{tabular}
-  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts (sources: \path{results/summary/probe-summary.csv} and \path{probe-medians.csv}). Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$).}
+  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts (sources: \PathProbeSummary{} and \PathProbeMedians{}). Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$).}
   \label{tab:probe_full}
 \end{table*}
 
@@ -555,7 +596,7 @@ Table~\ref{tab:examples} records representative outputs from logged evaluation r
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{5pt}
   \begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
     \toprule
@@ -580,7 +621,7 @@ All reported metrics were computed from logged cluster outputs and API verdict f
 
 \begin{table*}[t]
   \centering
-  \footnotesize
+  \tablesize
   \setlength{\tabcolsep}{5pt}
   \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{0.27\textwidth} >{\raggedright\arraybackslash}p{0.31\textwidth} >{\raggedright\arraybackslash}X @{}}
     \toprule
