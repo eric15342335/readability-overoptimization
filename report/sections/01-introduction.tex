@@ -27,7 +27,8 @@ where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
 The formula is linear, so any FKGL change splits exactly into a sentence-length part and a word-length part.
 We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization (GRPO) \cite{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
 Judged quality \G is the log-odds that a separate LLM judge prefers the trained model's rewrite over the starting model's.
-Prompting alone already brings the starting model to dev FKGL 9.45, under grade 10; RL is meant to lower the grade further without losing facts and to make plain writing a habit, which Section~\ref{sec:probes} tests.
+Prompting alone already brings the starting model to dev FKGL 9.45, under grade 10.
+RL is meant to lower the grade further without losing facts, and to make plain writing a habit, which Section~\ref{sec:probes} tests.
 
 The project proposal stated four predictions:
 \begin{itemize}
@@ -40,7 +41,7 @@ The project proposal stated four predictions:
 
 Figure~\ref{fig:teaser} refutes the rise in P1.
 Judged quality never rises above the noise band, the range a second starting-model sample reaches, and falls below it once the KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$.
-P2 holds in part: rewrites lose facts long before sentence fragments appear.
-P3 also holds in part: guardrails that include named-entity recall give a temporary improvement at step 30 that is gone by step 100.
+Rewrites lose facts long before sentence fragments appear, so P2 holds only in part.
+P3 also holds only in part, since guardrails that include named-entity recall lift quality at step 30 but not at step 100.
 With a different LLM judge's rating as the reward, judged quality never falls below the noise band on the development set.
 P4 was not tested (Appendix~\ref{app:record}).
