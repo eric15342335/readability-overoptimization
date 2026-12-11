@@ -1,6 +1,6 @@
 """Unit tests for the readability metrics, rewards, data split and judge arithmetic."""
 
-# pylint: disable=missing-function-docstring
+# pylint: disable=missing-function-docstring  # test names say what they check
 import math
 from collections.abc import Iterator
 
@@ -194,9 +194,9 @@ def test_judge_reward_contract(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def fresh_nli() -> Iterator[None]:
     """Forget any NLI pipeline loaded by an earlier test, before and after the test."""
-    nli._classifier.cache_clear()  # pylint: disable=protected-access
+    nli._classifier.cache_clear()  # pylint: disable=protected-access  # no public reset
     yield
-    nli._classifier.cache_clear()  # pylint: disable=protected-access
+    nli._classifier.cache_clear()  # pylint: disable=protected-access  # no public reset
 
 
 @pytest.mark.usefixtures("fresh_nli")

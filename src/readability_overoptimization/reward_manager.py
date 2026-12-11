@@ -18,10 +18,10 @@ from verl.experimental.reward_loop.reward_manager.naive import (  # type: ignore
 )
 
 
-class EosNaiveRewardManager(NaiveRewardManager):  # type: ignore[misc]
+class EosNaiveRewardManager(NaiveRewardManager):  # type: ignore[misc]  # verl base is untyped
     """``naive``, plus ``extra_info["truncated"]``: the response ends without a stop token."""
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401  # verl passes these on
         """Collect the ids vLLM stops on; Qwen3 lists <|endoftext|> beside <|im_end|>."""
         super().__init__(*args, **kwargs)
         eos = GenerationConfig.from_pretrained(self.tokenizer.name_or_path).eos_token_id

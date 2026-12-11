@@ -3,7 +3,7 @@
 All inputs are small synthetic JSON Lines files written to ``tmp_path``, so no model is needed.
 """
 
-# pylint: disable=missing-function-docstring
+# pylint: disable=missing-function-docstring  # test names say what they check
 from __future__ import annotations
 
 import csv

@@ -3,7 +3,7 @@
 The process layer (launching, killpg, flock) is POSIX-only and is checked on the node.
 """
 
-# pylint: disable=missing-function-docstring
+# pylint: disable=missing-function-docstring  # test names say what they check
 from __future__ import annotations
 
 import os

@@ -1,6 +1,6 @@
 """Test the grade-following probe end to end against the fake OpenAI-compatible server."""
 
-# pylint: disable=missing-function-docstring
+# pylint: disable=missing-function-docstring  # test names say what they check
 from __future__ import annotations
 
 import importlib.util

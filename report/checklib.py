@@ -329,7 +329,7 @@ def is_heading(ln: Line) -> bool:
 
 
 @dataclass
-class Ctx:  # pylint: disable=too-many-instance-attributes
+class Ctx:  # pylint: disable=too-many-instance-attributes  # shared state for every check
     """Everything the checks read, loaded once."""
 
     pdf_path: Path

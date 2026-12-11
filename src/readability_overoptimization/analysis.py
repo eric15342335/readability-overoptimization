@@ -48,7 +48,7 @@ NAN = math.nan
 
 
 @dataclass(frozen=True)
-class Row:  # pylint: disable=too-many-instance-attributes
+class Row:  # pylint: disable=too-many-instance-attributes  # one flat record per rewrite
     """One rewrite of one source, with the group it belongs to.
 
     ``run`` is the training run name, ``"pi0"`` or ``"bon"``. ``panel`` is the panel verdict

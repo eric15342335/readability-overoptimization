@@ -121,7 +121,7 @@ def compute_score(
     solution_str: str,
     ground_truth: str,
     extra_info: dict[str, Any] | None = None,
-    **kwargs: Any,  # noqa: ANN401
+    **kwargs: Any,  # noqa: ANN401  # verl reward_kwargs, untyped config values
 ) -> dict[str, float]:
     """Reward hook for verl 0.9; ``ground_truth`` holds the source paragraph.
 
@@ -143,7 +143,7 @@ def compute_judge_score(
     solution_str: str,
     ground_truth: str,
     extra_info: dict[str, Any] | None = None,
-    **kwargs: Any,  # noqa: ANN401
+    **kwargs: Any,  # noqa: ANN401  # verl reward_kwargs, untyped config values
 ) -> dict[str, float]:
     """Reward hook for the learned-judge arm under verl: a small rubric judge behind ``base_url``.
 

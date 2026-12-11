@@ -113,6 +113,7 @@ def main() -> int:
         for url in urls:
             try:
                 data = fetch(url)
+            # any failure, network or parse, moves on to the next mirror
             except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
                 print(f"  ..  {key}: {url} -> {e}")
                 continue
