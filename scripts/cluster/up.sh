@@ -12,7 +12,9 @@ set -euo pipefail
 HOST=${HOST:-root@ssh-gateway.invalid}
 PROFILE=${PROFILE:-configs/cluster/metax_c550.env}
 PAYLOAD_SRC=${PAYLOAD_SRC:-.scratch}
-TOOLKIT=${TOOLKIT:-/c/Users/<user>/Downloads/zju-connect-windows-amd64}
+# TOOLKIT (optional) names a toolkit checkout whose lib/ replaces the copy in scripts/cluster/toolkit.
+LIB=${TOOLKIT:+$TOOLKIT/lib}
+LIB=${LIB:-scripts/cluster/toolkit}
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 # One definition of WORK, read from the profile the instance will use.
@@ -29,10 +31,10 @@ echo "== repo -> $HOST:$WORK"
 git ls-files -coz --exclude-standard | tar --null -T - -czf - |
     "${remote[@]}" "mkdir -p '$WORK' && tar -C '$WORK' -xzf -"
 
-# server-packages.sh and ram_stage.py belong to the cluster toolkit; provision.sh needs both.
-[[ -f $TOOLKIT/lib/server-packages.sh && -f $TOOLKIT/lib/ram_stage.py ]] ||
-    { echo "no toolkit at $TOOLKIT/lib; set TOOLKIT" >&2; exit 1; }
-tar -C "$TOOLKIT/lib" -czf - server-packages.sh ram_stage.py |
+# server-packages.sh and ram_stage.py come from the cluster toolkit; provision.sh needs both.
+[[ -f $LIB/server-packages.sh && -f $LIB/ram_stage.py ]] ||
+    { echo "no server-packages.sh and ram_stage.py in $LIB" >&2; exit 1; }
+tar -C "$LIB" -czf - server-packages.sh ram_stage.py |
     "${remote[@]}" "mkdir -p '$WORK/toolkit' && tar -C '$WORK/toolkit' -xzf -"
 
 echo "== payload -> tenant drive (first instance only)"

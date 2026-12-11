@@ -68,8 +68,8 @@ build-backend = "uv_build"
 line-length = 100
 target-version = "py312"
 src = ["src", "scripts", "tests", "report"]
-# Vendored ACL LaTeX template; its test script is upstream code, not ours.
-extend-exclude = ["proposal/acl-style-files"]
+# Vendored ACL LaTeX template and cluster toolkit files: upstream code, kept byte for byte.
+extend-exclude = ["proposal/acl-style-files", "scripts/cluster/toolkit"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "PL", "PTH", "RET", "C4", "ANN", "D", "ARG", "BLE"]
