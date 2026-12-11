@@ -7,7 +7,8 @@ You are the owner and long-term maintainer of this repo, and the design is up to
 The state of the work lives in `.planning/2026-11-22-fkgl-overoptimization/`: read the
 "5-Question Reboot Check" table at the top of `progress.md` first, then `task_plan.md` and
 `findings.md`. Put scratch files (review prompts and reports, pulled data) in `.scratch/`, which git
-ignores.
+ignores. How to run each shell script, and why it works the way it does, is in `docs/cluster.md`;
+the script headers only give the usage and point there.
 
 The course project rules and grading rubric are at https://baojian.github.io/llm-26-fall/index.html#project
 (the proposal requirements and compute policy are in `docs/project-candidates.html` on the same
@@ -34,6 +35,7 @@ uv sync
 uv run pytest
 uv run ruff check src scripts tests report && uv run ruff format --check src scripts tests report
 uv run mypy && uv run pylint src scripts tests report && uv run pyscn check src scripts tests report
+uv run shellcheck -x scripts/*.sh scripts/cluster/*.sh && uv run shfmt -d -i 4 -ci -sr scripts/*.sh scripts/cluster/*.sh
 ```
 
 ## Never
@@ -66,9 +68,9 @@ which restores the conda and MACA paths; `ssh.ps1` does not, so start an ad-hoc 
 `pkill -f` on the instance matches the SSH command line itself, so a pattern like `pytest` kills the
 very shell that ran it. Anchor the pattern (`pkill -f "^python3 -m pytest"`).
 
-Start long jobs detached, or they die with the SSH session. The header comments of
-`scripts/cluster/sweep_queue.py` (training sweeps) and `scripts/cluster/eval_queue.sh` (checkpoint
-scoring) give their launch commands; one training run by hand looks like this:
+Start long jobs detached, or they die with the SSH session. The docstring of
+`scripts/cluster/sweep_queue.py` (training sweeps) and `docs/cluster.md` (checkpoint scoring and
+the other scripts) give their launch commands; one training run by hand looks like this:
 `cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/cluster/metax_c550.env 0 unbounded 1 > logs/arm.log 2>&1 < /dev/null &`.
 If the SSH call still does not return, end it on the PC; the detached job keeps running.
 
@@ -76,14 +78,15 @@ If the SSH call still does not return, end it on the PC; the detached job keeps 
 
 From Git Bash on the PC, run `PORT=<port> scripts/cluster/up.sh`. It copies this repository to the
 instance, seeds the tenant drive the first time, and then runs `scripts/cluster/provision.sh`
-there. Every step is safe to run again, and `FORCE=step1,step2` redoes the named steps.
-`provision.sh` installs this package with `--no-deps` (the image's own `datasets` and `fsspec`
-versions conflict), raises torchao to 0.18 because peft refuses the image's 0.9, installs the
-`verl-metax` plugin, patches the weight-sync socket name, links the embedder and the NLI model into
-the Hugging Face cache, and stages the policies in RAM. Do not repeat these steps by hand.
+there. Every step is safe to run again, and `FORCE=step1,step2` redoes the named steps. The steps
+of `provision.sh` (install without touching the vendor builds, raise torchao, install the
+`verl-metax` plugin, patch the weight-sync socket name, link the models into the Hugging Face cache,
+stage the policies in RAM) are listed in `docs/cluster.md#what-provisionsh-does`. Do not repeat
+these steps by hand.
 
-To update only the code later, run `up.sh` again, or run `PORT=<port> scripts/cluster/push.sh` and
-then `cd /root/readability && tar -xzf readability.tar.gz` on the instance.
+To update only the code later, run `up.sh` again, or run
+`PORT=<port> TOOLKIT=<toolkit folder> scripts/cluster/push.sh` and then
+`cd /root/readability && tar -xzf readability.tar.gz` on the instance.
 
 A policy staged in RAM lives only as long as its RAM holder, so never kill a RAM holder while anything
 trains or serves from it. RAM holders do not survive a restart of the instance. After a restart, run
@@ -120,7 +123,7 @@ verl passes new weights from the trainer to vLLM through a ZeroMQ socket named a
 and the first job of every fresh Ray cluster gets the same id. Without a fix, all training runs on a node
 share one socket path, and a training run can load another training run's weights without any error. The `zmq_tag`
 step of `provision.sh` and the `VERL_ZMQ_TAG` setting in `run_arm.sh` give each GPU its own path;
-the comment above `zmq_tag()` in `provision.sh` explains the patch. To check it on a running node,
+`docs/cluster.md#weight-sync-socket-patch` explains the patch. To check it on a running node,
 `ls /tmp/rl-colocate-zmq-*` during a weight sync should show one path per GPU.
 
 ## Relaunching a run does nothing if its checkpoints are still there
