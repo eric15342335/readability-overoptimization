@@ -3,6 +3,7 @@
 The process layer (launching, killpg, flock) is POSIX-only and is checked on the node.
 """
 
+# pylint: disable=missing-function-docstring
 from __future__ import annotations
 
 import os
@@ -136,15 +137,16 @@ def test_kill_group_kills_a_child_that_left_the_job_process_group() -> None:
     if sys.platform == "win32":  # lets mypy on Windows skip the POSIX-only calls below
         pytest.skip("POSIX only")
     child = "import os, time; os.setpgid(0, 0); time.sleep(60)"
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # pylint: disable=consider-using-with  # kill_group ends it
         ["bash", "-c", f"{sys.executable} -c '{child}' & wait"], start_new_session=True
     )
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
+        # pylint: disable-next=no-member  # os.getpgid is POSIX only
         moved = [p for p in sq.session_pids(proc.pid) if os.getpgid(p) != proc.pid]
         if moved:
             break
         time.sleep(0.1)
     assert moved, "the child never moved to a process group of its own"
     assert sq.kill_group(proc)
-    assert sq.session_pids(proc.pid) == []
+    assert not sq.session_pids(proc.pid)
