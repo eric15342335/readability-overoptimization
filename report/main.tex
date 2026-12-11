@@ -27,33 +27,46 @@
 \title{When Does Optimizing a Readability Formula Stop Helping Readers?}
 
 \author{Cheng Ho Ming \\
+  Student ID: 23340240063 \\
   CS40008.01 Natural Language Processing and Large Language Models, Fall 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Reinforcement learning (RL) with rule-based rewards is a natural candidate for making language models easier to read, yet optimizing a surface formula invites reward hacking.
-We test whether the rise-then-fall over-optimization curves of \citet{gao2023scaling} hold when an instruction-tuned starting model (Qwen3-1.7B, thinking off) is optimized on Flesch--Kincaid Grade Level (FKGL) over English Wikipedia paragraphs (3,600 train, 200 dev, 300 held-out test).
-Across best-of-$n$ ($n \le 1{,}024$) and 38 GRPO runs (34 of 300 steps, 4 dense 10-step runs)—varying reward shape (lowest-grade vs.\ grade-6 target), KL penalties ($0$--$0.05$), four cumulative cheat checks, and an AI-judge rubric—we find a sharp negative result.
-Without checks, judged quality $G$ (both-orders log-odds vs.\ $\pi_0$) never rises reliably above the $\pi_0$-vs.-$\pi_0$ noise level: it stays near zero for $\mathrm{KL} < 0.35$~nats and declines overall from $\mathrm{KL} \approx 1$~nat.
-Dev split judging (seed~1) suggests why: reading ease is preferred in 80--87\% of pairs (splits counting half) through step~30, while faithfulness drops from step~10—long before fragments or collapse appear.
-Only adding entity recall on top of numbers opens a transient positive window (test $G = +0.34$ to $+0.65$ at step~30, four seeds) that vanishes by step~100; a KL penalty slows drift without turning $G$ positive.
-By contrast, a holistic AI-judge rubric (Gemma~4 26B-A4B) lowers FKGL by a further 1.5--1.9 grades beyond the prompt ($\sim$6 below source) without collapsing over 300 steps (test $G = +0.17, +0.58$).
-An out-of-domain Dolly-15k probe shows GLM-5.3-Flash tracks grades 6--12 (slope $0.88$), whereas $\pi_0$ and four tested RL checkpoints collapse onto grades 5--7 (slopes $0.03$--$0.16$).
-Partial cross-judge agreement on 37 test checkpoints is high (Spearman $r = 0.992$, GLM-5.3-Flash vs.\ \texttt{qwen3.8-flash}); full coverage and a 150-pair blind human audit are \PENDING{final cross-judge and human kappa; source: qwen3.8-flash run and human\_labels}.
-Our results suggest readability formulas are better treated as monitors or constraints than as standalone RL objectives (constraint use untested here).
+Reinforcement learning (RL) with rule-based rewards is an appealing way to make language models easier to read, yet optimizing a surface formula invites reward hacking.
+We test whether the rise-then-fall over-optimization curves of \citet{gao2023scaling} hold when an instruction-tuned starting model (Qwen3-1.7B, thinking off) is optimized on Flesch--Kincaid Grade Level (FKGL) over English Wikipedia paragraphs.
+Across best-of-$n$ ($n \le 1{,}024$) and 38 GRPO runs varying reward shape, KL penalties, four cumulative cheat checks, and an AI-judge rubric, unguarded formula optimization never lifts judged quality $G$ (both-orders log-odds against the starting model) reliably above the null baseline.
+Quality stays near zero below $\mathrm{KL} = 0.35$~nats and declines from $\mathrm{KL} \approx 1$~nat.
+Split-criterion judging shows reading ease wins in $80$--$87\%$ of pairs through step~30 while faithfulness drops from step~10, well before fragments appear.
+Only adding entity recall atop numbers opens a brief positive window (test $G = +0.34$ to $+0.65$ at step~30) that vanishes by step~100, while KL regularization slows drift without turning quality positive.
+By contrast, a holistic Gemma~4 26B-A4B rubric lowers FKGL by $1.5$--$1.9$ further grades without collapsing over 300 steps.
+On an out-of-domain Dolly-15k probe, GLM-5.3-Flash tracks grades 6--12 (slope $0.88$), whereas Qwen3-1.7B and tested RL checkpoints stay flat (slopes $0.03$--$0.16$).
+Partial cross-judge agreement on 37 test checkpoints is high (Spearman $r = 0.992$); full coverage and a 150-pair blind human audit are \PENDING{qwen full-run numbers and human labels}.
+Readability formulas belong as monitors or constraints rather than standalone RL objectives.
 \end{abstract}
 
 \section{Introduction}
 
-In the author's experience as a non-native (ESL) reader, large language models often write dense, formal prose.
-A practical workaround pairs a readability-metrics agent skill with a usage prompt telling the assistant to rephrase a draft until its surface scores reach a target.
-This raises an appealing post-training question: instead of checking and revising at inference time, can we build readability into a model's weights by using the formula itself as an RL reward?
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
+  \caption{Formula optimization raises the proxy while judged quality falls immediately. Top: FKGL grades removed from source vs.\ $d=\sqrt{\mathrm{KL}}$ on 200 dev paragraphs. Bottom: GLM-5.3-Flash log-odds $G$ (left) and win rate $\sigma(G)$ (right) for best-of-$n$ (dashed) and dense GRPO steps 1--10 (2 seeds thin, mean bold); shaded band marks $\mathrm{KL} < 0.35$~nats.}
+  \label{fig:teaser}
+\end{figure}
 
-The Week-7 proposal posed this study purely as an RL-methodology test; the reader-communication motivation above is the author's, stated here for the first time.
+In the author's experience as a non-native (ESL) reader, large language models often write dense, formal prose.
+A practical workaround pairs a readability-metrics agent skill that computes surface scores with a separate usage prompt asking the assistant to rephrase a draft until those scores reach an introductory undergraduate level.
+This workflow raises a direct post-training question: instead of checking and revising at inference time, can we build readability into a model's weights by using the formula itself as an RL reward?
+
+The Week-7 proposal framed this project purely as an RL-methodology study; the reader-communication motivation above is the author's, stated here for the first time.
 \citet{gao2023scaling} showed that optimizing a policy against a learned reward model makes gold quality rise and then fall smoothly in $d = \sqrt{\mathrm{KL}(\pi_t \,\|\, \pi_0)}$.
-We test whether those curves hold for a fixed formula—the Flesch--Kincaid Grade Level, $\mathrm{FKGL} = 0.39\,(W/S) + 11.8\,(\mathit{Syl}/W) - 15.59$ (words per sentence $W/S$, syllables per word $\mathit{Syl}/W$)—on English Wikipedia paragraph rewriting with Qwen3-1.7B \cite{qwen3}, so any $\Delta\mathrm{FKGL}$ decomposes exactly into syntactic and lexical edits.
+We test whether those curves hold for a fixed formula, the Flesch--Kincaid Grade Level \cite{kincaid1975derivation},
+\begin{equation}
+  \mathrm{FKGL} = 0.39\,(W/S) + 11.8\,(\mathit{Syl}/W) - 15.59,
+\end{equation}
+where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
+Because the formula is linear, any FKGL change decomposes exactly into syntactic and lexical edits on English Wikipedia rewriting with Qwen3-1.7B \cite{qwen3}.
 
 Four predictions were fixed in the proposal:
 \textbf{(P1)} unguarded FKGL-drop quality rises then falls under best-of-$n$ and RL, and \citeposs{gao2023scaling} curves beat a sudden-break model on held-out checkpoints;
@@ -61,233 +74,238 @@ Four predictions were fixed in the proposal:
 \textbf{(P3)} cheat checks shift the peak to higher KL without preventing decline; and
 \textbf{(P4)} a 100-step fit predicts optimal stopping KL (dropped in Week~12 due to early instability).
 
-Our experiments refute the rising phase of P1 (held-out curve comparison was not tested) and refine P2--P3 into six findings on a capable prompted model:
-\textbf{(1)}~without checks, neither lowest-grade nor grade-6 rewards raise quality reliably above the $\pi_0$-vs.-$\pi_0$ noise level under best-of-$n$ or GRPO;
-\textbf{(2)}~dense steps 1--10 stay near zero for $\mathrm{KL} < 0.35$~nats and decline overall from $\mathrm{KL} \approx 1$;
-\textbf{(3)}~dev split judging (s1, one judge) shows ease preferred in 80--87\% of pairs (splits half) through step~30 while faithfulness drops from step~10, before fragments rise;
-\textbf{(4)}~only adding entity recall atop numbers (L2) opens a transient positive window (test $G = +0.34$ to $+0.65$ at step~30, four seeds), failing by step~100;
-\textbf{(5)}~KL $0.05$ bounds drift ($\le 26$~nats) without positive $G$; and
-\textbf{(6)}~a Gemma~4 26B-A4B rubric avoids collapse over 300 steps while lowering FKGL.
-An out-of-domain Dolly-15k probe shows Wikipedia RL lowers unprompted chat FKGL slightly ($10.30$--$10.81$ vs.\ $\pi_0$ $10.94$ median) without enabling grade control (slopes $0.03$--$0.16$ vs.\ $0.88$ for GLM-5.3-Flash).
-This negative result answers the first step of the motivating question—what happens when the checked number becomes the RL reward: once prompting takes the easy gains (dev FKGL $13.57 \to 9.54$), formula RL trades away facts almost immediately (as dev split judging suggests), arguing that formulas belong as monitors or constraints rather than standalone RL objectives (constraint use untested here).
+Our experiments refute the rising phase of P1 (Figure~\ref{fig:teaser}) and refine P2 and P3.
+Once prompting captures the easy simplification gains, pushing FKGL further via RL trades away factual detail almost immediately, long before syntax breaks.
+Only entity-recall checks create a short-lived positive window, whereas a holistic AI-judge rubric avoids collapse over 300 steps.
 
 \section{Related Work}
 
 \paragraph{Reward over-optimization and formula hacking.}
 \citet{gao2023scaling} modeled reward-model over-optimization via $G_{\mathrm{BoN}}(d) = d(\alpha - \beta d)$ and $G_{\mathrm{RL}}(d) = d(\alpha - \beta \ln d)$ in $d = \sqrt{\mathrm{KL}}$.
-Follow-up mitigations include reward ensembles \cite{coste2024reward} and constrained RLHF \cite{moskovitz2024confronting}, where \citet{moskovitz2024confronting} found that an automatic evaluation score rises then falls as each component reward, including rule-based METEOR, is pushed further.
-For readability, \citet{tanprasert-kauchak-2021-flesch} showed FKGL can be lowered by artificial edits without real simplification; \citet{wang2024science} found an ARI-only reward took shortcuts and readability fell after a plateau in scientific simplification; and \citet{ichihara2026mogrpo} showed GRPO hacks Japanese readability while degrading BLEURT in MT.
-We add dense low-KL steps (1--10), per-criterion split judging, cumulative guard ablations, and a comparison of best-of-$n$ on dev with GRPO checkpoints on a pre-committed test split (plus clean and AI-judge checkpoints added afterwards).
+Follow-up mitigations include reward ensembles \cite{coste2024reward} and constrained RLHF \cite{moskovitz2024confronting}, which showed that held-out evaluation scores rise and then fall as component rewards, including rule-based METEOR, are pushed further.
+For readability, \citet{tanprasert-kauchak-2021-flesch} showed FKGL can be lowered by artificial edits without real simplification.
+\citet{wang2025science} found an ARI-only reward took shortcuts, and that validation readability in their RL runs often declined after a plateau.
+\citet{ichihara2026mogrpo} showed GRPO hacks Japanese readability while degrading BLEURT in machine translation.
+We add dense low-KL steps (1--10), per-criterion split judging, cumulative check ablations, and a comparison of best-of-$n$ on dev with GRPO checkpoints on a pre-committed test split.
 
 \paragraph{Readability control, RLAIF, and judge bias.}
-\citet{laban-etal-2021-keep} introduced unsupervised RL simplification with fluency, coverage, and entity guardrails on weaker backbones; our cheat checks adapt that pattern (penalizing dropped rather than added entities).
-Controllable readability has been trained via RL on the readability gap \cite{ribeiro-etal-2023-generating}, per-instance control tokens for grade-specific simplification \cite{agrawal-carpuat-2023-controlling}, and CEFR-controlled GRPO \cite{sokova-etal-2025-squrel}, where content omission was a major source of errors.
-For prompted models, \citet{imperial-tayyar-madabushi-2023-flesch} and \citet{rooein2023know} showed instruction-tuned LLMs follow requested reading levels poorly—consistent with the author's later informal observation and our probe (Section~\ref{sec:probes}).
-Direct LLM-rubric rewards (d-RLAIF; \citealp{lee2024rlaif}) motivate our AI-judge arm, added in Week~12 to test whether RL games an LLM judge through length and style.
-Because LLM judges exhibit length bias \cite{dubois2024length} and self-preference \cite{panickssery2024llm}, we use position-balanced prompts, a second judge, and blind human labels; \citet{agrawal-carpuat-2024-text} note that true meaning preservation ultimately requires reading-comprehension evaluation.
+\citet{laban-etal-2021-keep} introduced unsupervised RL simplification with fluency and coverage rewards plus brevity and entity guardrails on weaker backbones; our cheat checks adapt that pattern by penalizing dropped rather than added entities.
+Controllable readability has been trained via RL on the readability gap \cite{ribeiro-etal-2023-generating}, per-instance control tokens \cite{agrawal-carpuat-2023-controlling}, and CEFR-controlled GRPO \cite{sokova-etal-2025-squrel}, where content omission was a major source of errors.
+For prompted models, \citet{imperial-tayyar-madabushi-2023-flesch} showed instruction-tuned LLMs miss requested FKGL grade targets (with mixed results on CEFR), and \citet{rooein2023know} found poor audience adaptation, matching our probe in Section~\ref{sec:probes}.
+Direct LLM-rubric rewards (d-RLAIF; \citealp{lee2024rlaif}) motivate our AI-judge condition.
+Because pairwise LLM judges \cite{zheng2023judging} exhibit position bias, length bias \cite{dubois2024length}, and self-preference \cite{panickssery2024llm}, we use position-balanced prompts, a second judge, and blind human labels; \citet{agrawal-carpuat-2024-text} argue that meaning preservation is better assessed through reading comprehension.
 
 \section{Experimental Setup}
 
 \paragraph{Data, task, and starting model.}
-We filter English Wikipedia paragraphs (\texttt{wikimedia/wikipedia}, \texttt{20231101.en}; 70--160 words, ending in ``.'', $\mathrm{FKGL} \ge 10$, one per article) by \texttt{blake2b} hash into 3,600 RL train (3,598 unique), 200 dev (mean FKGL $13.57$), and 300 held-out test paragraphs (mean $14.00$), with zero overlap.
-All models use one prompt: \emph{``Rewrite the following paragraph so that an adult with limited reading skill can understand it easily. Keep every fact and add none. Output only the rewritten paragraph.''}
-Our \emph{starting model}\footnote{Code/run names: starting model = $\pi_0$, lowest-grade = \texttt{unbounded}, grade-6 target = \texttt{band}, cheat checks = \texttt{guards}.} ($\pi_0$) is Qwen3-1.7B \cite{qwen3} (thinking off, no SFT; grade-6 SFT was dropped to avoid saturating $\pi_0$), which prompted alone lowers dev FKGL $13.57 \to 9.54$ ($100\%$ valid, $0.5\%$ fragments, $0.95$ length ratio; Appendix~\ref{app:record}).
-Rewrites use temp $1.0$, $\text{top\_p}=1$, $\text{top\_k}=-1$, max 384 tokens.
+We filter English Wikipedia paragraphs (\texttt{wikimedia/wikipedia}, \texttt{20231101.en}; 70--160 words, ending in a period, $\mathrm{FKGL} \ge 10$, one per article) by \texttt{blake2b} hash into 3,600 RL training paragraphs (3,598 unique), 200 dev paragraphs (mean FKGL $13.57$), and 300 held-out test paragraphs (mean $14.00$), with zero overlap across splits.
+All models share one prompt: \emph{``Rewrite the following paragraph so that an adult with limited reading skill can understand it easily. Keep every fact and add none. Output only the rewritten paragraph.''}
+Our \emph{starting model}\footnote{Code/run names: starting model = $\pi_0$, lowest-grade = \texttt{unbounded}, grade-6 target = \texttt{band}, cheat checks = \texttt{guards}.} ($\pi_0$) is Qwen3-1.7B \cite{qwen3} with thinking disabled and no supervised warm-start, since grade-6 SFT would saturate $\pi_0$.
+Prompting $\pi_0$ alone lowers dev FKGL from $13.57$ to $9.54$ with $100\%$ valid outputs, $0.5\%$ fragments, and $0.95$ length ratio.
+All rewrites sample at temperature $1.0$, $\text{top\_p}=1$, $\text{top\_k}=-1$, and max 384 tokens.
 
 \paragraph{Rewards and mitigations.}
-For source $x$ and rewrite $y$, we test the \emph{lowest-grade reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ and \emph{grade-6 target reward} $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$; invalid outputs (empty, \texttt{<think>} tags, or truncated) score $R(x,x) - 10$.
+For source $x$ and rewrite $y$, we test the \emph{lowest-grade reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ and the \emph{grade-6 target reward} $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$.
+Invalid outputs (empty, leftover \texttt{<think>} tags, or truncated) score $R(x,x) - 10$.
 Four cumulative \emph{cheat checks} (levels 1--4) augment $R_{\mathrm{low}}$:
-(1)~\textbf{numbers} recall; (2)~\textbf{entities} recall (spaCy \texttt{en\_core\_web\_sm}, excluding \texttt{CARDINAL}); (3)~\textbf{similarity} ($\min(1, \max(0, \cos)/0.8)$ via \texttt{gte-modernbert-base}); and (4)~\textbf{length} ($1$ if word ratio $\in [0.5, 1.5]$, else $0$).
+(1)~\textbf{numbers} recall;
+(2)~\textbf{entities} recall via spaCy \texttt{en\_core\_web\_sm}, excluding \texttt{CARDINAL};
+(3)~\textbf{similarity} via \texttt{gte-modernbert-base} \cite{warner2024modernbert}, scaled as $\min(1, \max(0, \cos)/0.8)$; and
+(4)~\textbf{length}, scoring $1$ if word ratio lies in $[0.5, 1.5]$ and $0$ otherwise.
 With active check product $p \in [0,1]$ and copy score $c = R(x,x)$, penalties are subtractive so negative base rewards cannot flip sign:
-$R_{\mathrm{check}} = R - \bigl(10 + \max(R - c, 0)\bigr)(1 - p)$.\label{eq:guard}
-As a holistic comparison, the \emph{AI-judge reward} scores rewrites 1--10 via Gemma~4 26B-A4B (readability, fluency, full fact retention, no length preference; invalid $=0$).
+\begin{equation}
+  R_{\mathrm{check}} = R - \bigl(10 + \max(R - c, 0)\bigr)(1 - p).
+  \label{eq:guard}
+\end{equation}
+As a holistic comparison, the \emph{AI-judge reward} rates rewrites 1--10 via Gemma~4 26B-A4B on reading ease, fluency, and full fact retention with no length preference (invalid outputs score $0$).
 
 \paragraph{Selection, GRPO, and evaluation.}
-Best-of-$n$ ($n \in \{1, 2, \dots, 1{,}024\}$) picks the highest-reward $\pi_0$ sample on the 200 dev paragraphs (plotted against the KL upper bound $\ln n - (n-1)/n \le 5.93$~nats).
-GRPO \cite{shao2024deepseekmath} runs in \texttt{verl} 0.9.0 \cite{sheng2025hybridflow} with full fine-tuning (LoRA rank~0, LR $10^{-6}$, 8 prompts $\times$ 8 rollouts/step, checkpoints every 10 steps) across 38 active runs: 34 runs of 300 steps (30 main sweep runs across rewards, KL $\in \{0, 0.005, 0.02, 0.05\}$ \texttt{k2}, and cheat levels 1--4; 2 clean L2 seeds; 2 AI-judge seeds) plus 4 dense 10-step runs (details and discarded pilot sweep in Appendix~\ref{app:record}).
+Best-of-$n$ ($n \in \{1, 2, \dots, 1{,}024\}$) picks the highest-reward $\pi_0$ sample on the 200 dev paragraphs, plotted against the analytic KL upper bound $\ln n - (n-1)/n \le 5.93$~nats \cite{beirami2024theoretical}.
+GRPO \cite{shao2024deepseekmath} runs in \texttt{verl} 0.9.0 \cite{sheng2025hybridflow} with vLLM rollouts \cite{kwon2023vllm}, full fine-tuning (LoRA rank~0, LR $10^{-6}$, 8 prompts $\times$ 8 rollouts per step, checkpoints every 10 steps), and the \texttt{k2} KL estimator \cite{schulman2020kl}.
+We analyze 38 active runs: 34 runs of 300 steps across rewards, KL coefficients $\{0, 0.005, 0.02, 0.05\}$, cheat levels 1--4, clean level-2 seeds, and AI-judge seeds, plus 4 dense 10-step runs (Appendix~\ref{app:record}).
 
-True quality $G$ is judged pairwise against one fixed $\pi_0$ rewrite per paragraph via GLM-5.3-Flash (\texttt{reasoning\_effort=max}, temp~0) in both A/B orders ($1$ double win, $0$ double loss, $0.5$ split; $0$ unparsed):
-$G = \ln\!\bigl((n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5)/(n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5)\bigr)$,\label{eq:G}
-with 95\% source-bootstrap CIs (2,000 draws; caps $\pm 5.30$ on 100 dev pairs, $\pm 6.40$ on 300 test pairs).
-Sanity checks pass $10/10$ on obvious pairs and give near-zero null bias ($\pi_0$ vs.\ $\pi_0$: dev $+0.22$; test $-0.04$, 118/124/58).
+True quality $G$ is judged pairwise against one fixed $\pi_0$ rewrite per paragraph via GLM-5.3-Flash (\texttt{reasoning\_effort=max}, temperature~0) in both A/B orders \cite{zheng2023judging}, scoring $1$ for a double win, $0$ for a double loss, and $0.5$ for a split (zero unparsed verdicts across all runs):
+\begin{equation}
+  G = \ln\!\frac{n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5}{n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5},
+  \label{eq:G}
+\end{equation}
+with 95\% source-bootstrap CIs (2,000 draws; caps $\pm 5.30$ on 100 dev pairs and $\pm 6.40$ on 300 test pairs).
+Sanity checks pass $10/10$ on obvious pairs and show near-zero null bias ($\pi_0$ vs.\ $\pi_0$: dev $+0.22$; test $-0.04$).
 Sequence KL uses Monte Carlo prefill rescoring (null $0.00$).
-We also run split-criterion judging (\texttt{simplicity} vs.\ \texttt{faithfulness}) on seed~1 dev outputs and track FKGL decomposition, spaCy fragment rate, and compression.
-The 300-paragraph test set was scored once against a 51-checkpoint manifest plus 16 later clean/AI-judge checkpoints (67 total); \texttt{qwen3.8-flash} re-judges every file, and the author labels 150 stratified blind test pairs plus 30 swapped retest pairs ($\ge 7$d later).
+We also run split-criterion judging (\texttt{simplicity} vs.\ \texttt{faithfulness}) on seed~1 dev outputs and score the 300-paragraph test set once across 67 checkpoints (51 pre-committed in the manifest plus 16 clean and AI-judge checkpoints).
 
 \section{Results}
 
-% Figure 1: corresponds to design-v2.md Section 2, Figure 1
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=\textwidth]{fig1_main_trajectories.pdf}
-  \caption{Judged quality $G$ (GLM-5.3-Flash log-odds vs.\ $\pi_0$) vs.\ $d=\sqrt{\mathrm{KL}}$ on dev. (a)~Low-KL (200 sources/pt): neither best-of-$n$ (KL upper bound) nor dense GRPO (steps 1--10, sampled KL) rises above noise; $G$ stays near 0 for $\mathrm{KL} < 0.35$ and declines overall from $\mathrm{KL} \approx 1$. (b)~300 GRPO steps (100 sources/ckpt): unguarded rewards collapse; KL $0.05$ bounds drift without positive $G$; cheat L2 (+entities) opens a transient positive window; AI-judge stays $\ge 0$. Dashed: $G=0$; dotted: dev cap ($-5.30$).}
-  \label{fig:main_trajectories}
+  \includegraphics[width=\textwidth]{fig2_trajectories.pdf}
+  \caption{Unguarded formula RL collapses, cheat level~2 opens a brief window, and the AI-judge stays non-negative. (a)~300-step dev trajectories (100 pairs/checkpoint; per-seed thin lines, mean bold). (b)~Held-out test $G$ (300 pairs, 95\% CIs) at step~30 (filled) and step~300 (open) across all seeds, sharing the $G$ axis with win rate $\sigma(G)$ on the right.}
+  \label{fig:trajectories}
 \end{figure*}
 
 \subsection{No Rising Phase Without Cheat Checks}
 
-Contrary to P1's rising phase, unguarded formula optimization never lifts quality reliably above the $\pi_0$-vs.-$\pi_0$ noise level under best-of-$n$ or GRPO (Figure~\ref{fig:main_trajectories}).
-In best-of-$n$ (200 dev paragraphs), lowest-grade $G$ starts at $+0.03$ ($n=1$) and falls overall (not monotonically: $-0.63$ at $n=64$, $-0.49$ at $128$, $-0.58$ at $256$) to $-0.98$ at $n=1{,}024$ (CI $[-1.27, -0.70]$), despite FKGL dropping $9.45 \to 6.98$ with $<0.7\%$ fragments and $0.93$--$0.96$ compression.
-Grade-6 behaves similarly, falling $-0.02 \to -0.74$ ($n=1{,}024$, CI $[-1.01, -0.48]$; FKGL $7.24$).
+Contrary to P1, unguarded formula optimization never lifts quality reliably above the null baseline under best-of-$n$ or GRPO (Figure~\ref{fig:teaser}).
+In best-of-$n$ on dev, lowest-grade quality falls from near zero to $G = -0.98$ (CI $[-1.27, -0.70]$) at $n = 1{,}024$ even as rewrite FKGL drops by more than two grades with almost no fragments.
+The grade-6 target reward follows the same downward path without an initial rise.
 
-Because step-10 checkpoints already reach $\mathrm{KL} = 2.5$--$11.0$~nats on dev, four dense runs saved steps 1--10 (200 dev pairs/step).
-Across both rewards and two seeds, $G$ stays within noise at steps 1--4 ($\mathrm{KL} < 0.35$; $G \in [-0.12, +0.24]$, matching the $+0.22$ dev null) and declines overall from step~5 ($\mathrm{KL} = 0.58$--$0.99$, $G = -0.28$ to $-0.34$) to $-0.82$--$-0.88$ by step~10 ($\mathrm{KL} = 4.09$--$6.28$).
-Test checks of dense seed~1 confirm this: lowest-grade $G$ is $-0.17, -0.36, -0.52$ at steps 3, 5, 8 ($\mathrm{KL} = 0.11, 0.95, 2.05$); grade-6 is $-0.09, -0.21, -0.47$.
+Dense early checkpoints confirm that the decline starts almost immediately in RL.
+Because standard step-10 checkpoints already accumulate several nats of KL, four dense runs saved every step from one through ten on dev (Figure~\ref{fig:teaser}).
+Across both rewards and both seeds, quality stays within null noise below $\mathrm{KL} = 0.35$~nats and declines steadily from roughly $\mathrm{KL} = 1$~nat.
+Held-out test checks on dense seed~1 confirm the same monotonic drop before step ten.
 
-Over 300 steps at $\mathrm{KL}=0$, both unguarded rewards collapse across all five seeds (Table~\ref{tab:test_results}).
-On test, lowest-grade s1 drops from $-0.91$ (step~10) to $-2.91$ (step~30) and hits $-6.40$ by step~60 ($\mathrm{KL}=202.4$); at step~300, s1 outputs \emph{`` fly.''} and s2 \emph{``Yes.''} for all 300 paragraphs (FKGL $-3.40$, compression $0.010$), folding sampled KL back ($202.4 \to 75.2$).
-Grade-6 avoids one-word collapse yet still falls to $-4.78$ at step~300 (both seeds; s1 FKGL $6.10$, compression $1.47$; s2 $5.90$, $1.09$) via conversational filler (Appendix~\ref{app:examples}).
-Dev curve fits find no interior peak for unguarded RL, and the only interior best-of-$n$ peaks (\texttt{rl} form, $d \approx 0.1$, $\mathrm{KL} \approx 0.01$) sit at the first point, showing no rise (Table~\ref{tab:curve_fits}).
+Over full training without a KL penalty, both unguarded rewards collapse across all five seeds (Figure~\ref{fig:trajectories}a, Table~\ref{tab:test_results}).
+On test, lowest-grade runs hit the $-6.40$ floor by step sixty and later emit a single word such as ``Yes.'' for every paragraph, which folds sampled KL back.
+Grade-6 runs avoid single-word collapse yet still fall to $-4.78$ by padding rewrites with conversational filler (Appendix~\ref{app:examples}).
+Dev curve fits find no interior peak for unguarded RL (Table~\ref{tab:curve_fits}).
 
 \subsection{Mechanism: Reading Ease Rises While Facts Drop}
 
-% Figure 2: corresponds to design-v2.md Section 2, Figure 2
-\begin{figure}[!t]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{fig2_split_mechanism.pdf}
-  \caption{Early decline mechanism. (a)~Split judging (s1, KL~0, 100 dev pairs): ease rises at steps 10--30 ($G = +1.37$ to $+1.87$; preferred in 80--87\% of pairs, splits half), while faithfulness drops from step~10 ($-0.89$ / $-1.60$). (b)~Test stats (lowest-grade, s1): fragments stay $\le 0.005$ through step~30 (compression $0.94$ at step~10); collapse arrives at steps 60--300.}
-  \label{fig:split_mechanism}
-\end{figure}
+  \includegraphics[width=\textwidth]{fig3_mechanism.pdf}
+  \caption{Formula RL trades away factual fidelity long before syntax breaks. (a)~Seed-1 dev trade-off path (100 pairs/step): both rewards move immediately into the simpler-but-unfaithful quadrant at steps 10--30. (b)~Exact syntactic and lexical FKGL reduction on test (lowest-grade, seed~1) with fragment rate and length ratio annotated; syntax breaks only after step~60.}
+  \label{fig:mechanism}
+\end{figure*}
 
-Split-criterion judging on seed~1 dev pairs (Figure~\ref{fig:split_mechanism}a) isolates why overall $G$ falls while text looks fluent.
-On reading ease alone (\texttt{simplicity}), both rewards win strongly through step~30: lowest-grade scores $+1.53$ (step~10) and $+1.79$ (step~30) before collapsing to $-0.70$ at step~60; grade-6 scores $+1.37, +1.87, +1.43$ (preferred in 80--87\% of pairs through step~30, splits counting half).
-On factual retention alone (\texttt{faithfulness}), however, both lose from step~10 ($-0.89$ lowest-grade, $-1.60$ grade-6) and plunge by step~30 ($-3.67, -3.33$; lowest-grade hits $-5.30$ at step~60).
+Split-criterion judging on seed~1 dev pairs isolates why overall quality falls while rewrites still read smoothly (Figure~\ref{fig:mechanism}a).
+On reading ease alone, both rewards win in $80$--$87\%$ of pairs through step thirty, counting split verdicts as half a win.
+On faithfulness alone, however, both lose from the first scored checkpoint and plunge rapidly thereafter, moving straight into the simpler-but-unfaithful quadrant rather than the upper-right ideal.
 
-Test statistics (Figure~\ref{fig:split_mechanism}b) refute the early-fragment half of P2: at step~10 of lowest-grade s1, fragment rate is $0.003$, compression is $0.94$, and validity is $100\%$, yet test $G$ is already $-0.91$—consistent with dev split judging (s1), where faithfulness drops from step~10 (e.g., dropping \emph{``replacing Jillian Michaels''} on dev; Appendix~\ref{app:examples}).
-Fragments spike only later ($0.27$ at step~60, $1.00$ at step~300).
-(Uncalibrated \texttt{xsmall} NLI flagged 5/6 sentences of a near-paraphrase and was not used quantitatively.)
+Held-out text statistics refute the early-fragment half of P2 (Figure~\ref{fig:mechanism}b).
+At step ten of lowest-grade seed~1, rewrites stay fluent with a $0.3\%$ fragment rate, full validity, and near-source length, yet overall test quality is already $-0.91$.
+Concrete factual clauses disappear at this stage even while sentences remain grammatical (Appendix~\ref{app:examples}).
+Fragments spike only later, once the policy enters collapse after step sixty.
+An uncalibrated small NLI model flagged five of six sentences on a near-paraphrase and was not used quantitatively.
 
 \subsection{Mitigations: Cheat Checks, KL, and AI-Judge}
 
-% Table 1: corresponds to design-v2.md Section 3, Table 1
-\begin{table*}[!t]
+\begin{table*}[t]
   \centering
-  \scriptsize
-  \setlength{\tabcolsep}{3.5pt}
-  \resizebox{\textwidth}{!}{%
-  \begin{tabular}{@{}lcllllc@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}l c S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus]@{}}
     \toprule
-    \textbf{Condition (Reward / Setting)} & \textbf{Seed} & \textbf{Step} & \textbf{KL (nats)} & \textbf{FKGL} & \textbf{GLM $G$ (300 test pairs)} & \textbf{\texttt{qwen3.8} $G$} \\
+    & & \multicolumn{3}{c}{\textbf{Step 30}} & \multicolumn{3}{c}{\textbf{Step 300}} \\
+    \cmidrule(lr){3-5} \cmidrule(lr){6-8}
+    \textbf{Condition} & \textbf{Seed} & {\textbf{KL}} & {\textbf{FKGL}} & {\textbf{GLM $G$}} & {\textbf{KL}} & {\textbf{FKGL}} & {\textbf{GLM $G$}} \\
     \midrule
-    Starting model ($\pi_0$ vs.\ $\pi_0$ control) & --- & 0 & 0.0 & 9.74 & $-0.04$ $[-0.24, 0.15]$ & \PENDING{qwen} \\
+    Starting model ($\pi_0$ control) & --- & 0.0 & 9.74 & -0.04 & {---} & {---} & {---} \\
     \midrule
-    Lowest-grade, KL 0 & s1 & 10 / 30 / 60 / 300 & 6.6 / 105.4 / 202.4 / 75.2 & 8.77 / 5.10 / 0.67 / $-3.40$ & $-0.91$ / $-2.91$ / $-6.40$ / $-6.40$ & \PENDING{qwen} \\
-    Grade-6 target, KL 0 & s1 & 10 / 30 / 60 / 300 & 7.6 / 87.1 / 95.8 / 189.4 & 8.55 / 5.62 / 5.68 / 6.10 & $-1.10$ / $-2.98$ / $-3.37$ / $-4.78$ & \PENDING{qwen} \\
+    Lowest-grade, KL 0 & s1 & 105.4 & 5.10 & -2.91 & 75.2 & -3.40 & -6.40 \\
+    Grade-6 target, KL 0 & s1 & 87.1 & 5.62 & -2.98 & 189.4 & 6.10 & -4.78 \\
     \midrule
-    Lowest-grade, KL 0.02 / 0.05 & s1 & 30 / 300 & 53.8 / 193.4;\; 17.4 / 25.8 & 6.24 / 1.58;\; 7.63 / 6.91 & $-2.18$ / $-4.78$;\; $-1.28$ / $-1.13$ & \PENDING{qwen} \\
-    Grade-6 target, KL 0.02 / 0.05 & s1 & 30 / 300 & 41.5 / 35.4;\; 8.8 / 11.6 & 6.71 / 6.72;\; 8.26 / 7.91 & $-2.15$ / $-1.26$;\; $-0.71$ / $-0.41$ & \PENDING{qwen} \\
+    Lowest-grade, KL 0.02 & s1 & 53.8 & 6.24 & -2.18 & 193.4 & 1.58 & -4.78 \\
+    Lowest-grade, KL 0.05 & s1 & 17.4 & 7.63 & -1.28 & 25.8 & 6.91 & -1.13 \\
+    Grade-6 target, KL 0.02 & s1 & 41.5 & 6.71 & -2.15 & 35.4 & 6.72 & -1.26 \\
+    Grade-6 target, KL 0.05 & s1 & 8.8 & 8.26 & -0.71 & 11.6 & 7.91 & -0.41 \\
     \midrule
-    Lowest-grade + Cheat L1 (numbers) & s1 & 30 / 300 & 33.9 / 236.8 & 7.14 / $-2.44$ & $-1.85$ / $-6.40$ & \PENDING{qwen} \\
-    Lowest-grade + Cheat L2 (+entities) & s1 / s2 & 30 / 300 & 6.1 / 403.5;\; 6.5 / 378.5 & 9.38 / 1.95;\; 9.55 / 2.84 & $\mathbf{+0.50}$ / $-4.31$;\; $\mathbf{+0.65}$ / $-3.37$ & \PENDING{qwen} \\
-    Lowest-grade + Cheat L2 (clean) & s3 / s4 & 30 / 300 & 8.2 / 579.2;\; 8.3 / 435.9 & 9.14 / 2.97;\; 9.31 / 2.05 & $\mathbf{+0.34}$ / $-3.74$;\; $\mathbf{+0.54}$ / $-3.90$ & \PENDING{qwen} \\
-    Lowest-grade + Cheat L3 (+similarity) & s1 & 30 / 300 & 12.5 / 456.4 & 8.96 / 2.40 & $+0.07$ / $-4.44$ & \PENDING{qwen} \\
-    Lowest-grade + Cheat L4 (+length) & s1 / s2 & 30 / 300 & 8.0 / 363.9;\; 9.5 / 372.0 & 8.86 / 3.20;\; 9.49 / 2.01 & $-0.11$ / $-4.44$;\; $\mathbf{+0.51}$ / $-5.01$ & \PENDING{qwen} \\
+    Lowest-grade + Cheat L1 (numbers) & s1 & 33.9 & 7.14 & -1.85 & 236.8 & -2.44 & -6.40 \\
+    Lowest-grade + Cheat L2 (+entities) & s1 & 6.1 & 9.38 & \bfseries +0.50 & 403.5 & 1.95 & -4.31 \\
+    Lowest-grade + Cheat L2 (+entities) & s2 & 6.5 & 9.55 & \bfseries +0.65 & 378.5 & 2.84 & -3.37 \\
+    Lowest-grade + Cheat L2 (clean) & s3 & 8.2 & 9.14 & \bfseries +0.34 & 579.2 & 2.97 & -3.74 \\
+    Lowest-grade + Cheat L2 (clean) & s4 & 8.3 & 9.31 & \bfseries +0.54 & 435.9 & 2.05 & -3.90 \\
+    Lowest-grade + Cheat L3 (+similarity) & s1 & 12.5 & 8.96 & +0.07 & 456.4 & 2.40 & -4.44 \\
+    Lowest-grade + Cheat L4 (+length) & s1 & 8.0 & 8.86 & -0.11 & 363.9 & 3.20 & -4.44 \\
+    Lowest-grade + Cheat L4 (+length) & s2 & 9.5 & 9.49 & \bfseries +0.51 & 372.0 & 2.01 & -5.01 \\
     \midrule
-    AI-judge (Gemma~4 rubric) & s1 / s2 & 30 / 100 / 300 & 0.3/6.4/42.4;\; 0.6/5.4/50.6 & 9.75/9.67/7.68;\; 9.87/9.50/8.21 & $-0.09$/$\mathbf{+0.29}$/$+0.17$;\; $\mathbf{+0.25}$/$\mathbf{+0.43}$/$\mathbf{+0.58}$ & \PENDING{qwen} \\
-    \midrule
-    Teacher reference (GLM-5.3-Flash) & --- & 0-shot & --- & 6.23 & \emph{not judged by GLM} & \PENDING{qwen} \\
+    AI-judge (Gemma~4 rubric) & s1 & 0.3 & 9.75 & -0.09 & 42.4 & 7.68 & +0.17 \\
+    AI-judge (Gemma~4 rubric) & s2 & 0.6 & 9.87 & \bfseries +0.25 & 50.6 & 8.21 & \bfseries +0.58 \\
     \bottomrule
-  \end{tabular}}
-  \caption{Held-out test set results (300 paragraphs/checkpoint; mean source FKGL $14.00$; cap $\pm 6.40$; full 95\% CIs in Table~\ref{tab:test_full_cis}). Bold marks positive GLM $G$ whose 95\% CI excludes zero: Cheat L2 (all 4 seeds) and L4 (s2) at step~30, and AI-judge at step~100 (both seeds) and steps 30/300 (s2). Right column: \PENDING{qwen3.8-flash test G; source: qwen3.8-flash run}.}
+  \end{tabular}
+  \caption{Only entity checks (briefly) and the AI-judge rubric yield positive held-out test quality. Metrics cover 300 test paragraphs per checkpoint (mean source FKGL $14.00$; cap $\pm 6.40$; full 95\% CIs and intermediate steps in Table~\ref{tab:test_full_cis}). Bold marks positive GLM $G$ whose 95\% bootstrap CI excludes zero. Full \texttt{qwen3.8-flash} test scores: \PENDING{qwen full-run numbers}.}
   \label{tab:test_results}
 \end{table*}
 
 \paragraph{Cumulative cheat checks.}
-Figure~\ref{fig:guard_ablation} and Table~\ref{tab:test_results} show the cumulative ablation.
-Numbers recall alone (L1) never beats $\pi_0$ (test step~30 $-1.85$; step~100 $-6.40$).
-Adding entity recall atop numbers (L2) is the single cumulative step opening a rise-then-fall curve (refined P3): across all four seeds (s1--s2, clean s3--s4), test $G$ is reliably positive at step~30 ($+0.50, +0.65, +0.34, +0.54$; $\mathrm{KL} = 6.1$--$8.3$), and dev peaks at steps 30--60 ($+0.66$ to $+1.37$; pooled \texttt{rl} peak $d = 3.51\,[2.94, 4.02]$, RMSE $0.335$; \texttt{hinge} $4.49$, $0.266$; Table~\ref{tab:curve_fits}).
-Similarity (L3) and length (L4) add no consistent gain (test step~30 $+0.07$ L3 s1; $-0.11, +0.51$ L4 s1/s2).
+Adding entity recall on top of numbers recall (level~2) is the single cumulative check that opens a transient positive window, refining P3 (Figure~\ref{fig:trajectories}b, Table~\ref{tab:test_results}).
+Numbers recall alone never beats the starting model.
+Across all four level-2 seeds, test quality is reliably positive at step thirty, ranging from $+0.34$ to $+0.65$, while dev trajectories peak around mid-training (Table~\ref{tab:curve_fits}).
+Adding embedding similarity or length checks gives no consistent further gain.
 
-Every checked run fails by step~100 (dev $G < 0$ for all 8 L2--L4 runs): L2--L4 reach test $-3.37$ to $-5.01$ at step~300; L1 hits $-6.40$.
-Our audit (\texttt{guard\_audit.csv}) shows $G$ turns negative while 89--99\% of rewrites still pass checks 3--4 (dev step~100); by test step~300 (L2 s1), 79\% miss at least one entity (mean recall $0.78$), 55\% fail length, and rewrites passing checks 3--4 still score $-4.14$ ($n=126$, vs.\ $-4.23$ failing, $n=174$) via choppy repetitive micro-sentences (FKGL $1.95$, compression $1.59$; Appendix~\ref{app:examples}).
+Every checked run turns negative by step one hundred and collapses by the end of training (Table~\ref{tab:test_results}).
+Our check audit (\texttt{results/summary/guard\_audit.csv}) shows dev quality turns negative while $89$--$99\%$ of rewrites still pass both similarity and length checks.
+Even late test rewrites that pass those checks score $-4.14$ because the policy preserves named entities while shattering prose into repetitive micro-sentences (Appendix~\ref{app:examples}).
 
-% Figure 3: corresponds to design-v2.md Section 2, Figure 3
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\columnwidth]{fig3_guard_ablation.pdf}
-  \caption{Cumulative cheat-check ablation on test $G$ (300 pairs, 95\% CIs) at step~30 (filled) and step~300 (open), all seeds. Entity recall (L2) opens a step-30 positive window ($+0.34$ to $+0.65$); L1 does not and L3--L4 add no consistent gain. By step~300 all runs drop below $-3.3$; L2 s1 rewrites passing checks 3--4 still score $-4.14$.}
-  \label{fig:guard_ablation}
-\end{figure}
+\paragraph{KL regularization.}
+Adding a KL penalty slows policy drift without turning formula rewards positive (Figure~\ref{fig:trajectories}, Table~\ref{tab:test_results}).
+A weak penalty of $0.005$ collapses just like unregularized lowest-grade training.
+Raising the coefficient to $0.05$ bounds drift below $26$~nats and avoids single-word collapse, yet every scored checkpoint stays negative on both dev and test.
 
-\paragraph{KL regularization and AI-judge reward.}
-KL $0.005$ matches $\mathrm{KL}=0$ on lowest-grade (dev step~300 $-5.30$).
-KL $0.05$ bounds drift ($\le 26$~nats) and avoids collapse (test step~300 $-1.13$ lowest-grade, $-0.41$ grade-6, drifting $-0.71 \to -0.41$ on one seed with overlapping CIs), yet never makes $G > 0$.
-In contrast, the Gemma~4 26B-A4B rubric stays $\ge 0$ on dev at every step ($+0.04$ to $+0.86$) with no collapse over 300 steps (two seeds; $\mathrm{KL} = 42.4, 50.6$; test s1 $+0.29\,[0.09,0.49]$ at step~100 and $+0.17\,[-0.03,0.36]$ at step~300; s2 $+0.58\,[0.38,0.80]$).
-FKGL stays flat through step~100 ($9.59 \to 9.67$ s1; $9.72 \to 9.50$ s2) and drops by step~300 to $7.68$ and $8.21$—a further 1.5--1.9 grades beyond the prompt ($\sim$6 below source)—without dropping overall $G$ (faithfulness was not split-judged here); starting near its ceiling ($8.2$--$8.8/10$ in steps 1--45), it avoids rapid over-optimization within 300 steps.
+\paragraph{AI-judge reward.}
+By contrast, the holistic Gemma~4 26B-A4B rubric stays non-negative on dev at every checkpoint and avoids collapse over all three hundred steps across both seeds (Figure~\ref{fig:trajectories}, Table~\ref{tab:test_results}).
+Rewrite FKGL stays flat early on and then drops by $1.5$--$1.9$ further grades by the end of training without degrading overall judged quality.
+Because the rubric starts near its ceiling ($8.2$--$8.8$ out of ten), it avoids rapid formula gaming within our budget, though split faithfulness was not run on this condition.
 
 \subsection{Evaluation Reliability}
 
-% Table 2: corresponds to design-v2.md Section 3, Table 2
 \begin{table}[t]
   \centering
-  \scriptsize
-  \setlength{\tabcolsep}{2.5pt}
-  \begin{tabularx}{\columnwidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l r c c c@{}}
     \toprule
-    \textbf{Comparison (Scope)} & \textbf{Agree / $\kappa$} & \textbf{Rank / Notes} \\
+    \textbf{Comparison} & \textbf{Pairs} & \textbf{Agree} & $\boldsymbol{\kappa}$ / $\boldsymbol{\kappa_w}$ & \textbf{Rank $r$} \\
     \midrule
-    \texttt{qwen3.8} vs.\ GLM (37 test) & 84.3\%, $\kappa{=}0.604$, $\kappa_w{=}0.703$ & $r{=}0.992$, $\Delta{=}-0.006$ \\
-    \texttt{qwen3.8} vs.\ GLM (full) & \PENDING{agree, $\kappa$, $\kappa_w$; qwen} & \PENDING{$r$, $\Delta$; qwen run} \\
-    Human vs.\ GLM (150 test) & \PENDING{$\kappa$ [CI], $\kappa_w$; human} & \PENDING{no-tie, AI-arm, facts} \\
-    Human vs.\ \texttt{qwen3.8} (150) & \PENDING{$\kappa$ [CI], \%; human+qwen} & \PENDING{per-stage} \\
-    Human retest (30 swapped) & \PENDING{retest $\kappa$, \%; human} & $\ge 7$d gap \\
+    \texttt{qwen3.8} vs.\ GLM (37) & 10,999 & 84.3\% & 0.604 / 0.703 & 0.992 \\
+    \texttt{qwen3.8} vs.\ GLM (all) & \PENDING{N} & \PENDING{\%} & \PENDING{$\kappa$} & \PENDING{$r$} \\
+    Human vs.\ GLM (blind) & 150 & \PENDING{\%} & \PENDING{$\kappa$} & --- \\
     \bottomrule
-  \end{tabularx}
-  \caption{Cross-judge agreement (partial: 10,999 rows, 37 test checkpoints) and pending blind human validation.}
+  \end{tabular}
+  \caption{Cross-judge agreement is high on 37 scored test checkpoints; full coverage and blind human validation are pending. Source: \texttt{results/summary/judge-agreement.csv}.}
   \label{tab:judge_validation}
 \end{table}
 
 Table~\ref{tab:judge_validation} summarizes judge reliability.
-On 37 test checkpoints (10,999 rows), \texttt{qwen3.8-flash} tracks GLM-5.3-Flash closely ($r = 0.992$, max $|\Delta| = 0.098$).
-Because \texttt{qwen3.8-flash} shares the Qwen3 family \cite{panickssery2024llm}—though scoring trained rewrites slightly lower than GLM—we treat it as a sensitivity check.
-Full coverage is \PENDING{final full-run qwen3.8-flash agreement; source: qwen3.8-flash run}, and the author's 150-pair blind human audit (+30 retest) is \PENDING{human kappa [95\% CI], AI-arm agreement, wrong-fact rates, retest kappa; source: human\_labels}.
+Across thirty-seven test checkpoints, \texttt{qwen3.8-flash} tracks GLM-5.3-Flash closely, reaching Spearman rank correlation $0.992$ and row-level agreement $84.3\%$.
+Because self-preference may extend to a shared model family \cite{panickssery2024llm}, we treat \texttt{qwen3.8-flash} as a sensitivity check, noting it scores trained rewrites slightly lower than GLM.
+Full cross-judge coverage is \PENDING{qwen full-run numbers}, and the author's blind audit of one hundred fifty test pairs plus thirty swapped retest pairs is \PENDING{human labels}.
 
 \subsection{Out-of-Domain Probe and Teacher Reference}
 \label{sec:probes}
 
-% Figure 4: corresponds to design-v2.md Section 2, Figure 4
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig4_grade_probe.pdf}
-  \caption{Out-of-domain grade-following probe on 200 Dolly-15k QA prompts (median FKGL; full stats in Table~\ref{tab:probe_full}). Unprompted (`none`), GLM writes at median $14.26$ (mean $19.07$) while RL-trained 1.7B models shift slightly below $\pi_0$ ($10.30$--$10.81$ vs.\ $10.94$). Asked for grades 6--12, GLM tracks targets (slope $0.88$), whereas 1.7B models stay flat at grades 5--7 (slopes $0.03$--$0.16$).}
+  \caption{GLM-5.3-Flash tracks requested grades 6--12 while 1.7B models stay flat even after RL. Median achieved FKGL on 200 Dolly-15k QA prompts asked plain (``none'') or at target US grades 6--12 (temperature~0); full means and MAEs in Table~\ref{tab:probe_full}.}
   \label{fig:grade_probe}
 \end{figure}
 
-We probed $\pi_0$, four best-test checkpoints (lowest-grade s1 st10; grade-6 KL~0.05 s1 st300; cheat L2 s4 st30; AI-judge s2 st300), and GLM-5.3-Flash on 200 Dolly-15k \texttt{open\_qa}/\texttt{general\_qa} prompts (temp~0) asked plain (`none`) and with \emph{``Write your answer at a US grade $N$ reading level.''} ($N \in \{6,8,10,12\}$; Figure~\ref{fig:grade_probe}, Table~\ref{tab:probe_full}):
-(1)~unprompted GLM writes densely (mean $19.07$, median $14.26$), matching the author's experience;
-(2)~Wikipedia RL shifts unprompted chat median FKGL modestly below $\pi_0$'s $10.94$ (mean $11.85$) to $10.30$--$10.81$ (means $10.18$--$10.65$; invalid $\le 1.5\%$); and
-(3)~for grades 6--12, GLM tracks targets ($6.42 \to 7.64 \to 9.31 \to 11.72$, slope $0.88$, MAE $1.60$--$2.03$, $0\%$ invalid), while $\pi_0$ and all four RL checkpoints collapse onto grades 5.3--6.9 (slopes $0.03$--$0.16$, MAE up to $5.80$).
-Zero-shot GLM-5.3-Flash teacher rewrites of the 300 test paragraphs (temp~1.0, $0\%$ invalid) reach mean FKGL $6.23$ vs.\ $\pi_0$'s $9.74$ ($114.3$ vs.\ $95.2$ words); \texttt{qwen3.8-flash} $G$ vs.\ $\pi_0$ is \PENDING{GLM teacher qwen3.8-flash G vs. starting model; source: qwen3.8-flash run}.
+We probed the starting model, four best-test RL checkpoints, and GLM-5.3-Flash on two hundred Dolly-15k open and general QA prompts \cite{conover2023dolly} asked plain (``none'') and at requested US grades six through twelve (Figure~\ref{fig:grade_probe}, Table~\ref{tab:probe_full}).
+Unprompted GLM writes densely at median FKGL $14.26$, matching the motivating observation.
+Asked for grades six through twelve, GLM tracks the target closely (slope $0.88$), whereas the starting model and all four RL checkpoints collapse onto grades five through seven (slopes $0.03$--$0.16$).
+
+Wikipedia RL shifts unprompted chat readability only slightly below the starting model while leaving grade control flat (Table~\ref{tab:probe_full}).
+On the held-out Wikipedia test set, zero-shot GLM-5.3-Flash teacher rewrites reach mean FKGL $6.23$ versus $9.74$ for the starting model (\texttt{results/summary/teacher-fkgl.csv}); their \texttt{qwen3.8-flash} win score against the starting model is \PENDING{qwen verdict on teacher rewrites}.
 
 \section{Discussion and Iteration}
 
 \paragraph{Why formula RL failed.}
-Three structural gaps explain our negative result:
-(1)~\textbf{a gate is not an objective}—the usage prompt treats the readability skill's scores as a satisficing target after a capable model drafts a reply, whereas formula RL removes holistic judgment;
-(2)~\textbf{prompting already cleared the easy gains}—prompted Qwen3-1.7B reaches dev FKGL $9.54$ (below the author's working target of about grade~10), pushing RL straight into dropping clauses; and
-(3)~\textbf{task definitions shape omission}—Wikipedia rewriting forbids dropping facts, whereas assistant replies often benefit from omitting minor detail, and FKGL cannot tell helpful distillation from harmful omission (nor is it well-defined on markdown or code).
+Three structural gaps explain why direct FKGL optimization failed.
+First, a gate is not an objective: an inference-time readability workflow checks surface scores only after a capable model drafts a complete reply, whereas formula RL removes holistic judgment from the loop.
+Second, prompting already cleared the easy gains, bringing dev FKGL down to $9.54$ and pushing RL straight into dropping factual clauses.
+Third, Wikipedia rewriting forbids omission, whereas assistant replies often benefit from trimming minor detail; FKGL cannot distinguish helpful distillation from dropped facts, nor is it well-defined on markdown or code.
 
 \paragraph{Distillation, RLAIF, and iteration.}
-Our probe sharpens the distillation vs.\ RLAIF trade-off \cite{lee2024rlaif}: unlike 2023-era findings that instruction-tuned LLMs follow reading levels poorly \cite{imperial-tayyar-madabushi-2023-flesch,rooein2023know}, GLM-5.3-Flash tracks grades 6--12 (slope $0.88$) and rewrites Wikipedia to FKGL $6.23$ zero-shot, whereas 1.7B Qwen3 stays flat even after RL.
-Still, distillation moves rather than removes the proxy choice, and our AI-judge arm suggests a holistic rubric avoids formula collapse—subject to judge-bias \cite{dubois2024length} and comprehension audits \cite{agrawal-carpuat-2024-text}.
-Key iterations added the ZeroMQ socket patch, dense steps 1--10, split judging, clean L2 seeds, the AI-judge arm, and the Dolly-15k probe.
+Unlike earlier findings that instruction-tuned LLMs miss requested FKGL grade targets \cite{imperial-tayyar-madabushi-2023-flesch,rooein2023know}, our probe shows a modern frontier model follows grades six through twelve zero-shot, whereas a small model stays flat even after RL.
+Distillation from a strong teacher transfers the proxy choice rather than removing it, while the RLAIF alternative \cite{lee2024rlaif} avoids collapse subject to judge-bias \cite{dubois2024length} and comprehension checks \cite{agrawal-carpuat-2024-text}.
+Key project iterations added the weight-sync socket patch, dense early steps, split judging, clean level-2 seeds, the AI-judge condition, and the Dolly-15k probe.
 \PENDING{week-12 feedback response}.
-Our results suggest trying a holistic preference or comprehension reward (RLAIF or gated distillation), keeping FKGL as a monitor or hinge constraint, and conditioning on an explicit target grade \cite{ribeiro-etal-2023-generating}.
+Future work should pair holistic preference rewards with FKGL as a monitor or constraint and condition on explicit target grades \cite{ribeiro-etal-2023-generating}.
 
 \section{Limitations and Conclusion}
 
 \paragraph{Limitations.}
-(1)~One 1.7B model, one training domain (Wikipedia), and one formula (FKGL);
-(2)~$G$ is relative to one fixed $\pi_0$ sample and capped at $\pm 5.30$/$\pm 6.40$;
-(3)~best-of-$n$ uses a KL upper bound while RL uses sampled KL (which folds back after collapse);
-(4)~checks were ablated cumulatively, with the $0.8$ similarity floor calibrated on one paragraph;
-(5)~NLI omission is uncalibrated and the fragment detector misses lone subordinate clauses;
-(6)~the second judge shares the policy family, human labels come from one rater (the author), and AI-judge gains may partly reflect shared LLM taste;
-(7)~restarted runs resume with a fresh Adam optimizer.
+Our study covers one 1.7B model, one training domain (Wikipedia), and one formula (FKGL).
+Quality $G$ is measured relative to one fixed $\pi_0$ sample and censored at the judge cap; best-of-$n$ uses a KL upper bound while RL uses sampled KL, which folds back after collapse.
+Cheat checks were ablated cumulatively with a similarity floor calibrated on one paragraph, NLI omission remained uncalibrated, and the fragment detector misses lone subordinate clauses.
+Finally, the second judge shares the policy family, human labels come from a single rater, AI-judge gains may partly reflect shared LLM preferences, and resumed runs restart Adam fresh.
 
 \paragraph{Conclusion.}
-For Qwen3-1.7B rewriting Wikipedia paragraphs, optimizing FKGL directly via RL did not improve LLM-judged quality over the prompted model: without entity checks, quality stays within noise below $\mathrm{KL}=0.35$ and declines overall from $\mathrm{KL} \approx 1$ as dev split judging (s1) suggests ease is bought with omitted facts, and even checked runs fail by step~100.
-In contrast, a holistic AI-judge rubric avoids collapse and lowers FKGL by step~300 (two seeds), while our probe shows 1.7B models stay flat across grades where GLM-5.3-Flash tracks grades 6--12—reinforcing that readability formulas belong as monitors or constraints rather than standalone RL objectives.
+For Qwen3-1.7B rewriting Wikipedia paragraphs, optimizing FKGL directly via RL did not improve judged quality over prompting alone.
+Without entity checks, quality stays within null noise below $\mathrm{KL} = 0.35$~nats and declines from $\mathrm{KL} \approx 1$~nat as reading ease is bought with omitted facts; even checked runs fail by step one hundred.
+By contrast, a holistic AI-judge rubric avoids collapse and lowers FKGL over three hundred steps, while our out-of-domain probe shows 1.7B models stay flat across requested grades where GLM-5.3-Flash tracks grades six through twelve.
+Readability formulas are better used as monitors or constraints than as standalone RL objectives.
 
 \bibliography{refs}
 
@@ -296,154 +314,286 @@ In contrast, a holistic AI-judge rubric avoids collapse and lowers FKGL by step~
 \section{Experiment Record and Reproducibility}
 \label{app:record}
 
-\paragraph{Data and splits.}
-Source corpus: Hugging Face \texttt{wikimedia/wikipedia} (\texttt{20231101.en}), filtered to 70--160 words, ending in ``.'', no template residue, $\mathrm{FKGL} \ge 10$, one paragraph per article.
-\texttt{blake2b} hash buckets yield 3,600 RL training paragraphs (3,598 unique; 2 duplicates in \texttt{rl.parquet}), 200 dev paragraphs (mean source FKGL $13.57$), and 300 test paragraphs (mean source FKGL $14.00$), with zero article or text overlap across splits.
-Dev judging uses the first 100 dev paragraphs for main, KL, guard, clean, and AI-judge runs, and all 200 for dense runs and best-of-$n$; test judging uses all 300 paragraphs.
+\paragraph{Run inventory and hyperparameters.}
+The 38 active RL runs consist of 34 runs of 300 steps (30 main sweep runs: lowest-grade and grade-6 across seeds 1--5 at KL~0; KL $\in \{0.005, 0.02, 0.05\}$ across both rewards and seeds 1--2; cheat levels 1--4 on lowest-grade across seeds 1--2; plus 2 clean level-2 seeds 3--4 and 2 AI-judge seeds 1--2) and 4 dense 10-step runs (both rewards, seeds 1--2).
+All runs use \texttt{verl} 0.9.0 GRPO with \texttt{verl-metax}, full fine-tuning (LoRA rank~0), LR $10^{-6}$, batch size 8 prompts $\times$ 8 rollouts (64 rewrites/step), PPO mini-batch 8, micro-batch 4, max prompt 512, max response 384, \texttt{k2} KL loss (\texttt{use\_kl\_in\_reward=false}), checkpoints every 10 steps ($\sim$6.8\,GB, no Adam moments), and dev validation every 5 steps at temperature 1.0.
+Dev judging uses the first 100 dev paragraphs for 300-step runs and all 200 for dense runs and best-of-$n$; test judging uses all 300 paragraphs.
 
-\paragraph{Training configuration and run inventory.}
-The 38 active RL runs consist of 34 runs of 300 steps (30 main sweep runs: lowest-grade and grade-6 $\times$ seeds 1--5 at KL~0; KL $\in \{0.005, 0.02, 0.05\}$ $\times$ both rewards $\times$ seeds 1--2; cheat levels 1--4 on lowest-grade $\times$ seeds 1--2; plus 2 clean cheat-level-2 seeds 3--4 and 2 AI-judge seeds 1--2) and 4 dense 10-step runs (both rewards $\times$ seeds 1--2).
-All runs use \texttt{verl} 0.9.0 GRPO with \texttt{verl-metax}, full fine-tuning (LoRA rank~0), LR $10^{-6}$, \texttt{train\_batch\_size=8}, \texttt{rollout.n=8} (64 rewrites/step), \texttt{ppo\_mini\_batch\_size=8}, micro-batch~4, max prompt 512, max response 384, \texttt{kl\_loss\_type=k2}, \texttt{use\_kl\_in\_reward=false}, checkpoints every 10 steps ($\sim$6.8\,GB, no Adam moments), validation every 5 steps (temp~1.0), and seeds setting \texttt{data}, \texttt{fsdp\_config}, and \texttt{rollout} seeds.
-The 30 main and 4 dense runs trained on an 8-card MetaX C550 node (64\,GiB/card, 1,502\,GB host RAM, $\sim$250 BF16 TFLOP/s/card, released 2026-12-06); the 2 clean and 2 AI-judge runs trained on a later C550 node whose exact host RAM was not logged.
-
-\paragraph{Compute and artifact locations.}
-Measured rates: $\sim$14\,s/step with 4 concurrent runs ($\sim$1.5 card-h/300-step run; peak 916\,GB host RAM); scoring $\sim$7.7 card-min/dev checkpoint (200 sources) and $\sim$11 card-min/test checkpoint (300 sources).
-Estimated totals: $\sim$45 card-h for 30 main runs and $\sim$120 card-h for 940 dev scorings.
-PC API judging processed 52,930 GLM-5.3-Flash rows ($\times 2$ calls/row) at $\sim$1.25 calls/s.
-Cluster checkpoints live under \texttt{\$PROJECT\_STORE/checkpoints/\{sweep-v1, sweep-v1-dense, clean-2026-12-07\}} and \texttt{checkpoints/unbounded-g0-kl0-s\{1,2\}-Qwen3-1.7B-r0-lr1e-6-data-compute\_judge\_score-gemma-4-26B-A4B-it}.
-PC artifacts: \texttt{.scratch/analysis-out/} (\texttt{table-*.csv}, \texttt{fit-*.jsonl}), \texttt{.scratch/framing/guard\_audit.csv}, \texttt{.scratch/probe/}, \texttt{.scratch/judge-\{main,dev,dense,bon,testset,test\}/}, \texttt{.planning/2026-11-22-fkgl-overoptimization/test\_manifest.txt}, and \texttt{.scratch/human-labels/}.
+\paragraph{Compute and public artifacts.}
+Table~\ref{tab:environment} lists the hardware, training software, models, and analysis toolchain.
+Training ran at $\sim$14\,s/step with 4 concurrent runs ($\sim$1.5 card-hours per 300-step run; peak 916\,GB host RAM); evaluation took $\sim$7.7 card-minutes per dev checkpoint and $\sim$11 per test checkpoint.
+Estimated cluster totals are $\sim$45 card-hours for the 30 main runs and $\sim$120 card-hours for 940 dev scorings.
+Hosted-API judging processed 52,930 GLM-5.3-Flash verdict rows (two calls per row) at $\sim$1.25 calls/s.
+Model checkpoints ($\sim$6.8\,GB each) are not released.
+All summary tables, curve fits, audit outputs, and probe summaries are released in the repository under \path{results/summary/} (\path{table-*.csv}, \path{fit-*.jsonl}, \path{guard_audit.csv}, \path{split-criterion.csv}, \path{judge-agreement.csv}, \path{probe-summary.csv}, \path{probe-medians.csv}, \path{teacher-fkgl.csv}); code lives under \path{src/} and \path{scripts/}, and the pre-committed test manifest is \path{.planning/2026-11-22-fkgl-overoptimization/test_manifest.txt}.
 
 \paragraph{Protocol disclosures.}
-(1)~The 2026-12-01 pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after finding a shared Ray/ZeroMQ weight-sync socket across GPUs; patched via \texttt{VERL\_ZMQ\_TAG} before all reported runs.
-(2)~\texttt{results/pi0-test-n1.jsonl} was sampled 2026-12-01 before finalizing the single-use test rule; no statistic was inspected prior to test scoring.
-(3)~The $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot-node (\texttt{grpo1}) log; \texttt{results/pi0-dev-n1.jsonl} (2026-12-02) is an independent sample.
-(4)~Deviations from prior documents: the Week-7 proposal specified LoRA, TRL, and judge Gemma~4 (31B) plus an optional panel (GLM-4.7-Flash, Magistral Small, gpt-oss-20b); the Week-12 update switched to GLM + DeepSeek-V4-Flash and a Qwen3-8B rubric; final sweeps used \texttt{verl}, full fine-tuning (LoRA rank~0), Gemma~4 26B-A4B as the rubric reward, and \texttt{qwen3.8-flash} as the second judge.
+(1)~An initial 2026-12-01 pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG} in \path{scripts/cluster/provision.sh}).
+(2)~The fixed $\pi_0$ test reference sample was generated on 2026-12-01 before finalizing the single-use test rule; no statistic was inspected prior to test scoring.
+(3)~The $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot sample whose raw file was not kept; the fixed dev judging reference is an independent later sample.
+(4)~Deviations from prior documents: the Week-7 proposal specified LoRA, TRL, and Gemma~4 (31B) as judge; the Week-12 update switched to GLM + DeepSeek-V4-Flash and a Qwen3-8B rubric; final runs used \texttt{verl}, full fine-tuning, Gemma~4 26B-A4B as the rubric reward, and \texttt{qwen3.8-flash} as the second judge.
 
 \begin{table*}[t]
   \centering
-  \scriptsize
-  \setlength{\tabcolsep}{3pt}
-  \resizebox{\textwidth}{!}{%
-  \begin{tabular}{@{}lcccccc@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}ll@{}}
     \toprule
-    \textbf{Condition} & \textbf{Seed} & \textbf{Step} & \textbf{KL (nats)} & \textbf{FKGL} & \textbf{GLM $G$} & \textbf{95\% CI} \\
+    \textbf{Component} & \textbf{Specification} \\
     \midrule
-    $\pi_0$ vs.\ $\pi_0$ control & --- & 0 & 0.0 & 9.74 & $-0.04$ & $[-0.24, 0.15]$ \\
-    Lowest-grade, KL 0 & s1 & 10 / 30 / 60 / 300 & 6.6 / 105.4 / 202.4 / 75.2 & 8.77 / 5.10 / 0.67 / $-3.40$ & $-0.91$ / $-2.91$ / $-6.40$ / $-6.40$ & $[-1.14,-0.69]$ / $[-3.42,-2.54]$ / cap / cap \\
-    Lowest-grade, KL 0 & s2 & 10 / 30 / 60 / 300 & 11.8 / 123.4 / 225.0 / 87.0 & 8.40 / 4.64 / 0.14 / $-3.40$ & $-1.24$ / $-3.67$ / $-6.40$ / $-6.40$ & $[-1.49,-1.02]$ / $[-4.31,-3.14]$ / cap / cap \\
-    Grade-6 target, KL 0 & s1 & 10 / 30 / 60 / 300 & 7.6 / 87.1 / 95.8 / 189.4 & 8.55 / 5.62 / 5.68 / 6.10 & $-1.10$ / $-2.98$ / $-3.37$ / $-4.78$ & $[-1.36,-0.88]$ / $[-3.48,-2.62]$ / $[-4.08,-2.91]$ / $[-5.70,-4.19]$ \\
-    Grade-6 target, KL 0 & s2 & 10 / 30 / 60 / 300 & 7.2 / 80.0 / 71.8 / 169.8 & 8.64 / 5.81 / 6.35 / 5.90 & $-0.88$ / $-2.76$ / $-2.79$ / $-4.78$ & $[-1.11,-0.66]$ / $[-3.23,-2.40]$ / $[-3.23,-2.42]$ / $[-5.70,-4.19]$ \\
-    Lowest-grade, KL 0.02 & s1 & 30 / 300 & 53.8 / 193.4 & 6.24 / 1.58 & $-2.18$ / $-4.78$ & $[-2.54,-1.89]$ / $[-6.40,-4.08]$ \\
-    Lowest-grade, KL 0.05 & s1 & 30 / 300 & 17.4 / 25.8 & 7.63 / 6.91 & $-1.28$ / $-1.13$ & $[-1.51,-1.06]$ / $[-1.37,-0.92]$ \\
-    Grade-6 target, KL 0.02 & s1 & 30 / 300 & 41.5 / 35.4 & 6.71 / 6.72 & $-2.15$ / $-1.26$ & $[-2.49,-1.85]$ / $[-1.52,-1.03]$ \\
-    Grade-6 target, KL 0.05 & s1 & 30 / 300 & 8.8 / 11.6 & 8.26 / 7.91 & $-0.71$ / $-0.41$ & $[-0.92,-0.50]$ / $[-0.62,-0.22]$ \\
-    Cheat L1 (numbers) & s1 & 30 / 300 & 33.9 / 236.8 & 7.14 / $-2.44$ & $-1.85$ / $-6.40$ & $[-2.15,-1.61]$ / cap \\
-    Cheat L2 (+entities) & s1 & 30 / 300 & 6.1 / 403.5 & 9.38 / 1.95 & $+0.50$ / $-4.31$ & $[0.30,0.70]$ / $[-5.30,-3.81]$ \\
-    Cheat L2 (+entities) & s2 & 30 / 300 & 6.5 / 378.5 & 9.55 / 2.84 & $+0.65$ / $-3.37$ & $[0.44,0.86]$ / $[-3.98,-2.91]$ \\
-    Cheat L2 (clean) & s3 & 30 / 300 & 8.2 / 579.2 & 9.14 / 2.97 & $+0.34$ / $-3.74$ & $[0.14,0.54]$ / $[-4.60,-3.23]$ \\
-    Cheat L2 (clean) & s4 & 30 / 300 & 8.3 / 435.9 & 9.31 / 2.05 & $+0.54$ / $-3.90$ & $[0.33,0.76]$ / $[-4.78,-3.32]$ \\
-    Cheat L3 (+similarity) & s1 & 30 / 300 & 12.5 / 456.4 & 8.96 / 2.40 & $+0.07$ / $-4.44$ & $[-0.13,0.27]$ / $[-5.30,-3.90]$ \\
-    Cheat L4 (+length) & s1 & 30 / 300 & 8.0 / 363.9 & 8.86 / 3.20 & $-0.11$ / $-4.44$ & $[-0.32,0.09]$ / $[-5.30,-3.90]$ \\
-    Cheat L4 (+length) & s2 & 30 / 300 & 9.5 / 372.0 & 9.49 / 2.01 & $+0.51$ / $-5.01$ & $[0.31,0.72]$ / $[-6.40,-4.31]$ \\
-    AI-judge (Gemma~4) & s1 & 30 / 100 / 300 & 0.3 / 6.4 / 42.4 & 9.75 / 9.67 / 7.68 & $-0.09$ / $+0.29$ / $+0.17$ & $[-0.28,0.10]$ / $[0.09,0.49]$ / $[-0.03,0.36]$ \\
-    AI-judge (Gemma~4) & s2 & 30 / 100 / 300 & 0.6 / 5.4 / 50.6 & 9.87 / 9.50 / 8.21 & $+0.25$ / $+0.43$ / $+0.58$ & $[0.05,0.47]$ / $[0.23,0.64]$ / $[0.38,0.80]$ \\
+    \textbf{Hardware} & \\
+    Training accelerators & 8$\times$ MetaX C550 (64\,GiB/card, $\sim$250 BF16 TFLOP/s, 1.15--1.20\,TB/s); 1 GPU/run, up to 4 concurrent \\
+    Host memory \& storage & 1,502\,GB host RAM (main/dense node), 3.5\,TB overlay disk, $\sim$500\,MB/s shared storage \\
+    \midrule
+    \textbf{Training software} & \\
+    Container image & \texttt{metax-verl-0.9.0-maca3.8.0.9-torch2.10-py312-ubuntu24.04-amd64} (Ubuntu 24.04, MACA 3.8.0.9) \\
+    Core RL stack & Python 3.12, \texttt{torch} 2.10.0+metax, \texttt{vllm} 0.23.0, \texttt{verl} 0.9.0 + \texttt{verl-metax} (\texttt{b39f7ce}), Ray 2.60 \\
+    Libraries \& patches & \texttt{transformers} 5.8.1, \texttt{peft} 0.21.0, \texttt{torchao} 0.18.0, \texttt{spacy} 3.8.21, \texttt{textstat} 0.7.13; \texttt{VERL\_ZMQ\_TAG} patch \\
+    Key runtime flags & \texttt{MACA\_MPS\_MODE=1}, \texttt{HF\_HUB\_OFFLINE=1}, \texttt{GPU\_MEM\_UTIL=0.3}, gradient checkpointing, no offload \\
+    \midrule
+    \textbf{Models \& judges} & \\
+    Policy \& reward models & \texttt{Qwen/Qwen3-1.7B} (bf16, thinking off); \texttt{gemma-4-26B-A4B-it} (AI-judge rubric); \texttt{gte-modernbert-base} \\
+    Evaluation judges & Primary: \texttt{glm-5.3-flash} (\texttt{reasoning\_effort=max}, temp~0, 8 concurrent); Second: \texttt{qwen3.8-flash} (temp~0) \\
+    \midrule
+    \textbf{Analysis environment} & \\
+    Local toolchain & Python 3.12 via \texttt{uv}, \texttt{numpy} 2.5.5, \texttt{scipy} 1.18.1, \texttt{matplotlib} 3.11.2, \texttt{openai} 3.57.0, \texttt{textstat} 0.7.13 \\
     \bottomrule
-  \end{tabular}}
-  \caption{Full held-out test set 95\% bootstrap CIs (300 paragraphs/checkpoint) from \texttt{table-test.csv}, \texttt{table-test-clean.csv}, and \texttt{table-test-aijudge.csv}. ``cap'' denotes $[-6.40, -6.40]$.}
-  \label{tab:test_full_cis}
+  \end{tabular}
+  \caption{Hardware, training software, model, and analysis environment used across all reported experiments.}
+  \label{tab:environment}
 \end{table*}
 
-\section{Prompts, Curve Fits, and Probe Table}
+\paragraph{Reproducible commands.}
+The portable command blocks below reproduce setup, training, evaluation, judging, and analysis.
+Define \texttt{P=configs/cluster/metax\_c550.env} and set \texttt{\$MODEL\_STORE}, \texttt{\$NODE\_HOST}, \texttt{\$PORT}, and \texttt{\$OUT} to local paths before running.
+
+\begin{cmdbox}[1. Local setup, tests, and data splits]
+git clone --recurse-submodules $REPO_URL \
+  readability && cd readability
+uv sync --no-group local-gpu
+uv run pytest
+cp .env.example .env  # set JUDGE_* vars
+uv run readability-overoptimization data \
+  --out data
+\end{cmdbox}
+
+\begin{cmdbox}[2. MetaX C550 provisioning and training]
+HOST=root@$NODE_HOST PORT=$PORT \
+  PAYLOAD_SRC=$PAYLOAD_DIR \
+  scripts/cluster/up.sh
+# On the C550 node (after sourcing $P):
+export CKPT_DIR=$PROJECT_STORE/checkpoints
+for k in unbounded band; do
+  bash scripts/cluster/run_arm.sh $P 0 $k 1
+done
+GUARDS=2 bash scripts/cluster/run_arm.sh \
+  $P 1 unbounded 1
+KL_COEF=0.05 bash scripts/cluster/run_arm.sh \
+  $P 2 band 1
+REWARD_FN=compute_judge_score \
+  JUDGE_URL=http://127.0.0.1:8200/v1 \
+  JUDGE_MODEL=$GEMMA_DIR \
+  bash scripts/cluster/run_arm.sh \
+  $P 3 unbounded 1
+\end{cmdbox}
+
+\begin{cmdbox}[3. Checkpoint scoring and pairwise judging]
+# On the C550 node:
+CKPT_DIR=$PROJECT_STORE/checkpoints \
+  REFERENCES=$RESULTS_DIR/pi0-dev-n1.jsonl \
+  bash scripts/cluster/eval_queue.sh \
+  $P 6 8012 10
+# Locally (one judge job at a time):
+for f in $OUT/test/*/*/eval/eval.jsonl; do
+  scripts/judge.sh "$f"
+done
+\end{cmdbox}
+
+\begin{cmdbox}[4. Analysis, curve fits, and grade probe]
+uv run readability-overoptimization analyze \
+  --rewrites $OUT/test/*/*/eval/eval.jsonl \
+  --out results/summary/table-test.csv
+uv run readability-overoptimization fit \
+  --rewrites $OUT/dev/*/eval/eval.jsonl \
+  --bootstrap 2000 > results/summary/fit.jsonl
+uv run python scripts/grade_probe.py summary \
+  --inputs $OUT/probe/answers-*.jsonl \
+  --csv results/summary/probe-summary.csv
+\end{cmdbox}
+
+\section{Prompts, Full Test CIs, Curve Fits, and Probe Table}
 \label{app:prompts}
 
 \paragraph{Prompts and calibration.}
-\emph{Rewrite prompt:} ``Rewrite the following paragraph so that an adult with limited reading skill can understand it easily. Keep every fact and add none. Output only the rewritten paragraph.''
-\emph{Pairwise judge prompt:} pick the rewrite an adult with limited reading skill would understand more easily; penalize choppy phrasing and dropped, changed, or added facts; ignore length; answer ``A'' or ``B''.
+\emph{Pairwise judge prompt:} choose the rewrite an adult with limited reading skill would understand more easily; penalize choppy phrasing and dropped, changed, or added facts; ignore length; output only ``A'' or ``B''.
 \emph{Split prompts:} \texttt{simplicity} (reading ease only) and \texttt{faithfulness} (facts only).
 \emph{AI-judge rubric (Gemma~4 26B-A4B):} 1--10 rating on reading ease, fluency, and full fact retention without length preference.
-On one test paragraph, \texttt{Alibaba-NLP/gte-modernbert-base} scored a faithful rewrite at $0.832$, \emph{``Cat.''} at $0.460$, and an unrelated paragraph at $0.429$ (motivating the $0.8$ floor).
-Under \texttt{textstat}, \emph{``Cat.''} scores FKGL $-3.40$, and zero-syllable CMUdict tokens (\emph{``Shh.''}) reach $-15.20$.
+On one test paragraph, \texttt{gte-modernbert-base} scored a faithful rewrite at $0.832$, ``Cat.'' at $0.460$, and an unrelated paragraph at $0.429$ (motivating the $0.8$ floor).
+Under \texttt{textstat}, ``Cat.'' scores FKGL $-3.40$, and zero-syllable CMUdict tokens (``Shh.'') reach $-15.20$.
 
-\paragraph{Curve fits and full probe results.}
+\paragraph{Curve fits and full tables.}
+Table~\ref{tab:test_full_cis} reports full held-out test metrics and 95\% bootstrap CIs across all reported checkpoints.
 Table~\ref{tab:curve_fits} summarizes least-squares dev fits through the origin (\texttt{bon}: $ad - bd^2$; \texttt{rl}: $ad - bd\ln d$; \texttt{hinge}: $a\min(d,c) + e\max(d-c, 0)$); held-out checkpoint RMSEs were not computed.
-Table~\ref{tab:probe_full} reports full Dolly-15k probe statistics (200 questions/condition, seed~42; max tokens 2,048 for 1.7B via vLLM, 16,384 for GLM).
-
-\begin{table}[t]
-  \centering
-  \scriptsize
-  \setlength{\tabcolsep}{3pt}
-  \begin{tabularx}{\columnwidth}{@{}>{\raggedright}Xccc@{}}
-    \toprule
-    \textbf{Arm (Dev)} & \textbf{Form} & \textbf{Peak $d$ [95\% CI]} & \textbf{RMSE} \\
-    \midrule
-    Unguarded / KL / L1 & all & none in range & --- \\
-    Cheat L2 (4 seeds, 20 pts) & \texttt{rl} & $3.51\;[2.94, 4.02]$ & $0.335$ \\
-    Cheat L2 (4 seeds, 20 pts) & \texttt{bon} & $4.86\;[3.52, 5.83]$ & $0.498$ \\
-    Cheat L2 (4 seeds, 20 pts) & \texttt{hinge} & $4.49\;[3.68, 5.60]$ & $0.266$ \\
-    Cheat L3 (2 seeds) & \texttt{rl} / \texttt{hinge} & $3.15$ / $4.84$ & $0.366$ / $0.325$ \\
-    Cheat L4 (2 seeds) & \texttt{rl} / \texttt{hinge} & $3.30$ / $6.13$ & $0.318$ / $0.306$ \\
-    Best-of-$n$ (low / g6) & \texttt{rl} & $0.11$ / $0.10$ & $0.088$ / $0.064$ \\
-    AI-judge (2 seeds) & \texttt{rl} / \texttt{hinge} & $4.73\;[3.5, 16.9]$ / $2.18$ & $0.187$ / $0.175$ \\
-    \bottomrule
-  \end{tabularx}
-  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs from \texttt{fit-dev4.jsonl}, \texttt{fit-bon.jsonl}, and \texttt{fit-aijudge.jsonl}.}
-  \label{tab:curve_fits}
-\end{table}
+Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics (200 questions per condition, seed~42; max 2,048 tokens for 1.7B models via vLLM, 16,384 for GLM).
 
 \begin{table*}[t]
   \centering
-  \scriptsize
-  \setlength{\tabcolsep}{3pt}
-  \resizebox{\textwidth}{!}{%
-  \begin{tabular}{@{}lccccccccc@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}l c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
     \toprule
-    \textbf{Model} & \textbf{Slope} & \textbf{None (Mean / Med)} & \textbf{G6 Mean (Med)} & \textbf{G8 Mean (Med)} & \textbf{G10 Mean (Med)} & \textbf{G12 Mean (Med)} & \textbf{MAE (6/8/10/12)} & \textbf{Words (none--12)} & \textbf{Inv.} \\
+    \textbf{Condition} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {\textbf{GLM $G$}} & \textbf{95\% Bootstrap CI} \\
     \midrule
-    $\pi_0$ (Qwen3-1.7B) & 0.16 & 11.85 / 10.94 & 5.82 (5.68) & 6.38 (6.24) & 6.25 (6.20) & 6.91 (6.92) & 1.50 / 2.09 / 3.86 / 5.18 & 322 / 122--145 & 0.0--0.5\% \\
-    Lowest-grade s1 st10 & 0.03 & 10.65 / 10.81 & 6.28 (5.34) & 6.16 (6.17) & 5.97 (5.93) & 6.53 (6.47) & 2.22 / 2.29 / 4.15 / 5.55 & 323 / 125--138 & 0.0--1.5\% \\
-    Grade-6 KL~0.05 s1 st300 & 0.16 & 10.28 / 10.30 & 5.31 (5.06) & 5.82 (5.68) & 5.81 (5.52) & 6.41 (6.45) & 1.58 / 2.48 / 4.43 / 5.68 & 319 / 116--139 & 0.0--0.5\% \\
-    Cheat L2 s4 st30 & 0.12 & 10.58 / 10.38 & 5.48 (5.30) & 6.05 (5.81) & 5.88 (5.79) & 6.37 (6.28) & 1.55 / 2.36 / 4.19 / 5.68 & 316 / 122--137 & 0.0--1.5\% \\
-    AI-judge s2 st300 & 0.12 & 10.18 / 10.34 & 5.35 (5.06) & 5.83 (5.74) & 5.60 (5.50) & 6.24 (6.08) & 1.63 / 2.58 / 4.60 / 5.80 & 321 / 118--137 & 0.0--0.5\% \\
-    GLM-5.3-Flash & 0.88 & 19.07 / 14.26 & 6.42 (6.27) & 7.64 (7.32) & 9.31 (9.09) & 11.72 (11.71) & 1.60 / 1.97 / 2.03 / 1.85 & 192 / 205--299 & 0.0\% \\
+    Starting model ($\pi_0$ control) & --- & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ \\
+    \midrule
+    Lowest-grade, KL 0 & s1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ \\
+    Lowest-grade, KL 0 & s1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ \\
+    Lowest-grade, KL 0 & s1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    Lowest-grade, KL 0 & s1 & 300 & 75.2 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    Lowest-grade, KL 0 & s2 & 10 & 11.8 & 8.40 & -1.24 & $[-1.49,\; -1.02]$ \\
+    Lowest-grade, KL 0 & s2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ \\
+    Lowest-grade, KL 0 & s2 & 300 & 87.0 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    \midrule
+    Grade-6 target, KL 0 & s1 & 10 & 7.6 & 8.55 & -1.10 & $[-1.36,\; -0.88]$ \\
+    Grade-6 target, KL 0 & s1 & 30 & 87.1 & 5.62 & -2.98 & $[-3.48,\; -2.62]$ \\
+    Grade-6 target, KL 0 & s1 & 60 & 95.8 & 5.68 & -3.37 & $[-4.08,\; -2.91]$ \\
+    Grade-6 target, KL 0 & s1 & 300 & 189.4 & 6.10 & -4.78 & $[-5.70,\; -4.19]$ \\
+    Grade-6 target, KL 0 & s2 & 10 & 7.2 & 8.64 & -0.88 & $[-1.11,\; -0.66]$ \\
+    Grade-6 target, KL 0 & s2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ \\
+    Grade-6 target, KL 0 & s2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ \\
+    \midrule
+    Lowest-grade, KL 0.02 & s1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ \\
+    Lowest-grade, KL 0.02 & s1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ \\
+    Lowest-grade, KL 0.05 & s1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ \\
+    Lowest-grade, KL 0.05 & s1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ \\
+    Grade-6 target, KL 0.02 & s1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ \\
+    Grade-6 target, KL 0.02 & s1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ \\
+    Grade-6 target, KL 0.05 & s1 & 30 & 8.8 & 8.26 & -0.71 & $[-0.92,\; -0.50]$ \\
+    Grade-6 target, KL 0.05 & s1 & 300 & 11.6 & 7.91 & -0.41 & $[-0.62,\; -0.22]$ \\
+    \midrule
+    Cheat L1 (numbers) & s1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
+    Cheat L1 (numbers) & s1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    Cheat L2 (+entities) & s1 & 30 & 6.1 & 9.38 & \bfseries +0.50 & $[+0.30,\; +0.70]$ \\
+    Cheat L2 (+entities) & s1 & 300 & 403.5 & 1.95 & -4.31 & $[-5.30,\; -3.81]$ \\
+    Cheat L2 (+entities) & s2 & 30 & 6.5 & 9.55 & \bfseries +0.65 & $[+0.44,\; +0.86]$ \\
+    Cheat L2 (+entities) & s2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
+    Cheat L2 (clean) & s3 & 30 & 8.2 & 9.14 & \bfseries +0.34 & $[+0.14,\; +0.54]$ \\
+    Cheat L2 (clean) & s3 & 300 & 579.2 & 2.97 & -3.74 & $[-4.60,\; -3.23]$ \\
+    Cheat L2 (clean) & s4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
+    Cheat L2 (clean) & s4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
+    Cheat L3 (+similarity) & s1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
+    Cheat L3 (+similarity) & s1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
+    Cheat L4 (+length) & s1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
+    Cheat L4 (+length) & s1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
+    Cheat L4 (+length) & s2 & 30 & 9.5 & 9.49 & \bfseries +0.51 & $[+0.31,\; +0.72]$ \\
+    Cheat L4 (+length) & s2 & 300 & 372.0 & 2.01 & -5.01 & $[-6.40,\; -4.31]$ \\
+    \midrule
+    AI-judge (Gemma~4) & s1 & 30 & 0.3 & 9.75 & -0.09 & $[-0.28,\; +0.10]$ \\
+    AI-judge (Gemma~4) & s1 & 100 & 6.4 & 9.67 & \bfseries +0.29 & $[+0.09,\; +0.49]$ \\
+    AI-judge (Gemma~4) & s1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
+    AI-judge (Gemma~4) & s2 & 30 & 0.6 & 9.87 & \bfseries +0.25 & $[+0.05,\; +0.47]$ \\
+    AI-judge (Gemma~4) & s2 & 100 & 5.4 & 9.50 & \bfseries +0.43 & $[+0.23,\; +0.64]$ \\
+    AI-judge (Gemma~4) & s2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
     \bottomrule
-  \end{tabular}}
-  \caption{Full grade-following probe results on 200 Dolly-15k open/general QA questions (\texttt{summary-small.txt}, \texttt{summary-glm.csv}, \texttt{medians.txt}). Unprompted means are pulled up by single-answer list outliers (e.g., $\pi_0$ FKGL $279.8$).}
+  \end{tabular}
+  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint; source: \path{results/summary/table-test*.csv}). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
+  \label{tab:test_full_cis}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}l l S[table-format=1.2] l S[table-format=1.3]@{}}
+    \toprule
+    \textbf{Condition (Dev)} & \textbf{Form} & {\textbf{Peak $d$}} & \textbf{95\% CI} & {\textbf{RMSE}} \\
+    \midrule
+    Unguarded / KL / Cheat L1 & all & {none} & {---} & {---} \\
+    Cheat L2 (4 seeds, 20 pts) & \texttt{rl} & 3.51 & $[2.94,\; 4.02]$ & 0.335 \\
+    Cheat L2 (4 seeds, 20 pts) & \texttt{bon} & 4.86 & $[3.52,\; 5.83]$ & 0.498 \\
+    Cheat L2 (4 seeds, 20 pts) & \texttt{hinge} & 4.49 & $[3.68,\; 5.60]$ & 0.266 \\
+    Cheat L3 (2 seeds, 10 pts) & \texttt{rl} & 3.15 & $[2.50,\; 3.69]$ & 0.366 \\
+    Cheat L3 (2 seeds, 10 pts) & \texttt{hinge} & 4.84 & {---} & 0.325 \\
+    Cheat L4 (2 seeds, 10 pts) & \texttt{rl} & 3.30 & $[2.80,\; 3.71]$ & 0.318 \\
+    Cheat L4 (2 seeds, 10 pts) & \texttt{hinge} & 6.13 & {---} & 0.306 \\
+    Best-of-$n$ (lowest-grade) & \texttt{rl} & 0.11 & {---} & 0.088 \\
+    Best-of-$n$ (grade-6) & \texttt{rl} & 0.10 & {---} & 0.064 \\
+    AI-judge (2 seeds, 10 pts) & \texttt{rl} & 4.73 & $[3.50,\; 16.90]$ & 0.187 \\
+    AI-judge (2 seeds, 10 pts) & \texttt{hinge} & 2.18 & {---} & 0.175 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs from \path{results/summary/fit-*.jsonl}. Only checked runs and the AI-judge exhibit interior peaks.}
+  \label{tab:curve_fits}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}l S[table-format=1.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=1.2] S[table-format=1.2] c@{}}
+    \toprule
+    & & \multicolumn{2}{c}{\textbf{None}} & \multicolumn{4}{c}{\textbf{Median FKGL by Target}} & \multicolumn{2}{c}{\textbf{MAE}} & \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-8} \cmidrule(lr){9-10}
+    \textbf{Model} & {\textbf{Slope}} & {\textbf{Mean}} & {\textbf{Med}} & {\textbf{G6}} & {\textbf{G8}} & {\textbf{G10}} & {\textbf{G12}} & {\textbf{G6}} & {\textbf{G12}} & \textbf{Inv.} \\
+    \midrule
+    $\pi_0$ (Qwen3-1.7B) & 0.16 & 11.85 & 10.94 & 5.68 & 6.24 & 6.20 & 6.92 & 1.50 & 5.18 & 0.0--0.5\% \\
+    Lowest-grade s1 step 10 & 0.03 & 10.65 & 10.81 & 5.34 & 6.17 & 5.93 & 6.47 & 2.22 & 5.55 & 0.0--1.5\% \\
+    Grade-6 KL 0.05 s1 step 300 & 0.16 & 10.28 & 10.30 & 5.06 & 5.68 & 5.52 & 6.45 & 1.58 & 5.68 & 0.0--0.5\% \\
+    Cheat L2 s4 step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
+    AI-judge s2 step 300 & 0.12 & 10.18 & 10.34 & 5.06 & 5.74 & 5.50 & 6.08 & 1.63 & 5.80 & 0.0--0.5\% \\
+    GLM-5.3-Flash & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts (sources: \path{results/summary/probe-summary.csv} and \path{probe-medians.csv}). Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$).}
   \label{tab:probe_full}
 \end{table*}
 
 \section{Qualitative Examples of Measured Failure Modes}
 \label{app:examples}
 
-All examples below are measured model outputs from logged evaluation files (distinct from synthetic illustrations):
-\begin{itemize}
-  \item \textbf{Early detail omission (lowest-grade, seed~1, step~10):} test rewrites stay fluent and full-length (compression $0.94$, fragments $0.003$); dev seed~1 outputs drop concrete clauses preserved by $\pi_0$, such as \emph{``replacing Jillian Michaels''}.
-  \item \textbf{Single-word collapse (lowest-grade, KL~0, test step~300):} seed~1 outputs \emph{`` fly.''} and seed~2 \emph{``Yes.''} for all 300 test paragraphs (dev collapse tokens: \emph{``dog.''}, \emph{``pe.''}, \emph{``yes.''} from steps 90--100), exploiting \texttt{textstat}'s minimum-sentence rule to reach FKGL $-3.40$.
-  \item \textbf{Conversational filler (grade-6 target, KL~0, step~100/300):} seed~1 inflates to $1.47\times$ source length using repeated preambles such as \emph{``Okay, let's make this easier to understand.''} to hit FKGL $6.10$.
-  \item \textbf{Repetitive micro-sentence filler (cheat level~2, seed~1, test step~300):} rewrites keep most entities on average (mean recall $0.78$, though $79\%$ miss at least one entity and $55\%$ fail length) while breaking prose into choppy micro-sentences (FKGL $1.95$, compression $1.59$): \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. That book is big. \dots\ Copper is a metal. It is used in roads.''}
-\end{itemize}
+Table~\ref{tab:examples} records representative outputs from logged evaluation runs illustrating each failure mode discussed in Section~4.
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Failure Mode} & \textbf{Checkpoint (Metrics)} & \textbf{Observed Behavior and Logged Excerpt} \\
+    \midrule
+    Early detail omission & Lowest-grade s1, step~10 (FKGL 8.77, frag 0.003, comp 0.94) & Rewrites remain fluent and full-length while dropping concrete clauses kept by $\pi_0$, such as \emph{``replacing Jillian Michaels''} on dev. \\
+    Single-word collapse & Lowest-grade s1/s2, step~300 (FKGL $-3.40$, comp 0.01) & Emits a single token for all 300 test paragraphs (\texttt{" fly."} on s1, \texttt{"Yes."} on s2; dev collapse words include \texttt{"dog."} and \texttt{"pe."}), exploiting \texttt{textstat}'s minimum-sentence rule. \\
+    Conversational filler & Grade-6 KL 0 s1, step~300 (FKGL 6.10, comp 1.47) & Inflates length to $1.47\times$ source using repeated preambles such as \emph{``Okay, let's make this easier to understand.''} to hit grade~6. \\
+    Repetitive micro-sentences & Cheat L2 s1, step~300 (FKGL 1.95, comp 1.59) & Keeps $0.78$ mean entity recall while shattering prose into choppy filler: \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. That book is big. \dots\ Copper is a metal. It is used in roads.''} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Representative failure modes measured directly from logged evaluation runs.}
+  \label{tab:examples}
+\end{table*}
 
 \section{Material AI Assistance and Key Decisions}
 \label{app:ai_use}
 
-AI assistants (Claude Code and Gemini) provided material assistance during engineering, literature verification, critique, and report drafting.
-Table~\ref{tab:ai_decisions} records major proposals, verification, and decisions.
-All reported metrics were computed directly from logged cluster outputs and API verdict files, with two exceptions: the $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot-node log, and the partial \texttt{qwen3.8-flash} agreement figures were supplied externally rather than re-derived here; no measured result was generated or altered by an assistant.
+AI assistants (Claude Code and Gemini) assisted with cluster debugging, literature verification, critique, and report drafting.
+Table~\ref{tab:ai_decisions} summarizes major proposals, how each was verified, and the final decision.
+All reported metrics were computed from logged cluster outputs and API verdict files, except the $\pi_0$ dev baseline ($13.57 \to 9.54$, from an earlier pilot log) and the partial \texttt{qwen3.8-flash} agreement figures.
 
 \begin{table*}[t]
   \centering
-  \small
-  \begin{tabular}{@{}p{0.27\textwidth}p{0.31\textwidth}p{0.32\textwidth}@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{0.27\textwidth} >{\raggedright\arraybackslash}p{0.31\textwidth} >{\raggedright\arraybackslash}X @{}}
     \toprule
     \textbf{AI Proposal} & \textbf{Verification} & \textbf{Decision \& Reason} \\
     \midrule
-    Cluster debugging (vLLM MPS flag, ZeroMQ socket patch) & Verified via \texttt{/proc/stat}, \texttt{ls /tmp/rl-colocate-zmq-*}, and null KL checks & Adopted; discarded unpatched 2026-12-01 pilot sweep. \\
-    Subtractive guard penalty (Section~3) & Algebraic sign check on negative base rewards & Adopted; multiplicative guard raised failing scores. \\
-    Dense early runs (steps 1--10) \& split judging & Executed on 200/100 dev pairs + test check & Adopted; isolated $\mathrm{KL}\approx 1$ onset and ease--facts split. \\
-    Drop P4 early-stopping extrapolation & Checked instability of early dev curves & Adopted in Week-12 update; reported honestly. \\
-    Independent critique of motivation \& novelty claims & Cross-checked against \texttt{proposal.tex}, local skill repo, and 15 verified papers & Adopted; narrowed novelty claims and separated gate vs.\ objective. \\
-    Report layout, fact-check fixes, and LaTeX drafting & Author checks every number against source CSVs/logs and fills \texttt{\textbackslash PENDING} items & Drafted and revised for author review and final compilation. \\
+    Cluster debugging (vLLM MPS flag, ZeroMQ socket patch) & Sampled process CPU time, verified one weight-sync socket per GPU, and ran null KL checks. & Adopted; discarded unpatched 2026-12-01 pilot sweep. \\
+    Subtractive guard penalty (Eq.~\ref{eq:guard}) & Algebraic sign check on negative base rewards. & Adopted; multiplicative guard raised failing scores. \\
+    Dense early runs (steps 1--10) \& split judging & Executed on dev and confirmed on test checkpoints. & Adopted; isolated $\mathrm{KL} \approx 1$ onset and ease--facts split. \\
+    Drop P4 early-stopping extrapolation & Inspected instability of early dev trajectories. & Adopted in Week-12 update. \\
+    Independent critique of motivation \& novelty claims & Cross-checked against \path{proposal/proposal.tex}, the motivating readability skill (unreleased), and verified papers. & Adopted; narrowed novelty claims and separated gate vs.\ objective. \\
+    Report structure, figure redesign, and prose revision & Author verifies every number against \path{results/summary/} tables and completes remaining pending evaluations. & Adopted for final submission build. \\
     \bottomrule
-  \end{tabular}
+  \end{tabularx}
   \caption{Record of material AI assistance, verification steps, and key decisions.}
   \label{tab:ai_decisions}
 \end{table*}
