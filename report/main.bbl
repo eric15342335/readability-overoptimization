@@ -1,0 +1,159 @@
+\begin{thebibliography}{20}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{Agrawal and Carpuat(2023)}]{agrawal-carpuat-2023-controlling}
+Sweta Agrawal and Marine Carpuat. 2023.
+\newblock \href {https://aclanthology.org/2023.emnlp-main.790/} {Controlling
+  pre-trained language models for grade-specific text simplification}.
+\newblock In \emph{Proceedings of the 2023 Conference on Empirical Methods in
+  Natural Language Processing (EMNLP 2023)}.
+
+\bibitem[{Agrawal and Carpuat(2024)}]{agrawal-carpuat-2024-text}
+Sweta Agrawal and Marine Carpuat. 2024.
+\newblock \href {https://aclanthology.org/2024.tacl-1.24/} {Do text
+  simplification systems preserve meaning? a human evaluation via reading
+  comprehension}.
+\newblock \emph{Transactions of the Association for Computational Linguistics},
+  12.
+
+\bibitem[{Coste et~al.(2024)Coste, Anwar, Kirk, and Krueger}]{coste2024reward}
+Thomas Coste, Usman Anwar, Robert Kirk, and David Krueger. 2024.
+\newblock \href {https://arxiv.org/abs/2310.02743} {Reward model ensembles help
+  mitigate overoptimization}.
+\newblock In \emph{Proceedings of the Twelfth International Conference on
+  Learning Representations (ICLR 2024)}.
+
+\bibitem[{Dubois et~al.(2024)Dubois, Galambosi, Liang, and
+  Hashimoto}]{dubois2024length}
+Yann Dubois, Bal{\'a}zs Galambosi, Percy Liang, and Tatsunori~B. Hashimoto.
+  2024.
+\newblock \href {https://arxiv.org/abs/2404.04475} {Length-controlled
+  {AlpacaEval}: A simple way to debias automatic evaluators}.
+\newblock In \emph{Proceedings of the First Conference on Language Modeling
+  (COLM 2024)}.
+
+\bibitem[{Fein et~al.(2026)Fein, Russo et~al.}]{fein-etal-2026-litbench}
+Daniel Fein, Sebastian Russo, et~al. 2026.
+\newblock \href {https://aclanthology.org/2026.eacl-long.362/} {{LitBench}: A
+  benchmark and dataset for reliable evaluation of creative writing}.
+\newblock In \emph{Proceedings of the 19th Conference of the European Chapter
+  of the Association for Computational Linguistics (EACL 2026)}.
+
+\bibitem[{Gao et~al.(2023)Gao, Schulman, and Hilton}]{gao2023scaling}
+Leo Gao, John Schulman, and Jacob Hilton. 2023.
+\newblock \href {https://proceedings.mlr.press/v202/gao23h.html} {Scaling laws
+  for reward model overoptimization}.
+\newblock In \emph{Proceedings of the 40th International Conference on Machine
+  Learning (ICML 2023)}, volume 202 of \emph{Proceedings of Machine Learning
+  Research}.
+
+\bibitem[{Ichihara et~al.(2026)Ichihara, Jinnai, Morimura, Sakamoto,
+  Mitsuhashi, and Uchibe}]{ichihara2026mogrpo}
+Yuki Ichihara, Yuu Jinnai, Tetsuro Morimura, Mitsuki Sakamoto, Ryota
+  Mitsuhashi, and Eiji Uchibe. 2026.
+\newblock \href {https://aclanthology.org/2026.tacl-1.84/} {{MO-GRPO}:
+  Mitigating reward hacking of group relative policy optimization on
+  multi-objective problems}.
+\newblock \emph{Transactions of the Association for Computational Linguistics},
+  14.
+
+\bibitem[{Imperial and
+  Tayyar~Madabushi(2023)}]{imperial-tayyar-madabushi-2023-flesch}
+Joseph~Marvin Imperial and Harish Tayyar~Madabushi. 2023.
+\newblock \href {https://aclanthology.org/2023.gem-1.18/} {{F}lesch or fumble?
+  evaluating readability standard alignment of instruction-tuned language
+  models}.
+\newblock In \emph{Proceedings of the 3rd Workshop on Natural Language
+  Generation, Evaluation, and Metrics (GEM 2023)}.
+
+\bibitem[{Laban et~al.(2021)Laban, Schnabel, Bennett, and
+  Hearst}]{laban-etal-2021-keep}
+Philippe Laban, Tobias Schnabel, Paul Bennett, and Marti~A. Hearst. 2021.
+\newblock \href {https://doi.org/10.18653/v1/2021.acl-long.498} {Keep it
+  simple: Unsupervised simplification of multi-paragraph text}.
+\newblock In \emph{Proceedings of the 59th Annual Meeting of the Association
+  for Computational Linguistics and the 11th International Joint Conference on
+  Natural Language Processing (ACL-IJCNLP 2021)}.
+
+\bibitem[{Lee et~al.(2024)}]{lee2024rlaif}
+Harrison Lee et~al. 2024.
+\newblock \href {https://proceedings.mlr.press/v235/lee24t.html} {{RLAIF} vs.\
+  {RLHF}: Scaling reinforcement learning from human feedback with {AI}
+  feedback}.
+\newblock In \emph{Proceedings of the 41st International Conference on Machine
+  Learning (ICML 2024)}, volume 235 of \emph{Proceedings of Machine Learning
+  Research}.
+
+\bibitem[{Moskovitz et~al.(2024)Moskovitz, Singh, Strouse, Sandholm,
+  Salakhutdinov, Dragan, and McAleer}]{moskovitz2024confronting}
+Ted Moskovitz, Aaditya~K. Singh, DJ~Strouse, Tuomas Sandholm, Ruslan
+  Salakhutdinov, Anca~D. Dragan, and Stephen McAleer. 2024.
+\newblock \href {https://arxiv.org/abs/2310.04373} {Confronting reward model
+  overoptimization with constrained {RLHF}}.
+\newblock In \emph{Proceedings of the Twelfth International Conference on
+  Learning Representations (ICLR 2024)}.
+
+\bibitem[{Panickssery et~al.(2024)Panickssery, Bowman, and
+  Feng}]{panickssery2024llm}
+Arjun Panickssery, Samuel~R. Bowman, and Shi Feng. 2024.
+\newblock \href {https://arxiv.org/abs/2404.13076} {{LLM} evaluators recognize
+  and favor their own generations}.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS
+  2024)}.
+
+\bibitem[{{Qwen Team}(2025)}]{qwen3}
+{Qwen Team}. 2025.
+\newblock \href {https://arxiv.org/abs/2505.09388} {{Qwen3} technical report}.
+\newblock \emph{Preprint}, arXiv:2505.09388.
+
+\bibitem[{Ribeiro et~al.(2023)Ribeiro, Bansal, and
+  Dreyer}]{ribeiro-etal-2023-generating}
+Leonardo F.~R. Ribeiro, Mohit Bansal, and Markus Dreyer. 2023.
+\newblock \href {https://doi.org/10.18653/v1/2023.emnlp-main.714} {Generating
+  summaries with controllable readability levels}.
+\newblock In \emph{Proceedings of the 2023 Conference on Empirical Methods in
+  Natural Language Processing (EMNLP 2023)}, pages 11669--11687.
+
+\bibitem[{Rooein et~al.(2023)Rooein, Cercas~Curry, and Hovy}]{rooein2023know}
+Donya Rooein, Amanda Cercas~Curry, and Dirk Hovy. 2023.
+\newblock \href {https://arxiv.org/abs/2312.02065} {Know your audience: Do
+  {LLM}s adapt to different age and education levels?}
+\newblock \emph{Preprint}, arXiv:2312.02065.
+
+\bibitem[{Shao et~al.(2024)Shao, Wang, Zhu et~al.}]{shao2024deepseekmath}
+Zhihong Shao, Peiyi Wang, Qihao Zhu, et~al. 2024.
+\newblock \href {https://arxiv.org/abs/2402.03300} {{DeepSeekMath}: Pushing the
+  limits of mathematical reasoning in open language models}.
+\newblock \emph{Preprint}, arXiv:2402.03300.
+
+\bibitem[{Sheng et~al.(2025)Sheng, Zhang, Ye, Wu, Zhang, Zhang, Peng, Lin, and
+  Wu}]{sheng2025hybridflow}
+Guangming Sheng, Chi Zhang, Zilingfeng Ye, Xibin Wu, Wang Zhang, Ru~Zhang,
+  Yanghua Peng, Haibin Lin, and Chuan Wu. 2025.
+\newblock \href {https://doi.org/10.1145/3689031.3696075} {{HybridFlow}: A
+  flexible and efficient {RLHF} framework}.
+\newblock In \emph{Proceedings of the Twentieth European Conference on Computer
+  Systems (EuroSys '25)}.
+
+\bibitem[{Sokova et~al.(2025)Sokova, Bezobrazova, and
+  Or{\u{a}}san}]{sokova-etal-2025-squrel}
+Daria Sokova, Anastasiia Bezobrazova, and Constantin Or{\u{a}}san. 2025.
+\newblock \href {https://aclanthology.org/2025.tsar-1.21/} {{SQUREL} at {TSAR}
+  2025 shared task: {CEFR}-controlled text simplification with prompting and
+  reinforcement fine-tuning}.
+\newblock In \emph{Proceedings of the TSAR 2025 Workshop}.
+
+\bibitem[{Tanprasert and Kauchak(2021)}]{tanprasert-kauchak-2021-flesch}
+Teerapaun Tanprasert and David Kauchak. 2021.
+\newblock \href {https://doi.org/10.18653/v1/2021.gem-1.1} {{F}lesch-{K}incaid
+  is not a text simplification evaluation metric}.
+\newblock In \emph{Proceedings of the 1st Workshop on Natural Language
+  Generation, Evaluation, and Metrics (GEM 2021)}.
+
+\bibitem[{Wang et~al.(2024)}]{wang2024science}
+Haining Wang et~al. 2024.
+\newblock \href {https://arxiv.org/abs/2410.17088} {Science out of its ivory
+  tower: Improving accessibility with reinforcement learning}.
+\newblock \emph{Preprint}, arXiv:2410.17088.
+
+\end{thebibliography}
