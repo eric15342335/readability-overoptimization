@@ -24,7 +24,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from statistics import median
+from statistics import fmean, median
 from types import FrameType
 from typing import Any, NamedTuple, ParamSpec, Protocol, TypeVar
 from urllib.error import HTTPError, URLError
@@ -56,11 +56,16 @@ class DrainedError(Exception):
 
 
 class Ref(NamedTuple):
-    """One measured window: its limit, output tokens per second and median latency per token."""
+    """A measured limit: its mean latency per output token and its tokens per second."""
 
     limit: int
-    tps: float
     u: float
+    tps: float
+
+    @property
+    def score(self) -> float:
+        """Limit over latency per token: by Little's law, proportional to tokens per second."""
+        return self.limit / self.u
 
 
 @dataclass
@@ -70,18 +75,22 @@ class Climber:  # pylint: disable=too-many-instance-attributes  # window state a
     Hill climbing on measured throughput, as BBR probes for bandwidth (Cardwell et al., CACM 2017),
     with the multiplicative decrease of AIMD on errors (Netflix concurrency-limits, AIMDLimit).
 
-    A window measures the completion tokens per second of the calls that finish in it. It opens one
-    median call latency after a change, once the calls admitted under the old limit are mostly
-    done, and closes after 30 calls and max(60 s, 3 latencies). From a measured home limit the
-    controller probes x1.25 up or x0.8 down. An up probe stays if it gained more than 5 % tokens
-    per second; a down probe stays if it kept 95 % of the best (the same tokens for less load).
-    Then the climb goes on the same way. A failed probe goes back home, holds two windows and
-    next probes the other way.
+    The signal is the limit over the median latency per output token. By Little's law it is
+    proportional to tokens per second, but unlike a token count it does not move with the mix of
+    short and long answers that happen to finish in a window. A window opens one median latency
+    after a change and closes after max(30, 2 x limit) calls and max(60 s, 3 latencies). A limit
+    is judged on the mean of its last three windows, and on two at least.
+
+    From a measured home limit the controller probes up or down. Until the first failed probe or
+    error it climbs fast: x1.5 up probes that stay unless they score 10 % below home, so noise
+    cannot stall the climb. After that, probes are x1.2 up or /1.2 down and stay only if they
+    score at least as well as home. An accepted probe becomes home and the climb goes on the same
+    way; a failed one goes back home, holds a window and next probes the other way.
 
     Errors (failed or retried calls) in max(2, 1 %) of a window's calls cut the limit x0.7. Until
     30 minutes pass without errors, an up probe goes at most halfway to the lowest limit that
-    failed, a binary search for the edge. Median latency per token above twice home's cuts the
-    limit x0.85. A window that kept less than 80 % of the limit busy moves nothing.
+    failed, a binary search for the edge. A window whose latency per token is twice home's cuts
+    the limit x0.85. A window that kept less than 80 % of the limit busy moves nothing.
     """
 
     lo: int
@@ -89,6 +98,7 @@ class Climber:  # pylint: disable=too-many-instance-attributes  # window state a
     why: str = "start"
     home: Ref | None = None
     up: bool = True  # direction of the next probe
+    fast: bool = True  # x1.5 up probes until the first failed probe or error
     hold: int = 0  # home windows to wait before the next probe
     ceiling: int | None = None
     _cut_at: float = -math.inf
@@ -98,10 +108,11 @@ class Climber:  # pylint: disable=too-many-instance-attributes  # window state a
     _u: list[float] = field(default_factory=list)
     _latency: list[float] = field(default_factory=list)
     _errors: int = 0
+    _windows: list[tuple[float, float]] = field(default_factory=list)  # (u, tps) at this limit
 
     def restart(self, now: float) -> None:
         """Measure afresh: the limit was set from outside at ``now``."""
-        self.home = None
+        self.home, self._windows = None, []
         self._open(now + self._settle)
 
     def _open(self, start: float) -> None:
@@ -121,29 +132,36 @@ class Climber:  # pylint: disable=too-many-instance-attributes  # window state a
     def step(self, now: float, limit: int, in_flight: int) -> int:
         """Return the new limit, which is ``limit`` until a window closes."""
         n = len(self._latency) + self._errors
-        if n < 30 or now - self._from < max(60.0, 3 * self._settle):
+        if n < max(30, 2 * limit) or now - self._from < max(60.0, 3 * self._settle):
             return limit
-        seen = Ref(limit, self._tokens / (now - self._from), median(self._u or [math.inf]))
+        window = (median(self._u or [math.inf]), self._tokens / (now - self._from))
         errors = self._errors >= max(2, 0.01 * n)
         self._settle = median(self._latency) if self._latency else self._settle
-        new, self.why = self._decide(now, seen, in_flight, errors)
+        new, self.why = self._decide(now, limit, in_flight, window, errors)
+        if new != limit:
+            self._windows = []
         self._open(now + self._settle if new != limit else now)
         return new
 
-    def _decide(self, now: float, seen: Ref, in_flight: int, errors: bool) -> tuple[int, str]:
-        limit, home = seen.limit, self.home
+    def _decide(
+        self, now: float, limit: int, in_flight: int, window: tuple[float, float], errors: bool
+    ) -> tuple[int, str]:
         if self.ceiling is not None and now - self._cut_at > 1800:
             self.ceiling = None  # the server may have room again
         if errors:
             self.ceiling = min(limit, self.ceiling or limit)
-            self._cut_at, self.home, self.hold, self.up = now, None, 2, True
+            self._cut_at, self.home, self.hold, self.up, self.fast = now, None, 2, True, False
             return max(self.lo, int(limit * 0.7)), "errors"
-        if home and seen.u > 2 * home.u:
+        if self.home and window[0] > 2 * self.home.u:
             self.home = None
             return max(self.lo, int(limit * 0.85)), "latency"
-        if seen.tps <= 0 or in_flight < 0.8 * limit:
+        if window[1] <= 0 or in_flight < 0.8 * limit:
             return limit, "idle"
-        return self._climb(seen)
+        self._windows.append(window)
+        if len(self._windows) < 2:
+            return limit, "measuring"
+        last = self._windows[-3:]
+        return self._climb(Ref(limit, fmean(u for u, _ in last), fmean(t for _, t in last)))
 
     def _climb(self, seen: Ref) -> tuple[int, str]:
         limit, home = seen.limit, self.home
@@ -153,20 +171,18 @@ class Climber:  # pylint: disable=too-many-instance-attributes  # window state a
                 self.hold -= 1
                 return limit, "hold"
             return self._probe(limit)
-        if limit > home.limit and seen.tps > 1.05 * home.tps:
+        needed = 0.9 * home.score if limit > home.limit and self.fast else home.score
+        if seen.score >= needed:
             self.home = seen
             return self._probe(limit)
-        if limit < home.limit and seen.tps >= 0.95 * home.tps:
-            # Keep the best rate seen, so that small losses on the way down cannot add up.
-            self.home = seen._replace(tps=home.tps)
-            return self._probe(limit)
-        self.up, self.hold = limit < home.limit, 2
+        self.up, self.hold, self.fast = limit < home.limit, 1, False
         return home.limit, "back"
 
     def _probe(self, limit: int) -> tuple[int, str]:
         cap = self.hi if self.ceiling is None else min(self.hi, (limit + self.ceiling) // 2)
+        grow = 1.5 if self.fast else 1.2
         for up in (self.up, not self.up):
-            new = min(cap, math.ceil(limit * 1.25)) if up else max(self.lo, int(limit * 0.8))
+            new = min(cap, math.ceil(limit * grow)) if up else max(self.lo, int(limit / 1.2))
             if (new > limit) if up else (new < limit):
                 self.up = up
                 return new, "probe up" if up else "probe down"
@@ -181,10 +197,11 @@ class Climber:  # pylint: disable=too-many-instance-attributes  # window state a
             "last": self.why,
             "target": home.limit if home else None,
             "target_tokens_per_s": round(home.tps, 1) if home else None,
-            "next_probe": "up" if self.up else "down",
+            "next_probe": ("up x1.5" if self.fast else "up") if self.up else "down",
             "hold": self.hold,
             "ceiling": self.ceiling,
             "window_calls": len(self._latency) + self._errors,
+            "windows_at_limit": len(self._windows),
         }
 
 

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import signal
@@ -21,7 +22,7 @@ from openai.types.chat import ChatCompletion
 
 from fakes import http
 from readability_overoptimization import throttle
-from readability_overoptimization.throttle import Climber, DrainedError, Throttle
+from readability_overoptimization.throttle import C0, Climber, DrainedError, Throttle
 
 
 @dataclass
@@ -155,46 +156,63 @@ def test_stats_report_throughput_latency_and_tokens() -> None:
 
 
 def _simulate(
-    climber: Climber, hours: float, peak: int = 200, fail_above: int | None = None
+    climber: Climber,
+    hours: float,
+    noise: float = 0.0,
+    fail_above: int | None = None,
+    seed: int = 0,
 ) -> list[tuple[int, float]]:
     """Run ``climber`` for ``hours`` against a simulated server; return (limit, tokens/s) per s.
 
-    Every call returns 1000 tokens on average and takes 10 s x (1 + (limit / peak)^2), so tokens
-    per second, 100 x limit / (1 + (limit / peak)^2), peak at ``peak`` calls at once. Above
-    ``fail_above`` calls, one call in ten fails.
+    A call's latency is (tokens + C0) x 0.02 s x (1 + (limit / 200)^2), so tokens per second,
+    proportional to limit / (1 + (limit / 200)^2), peak at 200 calls at once. Answer lengths
+    are log-normal (median 1000 tokens), and every minute the server's speed changes by a
+    uniform factor within +-``noise``. Above ``fail_above`` calls, one call in ten fails.
     """
-    rng = random.Random(0)
+    rng = random.Random(seed)
     climber.restart(0.0)
-    limit, due, trace = 32, 0.0, []
+    limit, due, trace, speed = 32, 0.0, [], 1.0
     for second in range(int(hours * 3600)):
-        latency = 10 * (1 + (limit / peak) ** 2)
-        due += limit / latency  # calls that finish in this second
+        if second % 60 == 0:
+            speed = rng.uniform(1 - noise, 1 + noise)
+        per_token = 0.02 * (1 + (limit / 200) ** 2) / speed
+        due += limit / (per_token * (1377 + C0))  # calls finishing this second; mean 1377 tokens
         for _ in range(int(due)):
+            tokens = round(rng.lognormvariate(math.log(1000), 0.8))
             error = fail_above is not None and limit > fail_above and rng.random() < 0.1
-            tokens = round(1000 * rng.uniform(0.5, 1.5))
-            climber.observe(second, latency * rng.uniform(0.9, 1.1), tokens, error)
+            climber.observe(
+                second, (tokens + C0) * per_token * rng.uniform(0.9, 1.1), tokens, error
+            )
         due -= int(due)
-        trace.append((limit, 100 * limit / (1 + (limit / peak) ** 2)))
+        trace.append((limit, limit / (1 + (limit / 200) ** 2)))
         limit = climber.step(second + 1.0, limit, limit)
     return trace
+
+
+PEAK = 200 / 2  # the simulated limit / (1 + (limit / 200)^2) at its peak
 
 
 def test_climber_converges_near_the_throughput_peak() -> None:
     trace = _simulate(Climber(1, 512), hours=3)
     last_hour = trace[-3600:]
-    peak_tps = 100 * 200 / 2
-    assert fmean(tps for _, tps in last_hour) > 0.9 * peak_tps
-    assert all(100 <= limit <= 320 for limit, _ in last_hour)
-    # It got there within the first hour.
-    assert fmean(tps for _, tps in trace[1800:3600]) > 0.85 * peak_tps
+    assert fmean(tps for _, tps in last_hour) > 0.9 * PEAK
+    assert all(120 <= limit <= 360 for limit, _ in last_hour)
+
+
+def test_climber_climbs_through_noisy_throughput() -> None:
+    for seed in range(5):
+        trace = _simulate(Climber(1, 512), hours=3, noise=0.25, seed=seed)
+        first_above = next(t for t, (limit, _) in enumerate(trace) if limit > 150)
+        assert first_above < 1800, seed  # within half a simulated hour
+        assert fmean(tps for _, tps in trace[-3600:]) > 0.9 * PEAK, seed
 
 
 def test_climber_backs_off_on_errors_and_stays_under_them() -> None:
     climber = Climber(1, 512)
-    trace = _simulate(climber, hours=3, fail_above=80)
+    trace = _simulate(climber, hours=3, noise=0.1, fail_above=80)
     assert climber.ceiling is not None
     last_hours = [limit for limit, _ in trace[3600:]]
-    assert max(last_hours) < 100
+    assert max(last_hours) < 125
     assert sum(limit > 80 for limit in last_hours) < 0.1 * len(last_hours)
     assert fmean(last_hours) > 40  # it does not collapse to the floor
 
@@ -204,7 +222,7 @@ def test_climber_holds_when_the_limit_is_not_in_use() -> None:
     climber.restart(0.0)
     for t in range(200):
         climber.observe(31.0 + t, 10.0, 1000, False)
-    assert climber.step(100.0, 64, 64) == 64  # the window has not lasted 60 s
+    assert climber.step(60.0, 64, 64) == 64  # the window has not lasted 60 s
     assert climber.step(231.0, 64, 8) == 64
     assert climber.why == "idle"
 
@@ -212,12 +230,14 @@ def test_climber_holds_when_the_limit_is_not_in_use() -> None:
 def test_climber_reacts_to_a_jump_in_latency_per_token() -> None:
     climber = Climber(1, 512)
     climber.restart(0.0)
-    for t in range(100):
-        climber.observe(31.0 + t, 10.0, 1000, False)
-    assert climber.step(131.0, 64, 64) == 80  # home measured at 64, probing up
-    for t in range(100):
-        climber.observe(141.0 + t, 50.0, 1000, False)  # 5x slower per token
-    assert climber.step(300.0, 80, 80) == 68  # x 0.85
+    for start in (31.0, 131.0):  # two windows measure home
+        for t in range(130):
+            climber.observe(start + t * 0.5, 10.0, 1000, False)
+        assert climber.step(start + 100, 64, 64) in {64, 96}
+    assert (climber.why, climber.home and climber.home.limit) == ("probe up", 64)
+    for t in range(200):
+        climber.observe(241.0 + t, 50.0, 1000, False)  # 5x slower per token
+    assert climber.step(450.0, 96, 96) == 81  # x 0.85
     assert climber.why == "latency"
 
 
@@ -229,11 +249,11 @@ def test_throttle_applies_the_controllers_limit() -> None:
         now[0] += 5.0
         return FakeRaw()
 
-    for _ in range(40):
+    for _ in range(80):
         gate.wrap(create)()
     assert gate.limit == 2
     state = gate.stats()["adaptive"]
-    assert (state["last"], state["target"], state["next_probe"]) == ("probe up", 1, "up")
+    assert (state["last"], state["target"], state["next_probe"]) == ("probe up", 1, "up x1.5")
     gate.set_limit(8)  # set by hand: measure afresh
     assert gate.stats()["adaptive"]["target"] is None
 
