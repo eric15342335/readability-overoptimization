@@ -293,7 +293,8 @@ bash $SAMPLE $P 4 8100 data/test.parquet \
   1 - $R/pi0-test-n1.jsonl
 # Best-of-n up to n = 1,024, both rewards
 setsid nohup bash $SAMPLE $P 5 8102 \
-  data/dev.parquet 1024 - $R/bon-dev.jsonl \
+  data/dev.parquet 1024 50 \
+  $R/bon-dev-n1024-v2.jsonl \
   > logs/bon.log 2>&1 < /dev/null &
 \end{cmdbox}
 
@@ -466,7 +467,8 @@ for split, top in TOPS:
 ref = {}
 for r in load(O / "results/pi0-dev-n1.jsonl"):
     ref.setdefault(r["source"], r["rewrite"])
-bon = load(O / "results/bon-dev.jsonl")
+bon_file = "results/bon-dev-n1024-v2.jsonl"
+bon = load(O / bon_file)
 for r in bon:
     r["reference"] = ref[r["source"]]
 save(bon, "bon", "bon")
