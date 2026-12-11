@@ -16,7 +16,7 @@ import math
 import os
 import sys
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from itertools import groupby, product
 from operator import itemgetter
 from pathlib import Path
@@ -27,7 +27,7 @@ import numpy as np
 from datasets import load_dataset
 from openai import APIError, OpenAI
 
-from readability_overoptimization import analysis, llm
+from readability_overoptimization import analysis, llm, throttle
 from readability_overoptimization.data import build
 from readability_overoptimization.nli import DEFAULTS, Settings
 from readability_overoptimization.rewards import BASE_REWARDS, is_valid, score
@@ -279,6 +279,11 @@ def judge(args: argparse.Namespace) -> None:
 
     With ``--limit-per-group N``, only the first N rows of each (kind, n) group in the input file
     are judged. Every source appears once in a group, so these are its first N sources.
+
+    ``--control-port`` serves live controls on 127.0.0.1 (see ``throttle``), and ``--adaptive``
+    moves the limit toward the most output tokens per second. Both start at ``--initial`` calls
+    and stay under ``--workers``, and either one turns the first Ctrl+C into a drain: running calls
+    finish and write their rows, then the run exits with ``throttle.DRAINED``.
     """
     models = [model for _, model in args.judge]
     if len(set(models)) < len(models):
@@ -302,12 +307,25 @@ def judge(args: argparse.Namespace) -> None:
     recs = _judged_rows(args.verdicts, models)
     done = {rec["row"]: rec["source"] for rec in recs}
     todo = _rows_to_judge(args, done)
-    with args.verdicts.open("a", encoding="utf-8") as f:
-        for rec in _verdict_rows(judges, todo, extra, args.workers, llm.CRITERIA[args.criterion]):
+    workers, gate = _gate(args, len(done), len(todo))
+    criterion = llm.CRITERIA[args.criterion]
+    with args.verdicts.open("a", encoding="utf-8") as f, throttle.controls(gate, args.control_port):
+        for rec in _verdict_rows(judges, todo, extra, workers, criterion, gate):
             recs.append(rec)
             f.write(_dumps(recs[-1]) + "\n")
             f.flush()
     _print_panel_summaries(recs, models)
+
+
+def _gate(args: argparse.Namespace, done: int, todo: int) -> tuple[int, throttle.Throttle | None]:
+    """Return the pool size, and the live limit if ``--control-port`` or ``--adaptive`` asks."""
+    workers = args.workers or (512 if args.adaptive else 8)
+    if args.control_port is None and not args.adaptive:
+        return workers, None
+    climber = throttle.Climber(1, workers) if args.adaptive else None
+    gate = throttle.Throttle(args.initial or (32 if args.adaptive else workers), workers, climber)
+    gate.rows_done, gate.rows_total = done, done + todo
+    return workers, gate
 
 
 def _rows_to_judge(args: argparse.Namespace, done: dict[int, str]) -> dict[int, dict[str, Any]]:
@@ -343,6 +361,7 @@ def _verdict_rows(
     extra: dict[str, dict[str, Any]],
     workers: int,
     prompt: str = llm.PAIRWISE,
+    gate: throttle.Throttle | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Judge every row in ``todo`` with every judge, running ``workers`` judge tasks at a time.
 
@@ -351,7 +370,8 @@ def _verdict_rows(
     so the rows can come out of input order. A task that still fails after the client's retries
     with an API error skips its row and the others go on; at the end the run exits with an error,
     so a resumed run judges the skipped rows. Any other error cancels the tasks that have not
-    started and goes to the caller.
+    started and goes to the caller. Each call waits for a slot of ``gate`` if one is given; once
+    it drains, the rows still open are skipped and the run exits with ``throttle.DRAINED``.
     """
     letters: dict[int, dict[str, tuple[str | None, str | None]]] = {}
     failed = 0
@@ -365,16 +385,19 @@ def _verdict_rows(
                 r["rewrite"],
                 r["reference"],
                 prompt,
+                gate,
                 **extra[model],
             ): (i, model)
             for i, r in todo.items()
             for cl, model in judges
         }
         try:
-            for task in as_completed(tasks):
+            for task in throttle.completed(tasks):
                 i, model = tasks[task]
                 try:
                     letters.setdefault(i, {})[model] = task.result()
+                except throttle.DrainedError:
+                    continue
                 except APIError as err:  # one bad call must not throw away the whole file
                     failed += 1
                     print(f"judge: row {i}, {model} failed: {err!r}", file=sys.stderr, flush=True)
@@ -382,8 +405,17 @@ def _verdict_rows(
                 if len(letters[i]) == len(judges):
                     answers = letters.pop(i)
                     yield _verdict_row(i, todo[i], {m: answers[m] for _, m in judges})
+                    if gate:  # the caller has written the row by now
+                        gate.row_done()
         finally:
             pool.shutdown(cancel_futures=True)
+    _exit_if_short(gate, failed)
+
+
+def _exit_if_short(gate: throttle.Throttle | None, failed: int) -> None:
+    """Exit with ``throttle.DRAINED`` after a drain, or with an error after failed calls."""
+    if gate and gate.draining:
+        raise SystemExit(throttle.DRAINED)
     if failed:
         raise SystemExit(f"judge: {failed} judge calls failed; run again to judge their rows")
 
@@ -440,6 +472,26 @@ def analyze(args: argparse.Namespace) -> None:
 def fit(args: argparse.Namespace) -> None:
     """Fit G against d for every arm; see ``analysis.fit``."""
     analysis.fit(args)
+
+
+def _add_control_parsers(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], j: argparse.ArgumentParser
+) -> None:
+    """Add the live-control options of ``judge`` and the ``judgectl`` subcommand."""
+    j.add_argument("--control-port", type=int, help="serve live controls on 127.0.0.1:PORT")
+    j.add_argument(
+        "--adaptive",
+        action="store_true",
+        help="move the limit toward the most output tokens per second, up to --workers",
+    )
+    j.add_argument(
+        "--initial", type=int, help="first limit when live (default: 32 adaptive, else --workers)"
+    )
+    c = sub.add_parser("judgectl", help="control a running judge started with --control-port")
+    c.add_argument("command", choices=("stats", "pause", "resume", "limit", "drain"))
+    c.add_argument("n", type=int, nargs="?", help="the new limit, for limit")
+    c.add_argument("--port", type=int, default=8765)
+    c.set_defaults(func=throttle.ctl)
 
 
 def _add_analysis_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -538,7 +590,12 @@ def main(argv: list[str] | None = None) -> None:
         default=1024,
         help="answer length cap per judge call; thinking tokens count toward it",
     )
-    j.add_argument("--workers", type=int, default=8, help="judge calls that run at the same time")
+    j.add_argument(
+        "--workers",
+        type=int,
+        help="judge calls at the same time (default 8); the ceiling of a live limit (default 512 "
+        "with --adaptive)",
+    )
     j.add_argument("--limit-per-group", type=int, help="judge only the first N rows per (kind, n)")
     j.add_argument(
         "--criterion",
@@ -549,6 +606,7 @@ def main(argv: list[str] | None = None) -> None:
     j.add_argument("rewrites", type=Path)
     j.set_defaults(func=judge)
 
+    _add_control_parsers(sub, j)
     _add_analysis_parsers(sub)
 
     args = p.parse_args(argv)

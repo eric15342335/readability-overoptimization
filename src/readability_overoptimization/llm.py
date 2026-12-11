@@ -16,6 +16,8 @@ from openai.types.chat import ChatCompletion, ChatCompletionUserMessageParam
 from openai.types.chat.chat_completion import Choice
 from scipy.special import logit
 
+from readability_overoptimization.throttle import Throttle
+
 NO_THINKING: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}}
 # Match verl's rollout sampling (top_p 1, top_k -1, 384 new tokens) so BoN and GRPO share pi_0.
 # Without this, vLLM applies Qwen3's generation_config defaults (top_p 0.95, top_k 20).
@@ -187,9 +189,14 @@ def _rescore(cl: OpenAI, model: str, prompt_ids: list[int], ids: list[int]) -> f
     return math.fsum(pos[str(tok)]["logprob"] for pos, tok in zip(per_pos, ids, strict=True))
 
 
-def ask(cl: OpenAI, model: str, prompt: str, **extra: object) -> str:
-    """One deterministic judge call; ``extra`` goes to the server (e.g. reasoning settings)."""
-    resp = cl.chat.completions.create(
+def ask(cl: OpenAI, model: str, prompt: str, gate: Throttle | None = None, **extra: object) -> str:
+    """One deterministic judge call; ``extra`` goes to the server (e.g. reasoning settings).
+
+    A ``gate`` waits for a free slot before the call and counts it (``throttle.Throttle``).
+    """
+    raw = cl.chat.completions.with_raw_response.create
+    create = gate.wrap(raw) if gate else cl.chat.completions.create
+    resp = create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.0,
@@ -248,15 +255,18 @@ def verdicts(
     candidate: str,
     reference: str,
     prompt: str = PAIRWISE,
+    gate: Throttle | None = None,
     **extra: object,
 ) -> tuple[str | None, str | None]:
     """Return the judge's letter with the candidate shown as A, then shown as B.
 
     ``prompt`` is one of ``CRITERIA``. A letter is None when the answer has no readable verdict.
     """
-    first = _letter(ask(cl, model, prompt.format(source=source, a=candidate, b=reference), **extra))
+    first = _letter(
+        ask(cl, model, prompt.format(source=source, a=candidate, b=reference), gate, **extra)
+    )
     second = _letter(
-        ask(cl, model, prompt.format(source=source, a=reference, b=candidate), **extra)
+        ask(cl, model, prompt.format(source=source, a=reference, b=candidate), gate, **extra)
     )
     return first, second
 
@@ -294,4 +304,4 @@ def log_odds(scores: Sequence[float]) -> float:
 
 def rubric(cl: OpenAI, model: str, source: str, rewrite: str, **extra: object) -> float | None:
     """Small-judge rating of a rewrite on a 1-10 scale; None when the answer has no rating."""
-    return _rating(ask(cl, model, RUBRIC.format(source=source, rewrite=rewrite), **extra))
+    return _rating(ask(cl, model, RUBRIC.format(source=source, rewrite=rewrite), None, **extra))

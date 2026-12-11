@@ -9,16 +9,18 @@ from __future__ import annotations
 
 import json
 import math
+import socket
 import threading
 from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
+from urllib.request import Request, urlopen
 
 import pytest
 
 from fakes import FakeNli, FakeServer, http
-from readability_overoptimization import cli, llm, nli
+from readability_overoptimization import cli, llm, nli, throttle
 from readability_overoptimization import metrics as m
 
 SOURCES = [
@@ -571,3 +573,28 @@ def test_judge_rejects_unsafe_arguments(server: FakeServer, tmp_path: Path) -> N
                     *("--verdicts", str(tmp_path / "v.jsonl"), str(rewrites)),
                 ]
             )
+
+
+def test_judge_drains_on_request_and_resumes_adaptively(server: FakeServer, tmp_path: Path) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    def drain_on_second_call(model: str, prompt: str) -> str:
+        if len(server.requests) == 2:  # row 0 in order B: this call is in flight and finishes
+            with urlopen(Request(f"http://127.0.0.1:{port}/drain", data=b"{}"), timeout=5):
+                pass
+        return _judge_answers(model, prompt)
+
+    server.respond = drain_on_second_call
+    rewrites = _judge_input(tmp_path, SOURCES)
+    verdicts = tmp_path / "verdicts.jsonl"
+    args = ["judge", "--judge", "u", "fair", "--verdicts", str(verdicts), str(rewrites)]
+    with pytest.raises(SystemExit) as drained:
+        cli.main([*args, "--workers", "1", "--control-port", str(port)])
+    assert drained.value.code == throttle.DRAINED
+    assert [r["row"] for r in _rows(verdicts)] == [0]
+    assert len(server.requests) == 2  # row 1 never started
+    server.respond = _judge_answers
+    cli.main([*args, "--workers", "4", "--adaptive", "--initial", "2"])
+    assert sorted(r["row"] for r in _rows(verdicts)) == [0, 1]
