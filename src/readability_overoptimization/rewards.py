@@ -169,4 +169,4 @@ def compute_judge_score(
 @cache
 def _judge(base_url: str) -> OpenAI:
     """Judge client for reward workers; a short timeout so a dead judge fails the step quickly."""
-    return llm.client(base_url, timeout=60.0)
+    return llm.client(base_url, timeout=60.0, max_retries=5)

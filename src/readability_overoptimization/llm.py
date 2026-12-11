@@ -1,6 +1,7 @@
 """Policy sampling and LLM judging over OpenAI-compatible endpoints (vLLM, SGLang).
 
-Retries on rate limits, timeouts and 5xx errors come from the ``openai`` client itself.
+The ``openai`` client does not retry by default: a failed judge call skips its row, and a rerun
+fills it, so an abandoned request is never sent twice while the server still works on it.
 """
 
 from __future__ import annotations
@@ -109,14 +110,14 @@ class KlSample(NamedTuple):
     log_ratio: float
 
 
-def client(base_url: str, timeout: float = 1800.0) -> OpenAI:
+def client(base_url: str, timeout: float = 1800.0, max_retries: int = 0) -> OpenAI:
     """Client for an OpenAI-compatible server.
 
     A local vLLM server needs no key. A judge server that wants a bearer token reads it from the
     JUDGE_API_KEY environment variable, so the key never sits in a file of this repository.
     """
     key = os.environ.get("JUDGE_API_KEY", "EMPTY")
-    return OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=5)
+    return OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=max_retries)
 
 
 def messages(source: str) -> list[ChatCompletionUserMessageParam]:

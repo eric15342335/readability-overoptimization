@@ -464,7 +464,7 @@ def _judge_jobs(jobs: list[_Job], workers: int, gate: throttle.Throttle | None) 
 
     One task asks one judge about one row, in both orders. A row is written as soon as all its
     judges have answered, so the rows can land out of input order, and tasks of the next file start
-    while the last ones of a file finish. A task that still fails after the client's retries with
+    while the last ones of a file finish. A task that fails with
     an API error skips its row and the others go on; at the end the run exits with an error, so a
     resumed run judges the skipped rows. Any other error cancels the tasks that have not started
     and goes to the caller. Each call waits for a slot of ``gate`` if one is given; once it
