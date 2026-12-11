@@ -109,7 +109,7 @@ class KlSample(NamedTuple):
     log_ratio: float
 
 
-def client(base_url: str, timeout: float = 600.0) -> OpenAI:
+def client(base_url: str, timeout: float = 1800.0) -> OpenAI:
     """Client for an OpenAI-compatible server.
 
     A local vLLM server needs no key. A judge server that wants a bearer token reads it from the
