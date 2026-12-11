@@ -262,12 +262,11 @@ W=$S-py3-none-any.whl
 U=https://github.com/explosion/spacy-models
 curl -L -o $PAYLOAD_DIR/$W \
   $U/releases/download/$S/$W
-# The 5 model repos the node setup
-# expects, and the Gemma 4 judge (box 6).
-# The reported runs use Qwen3-1.7B, gte
-# and Gemma 4 for the LLM-judge runs;
-# Qwen3-0.6B runs the smoke test; the
-# DeBERTa models are not used.
+# The 5 repos the node setup expects,
+# plus the Gemma 4 judge for box 6.
+# Reported runs use Qwen3-1.7B, gte and
+# Gemma 4; Qwen3-0.6B runs the smoke
+# test; the DeBERTa models are unused.
 M=MoritzLaurer/DeBERTa-v3
 for r in Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B \
     Alibaba-NLP/gte-modernbert-base \
