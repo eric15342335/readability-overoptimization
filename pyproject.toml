@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "When does optimizing a readability formula (FKGL) stop helping readers? CS40008 project."
 readme = "README.md"
 authors = [
-    { name = "eric15342335", email = "eric310@connect.hku.hk" }
+    { name = "eric15342335" }
 ]
 requires-python = ">=3.12,<3.13"
 # Light, torch-free dependencies only. They install cleanly inside the vendor training and serving

@@ -91,7 +91,7 @@ PRIVATE_PATTERNS: list[tuple[str, str]] = [
     ("/inspire", r"/inspire"),
     ("/root", r"/root\b"),
     ("Windows drive path", r"\b[A-Za-z]:[\\/]"),
-    ("PC user name", r"<user>"),
+    ("Git Bash home path", r"(?i)/c/users/"),
     ("tenant drive", r"tenant_|\binspire\b"),
     ("checkpoint folder", r"global_step_\d+|\bgrpo\d\b"),
     ("localhost", r"\blocalhost\b|127\.0\.0\.1"),

@@ -38,6 +38,8 @@ tar -C "$LIB" -czf - server-packages.sh ram_stage.py |
     "${remote[@]}" "mkdir -p '$WORK/toolkit' && tar -C '$WORK/toolkit' -xzf -"
 
 echo "== payload -> tenant drive (first instance only)"
+"${remote[@]}" "source '$WORK/$PROFILE' && test -d \"\$MODEL_STORE\"" ||
+    { echo "MODEL_STORE in $PROFILE is not a folder on the instance; set it there" >&2; exit 1; }
 # .seeded is written last, so a transfer cut short does not look complete. RESEED=1 redoes it.
 if [[ ${RESEED:-0} != 1 ]] && "${remote[@]}" "source '$WORK/$PROFILE' && test -f \$PAYLOAD/.seeded"; then
     echo "   already seeded"
