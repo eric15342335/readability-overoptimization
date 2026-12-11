@@ -52,7 +52,7 @@ JARGON: list[tuple[str, str | None]] = [
 # Model names that should be set in monospace in the body and captions (soft).
 MODEL_NAMES = [
     "GLM-5.3-Flash",
-    "qwen3.8-flash",
+    "Qwen3.8-Flash",
     "Qwen3-1.7B",
     r"Gemma\s*4\s*26B-A4B",
     "gte-modernbert-base",
@@ -67,7 +67,7 @@ LINKED_NAMES = [
     "Label Studio",
     "Qwen3-1.7B",
     "GLM-5.3-Flash",
-    "qwen3.8-flash",
+    "Qwen3.8-Flash",
     "Gemma",
     "gte-modernbert-base",
     "Dolly",
