@@ -22,12 +22,14 @@ python3 -m pytest -q tests | tee "$logs/pytest.txt"
 
 # SKIP_GRPO=1 skips verl on unsupported hosts (WSL2 lacks the CUDA IPC verl uses for weights).
 if [[ ${SKIP_GRPO:-0} != 1 ]]; then
-STEPS=3 N_GPUS=1 bash scripts/train_grpo.sh "$profile" trainer.save_freq=-1 trainer.test_freq=-1 \
-    trainer.val_before_train=false trainer.resume_mode=disable 2>&1 | tee "$logs/grpo.txt"
-for key in actor/kl_loss critic/score/mean d_syntactic d_lexical; do
-    grep -q "$key" "$logs/grpo.txt" || { echo "no $key in the GRPO log" >&2; exit 1; }
-done
-grep -E "actor/kl_loss|critic/score/mean|d_syntactic|d_lexical" "$logs/grpo.txt" | tail -n 20
+    STEPS=3 N_GPUS=1 bash scripts/train_grpo.sh "$profile" trainer.save_freq=-1 trainer.test_freq=-1 \
+        trainer.val_before_train=false trainer.resume_mode=disable 2>&1 | tee "$logs/grpo.txt"
+    for key in actor/kl_loss critic/score/mean d_syntactic d_lexical; do
+        grep -q "$key" "$logs/grpo.txt" || {
+            echo "no $key in the GRPO log" >&2; exit 1
+        }
+    done
+    grep -E "actor/kl_loss|critic/score/mean|d_syntactic|d_lexical" "$logs/grpo.txt" | tail -n 20
 fi
 
 port_is_free 8011
@@ -47,8 +49,8 @@ readability-overoptimization describe "$logs/bon.jsonl" --nli | tee "$logs/descr
 readability-overoptimization judge --judge "$url" "$MODEL" --verdicts "$logs/verdicts.jsonl" \
     "$logs/bon.jsonl" | tee "$logs/judge.jsonl"
 readability-overoptimization evaluate --base-url "$url" --base "$MODEL" --policies "$MODEL" random \
-    --data "$DATA/dev.parquet" --limit 2 --kl-samples 2 --out "$logs/eval.jsonl" \
-    | tee "$logs/eval-kl.jsonl"
+    --data "$DATA/dev.parquet" --limit 2 --kl-samples 2 --out "$logs/eval.jsonl" |
+    tee "$logs/eval-kl.jsonl"
 # The base model scored against itself must give KL near 0; the random adapter must move it.
 python3 - "$logs/eval-kl.jsonl" "$MODEL" << 'PY'
 import json, sys

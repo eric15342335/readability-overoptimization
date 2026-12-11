@@ -8,7 +8,7 @@ set -euo pipefail
 : "${TOOLKIT:?set TOOLKIT to the cluster toolkit folder, whose lib/ holds xfer.sh}"
 repo=$(git rev-parse --show-toplevel)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT  # only the archive this script created
+trap 'rm -rf "$tmp"' EXIT # only the archive this script created
 git -C "$repo" ls-files -co --exclude-standard | tar -C "$repo" -czf "$tmp/readability.tar.gz" -T -
 export PORT
 "$TOOLKIT/lib/xfer.sh" push "$tmp/readability.tar.gz" /root/readability/readability.tar.gz --replace

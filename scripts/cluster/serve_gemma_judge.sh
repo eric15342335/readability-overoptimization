@@ -37,7 +37,7 @@ source scripts/lib.sh
 MODEL=${MODEL:-$MODEL_STORE/google/gemma-4-26B-A4B-it} # path not recorded; follows the
 # $MODEL_STORE/<repo> convention other models use (provision.sh)
 SERVED_NAME=${SERVED_NAME:-gemma-4-26B-A4B-it}
-MAX_MODEL_LEN=${MAX_MODEL_LEN:-} # not recorded; vLLM default (from the model config)
+MAX_MODEL_LEN=${MAX_MODEL_LEN:-}              # not recorded; vLLM default (from the model config)
 GPU_MEM_UTIL_JUDGE=${GPU_MEM_UTIL_JUDGE:-0.9} # not recorded; vLLM default
 
 IFS=',' read -ra ids <<< "$gpu_ids"

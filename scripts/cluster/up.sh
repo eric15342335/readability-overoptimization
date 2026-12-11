@@ -19,12 +19,17 @@ repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 # One definition of WORK, read from the profile the instance will use.
 # shellcheck source=/dev/null
-WORK=$(source "$PROFILE" > /dev/null 2>&1; echo "$WORK")
+WORK=$(
+    source "$PROFILE" > /dev/null 2>&1
+    echo "$WORK"
+)
 # Git's ssh, not Windows', so it can reach the ssh-agent socket that holds the key.
 ssh=${SSH:-ssh}
 remote=("$ssh" -o StrictHostKeyChecking=accept-new -o ClearAllForwardings=yes -o BatchMode=yes
     -p "$PORT" "$HOST")
-"${remote[@]}" true || { echo "cannot reach $HOST on port $PORT" >&2; exit 1; }
+"${remote[@]}" true || {
+    echo "cannot reach $HOST on port $PORT" >&2; exit 1
+}
 
 echo "== repo -> $HOST:$WORK"
 # -z and --null, because this tree sits under a non-ASCII path and git quotes such names otherwise.
@@ -33,13 +38,17 @@ git ls-files -coz --exclude-standard | tar --null -T - -czf - |
 
 # server-packages.sh and ram_stage.py come from the cluster toolkit; provision.sh needs both.
 [[ -f $LIB/server-packages.sh && -f $LIB/ram_stage.py ]] ||
-    { echo "no server-packages.sh and ram_stage.py in $LIB" >&2; exit 1; }
+    {
+        echo "no server-packages.sh and ram_stage.py in $LIB" >&2; exit 1
+    }
 tar -C "$LIB" -czf - server-packages.sh ram_stage.py |
     "${remote[@]}" "mkdir -p '$WORK/toolkit' && tar -C '$WORK/toolkit' -xzf -"
 
 echo "== payload -> tenant drive (first instance only)"
 "${remote[@]}" "source '$WORK/$PROFILE' && test -d \"\$MODEL_STORE\"" ||
-    { echo "MODEL_STORE in $PROFILE is not a folder on the instance; set it there" >&2; exit 1; }
+    {
+        echo "MODEL_STORE in $PROFILE is not a folder on the instance; set it there" >&2; exit 1
+    }
 # .seeded is written last, so a transfer cut short does not look complete. RESEED=1 redoes it.
 if [[ ${RESEED:-0} != 1 ]] && "${remote[@]}" "source '$WORK/$PROFILE' && test -f \$PAYLOAD/.seeded"; then
     echo "   already seeded"

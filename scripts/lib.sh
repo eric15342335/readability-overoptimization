@@ -15,8 +15,12 @@ opener.open(f"http://127.0.0.1:{sys.argv[1]}/health", timeout=5)' "$1" 2> /dev/n
 wait_until_ready() {
     local port=$1 pid=$2 log=$3 deadline=$((SECONDS + 1200))
     until health_ok "$port"; do
-        kill -0 "$pid" 2> /dev/null || { echo "vllm exited; see $log" >&2; return 1; }
-        ((SECONDS < deadline)) || { echo "vllm not ready after 20 min; see $log" >&2; return 1; }
+        kill -0 "$pid" 2> /dev/null || {
+            echo "vllm exited; see $log" >&2; return 1
+        }
+        ((SECONDS < deadline)) || {
+            echo "vllm not ready after 20 min; see $log" >&2; return 1
+        }
         sleep 5
     done
 }

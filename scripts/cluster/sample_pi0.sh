@@ -23,7 +23,9 @@ data=${4:?pass a parquet file, for example data/dev.parquet}
 n=${5:?pass the samples per paragraph, for example 1}
 limit=${6:?pass a paragraph limit, or - for all}
 out=${7:?pass an output .jsonl path}
-[[ $out == /* ]] || { echo "pass an absolute output path, for example \$RESULTS_DIR/x.jsonl, not $out" >&2; exit 1; }
+[[ $out == /* ]] || {
+    echo "pass an absolute output path, for example \$RESULTS_DIR/x.jsonl, not $out" >&2; exit 1
+}
 cd "$(dirname "$0")/../.." || exit 1
 # shellcheck source=/dev/null
 source "$profile"

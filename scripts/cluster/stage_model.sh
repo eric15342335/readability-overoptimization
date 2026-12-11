@@ -19,7 +19,9 @@ setsid nohup python3 "$WORK/toolkit/ram_stage.py" "$dest" --source "$src" \
     > "$WORK/logs/stage-$name.log" 2>&1 < /dev/null &
 keeper=$!
 until [[ -f $dest/RAM_STAGE_READY.json ]]; do
-    kill -0 "$keeper" 2> /dev/null || { echo "ram_stage.py exited; see $WORK/logs/stage-$name.log" >&2; exit 1; }
+    kill -0 "$keeper" 2> /dev/null || {
+        echo "ram_stage.py exited; see $WORK/logs/stage-$name.log" >&2; exit 1
+    }
     sleep 10
 done
 echo "$dest"

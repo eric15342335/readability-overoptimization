@@ -23,7 +23,7 @@ mkdir -p "$marks" "$WORK/logs"
 step() {
     local name=$1
     shift
-    if [[ ,${FORCE:-},  != *",$name,"* && ${FORCE:-} != all && -f $marks/$name ]]; then
+    if [[ ,${FORCE:-}, != *",$name,"* && ${FORCE:-} != all && -f $marks/$name ]]; then
         echo "== $name: already done"
         return 0
     fi
@@ -33,8 +33,12 @@ step() {
 }
 
 preflight() {
-    [[ -d $MODEL_STORE ]] || { echo "$MODEL_STORE is not mounted" >&2; exit 1; }
-    [[ -d $PAYLOAD ]] || { echo "$PAYLOAD is missing; run scripts/cluster/up.sh from the PC" >&2; exit 1; }
+    [[ -d $MODEL_STORE ]] || {
+        echo "$MODEL_STORE is not mounted" >&2; exit 1
+    }
+    [[ -d $PAYLOAD ]] || {
+        echo "$PAYLOAD is missing; run scripts/cluster/up.sh from the PC" >&2; exit 1
+    }
     python3 -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
     python3 -c 'import torch, verl, vllm; print(torch.__version__, verl.__version__, vllm.__version__)'
     # No pipe into head: under pipefail, head closing the pipe early kills the step with SIGPIPE.
@@ -49,13 +53,17 @@ preflight() {
         gpus=$(nvidia-smi -L | grep -c '^GPU') || true
     fi
     echo "GPUs found: $gpus, N_GPUS=$N_GPUS"
-    ((gpus >= N_GPUS)) || { echo "N_GPUS=$N_GPUS but only $gpus GPUs are present" >&2; return 1; }
+    ((gpus >= N_GPUS)) || {
+        echo "N_GPUS=$N_GPUS but only $gpus GPUs are present" >&2; return 1
+    }
     df -h "$WORK" | tail -1
 }
 
 packages() {
     # Not optional: stage_model.sh needs toolkit/ram_stage.py from the same copy.
-    [[ -f toolkit/server-packages.sh ]] || { echo "toolkit/ is missing; run up.sh from the PC" >&2; return 1; }
+    [[ -f toolkit/server-packages.sh ]] || {
+        echo "toolkit/ is missing; run up.sh from the PC" >&2; return 1
+    }
     # Dependency upgrades are systemd and libx11 patch releases on this image; the script itself
     # still refuses any MACA, MetaX, mx or KMD change.
     ALLOW_DEPENDENCY_UPGRADES=${ALLOW_DEPENDENCY_UPGRADES:-1} bash toolkit/server-packages.sh
@@ -64,7 +72,9 @@ packages() {
 python_packages() {
     local wheels=("$PAYLOAD"/en_core_web_sm-*.whl)
     # Without this the URL fallback in bootstrap.sh reaches for GitHub, which the node cannot read.
-    [[ -f ${wheels[0]} ]] || { echo "no en_core_web_sm wheel in $PAYLOAD" >&2; return 1; }
+    [[ -f ${wheels[0]} ]] || {
+        echo "no en_core_web_sm wheel in $PAYLOAD" >&2; return 1
+    }
     SPACY_WHEEL=${wheels[0]}
     export SPACY_WHEEL
     bash scripts/cluster/bootstrap.sh "$profile"
@@ -146,7 +156,9 @@ flashinfer_name() {
 models() {
     local repo org name dir hash=0000000000000000000000000000000000000000
     for repo in "${REPOS[@]}"; do
-        [[ -f $MODEL_STORE/$repo/config.json ]] || { echo "$MODEL_STORE/$repo is not on the drive" >&2; return 1; }
+        [[ -f $MODEL_STORE/$repo/config.json ]] || {
+            echo "$MODEL_STORE/$repo is not on the drive" >&2; return 1
+        }
         org=${repo%%/*} name=${repo##*/}
         mkdir -p "/root/models/$org" "$HF_HOME/hub/models--$org--$name"/{refs,snapshots}
         dir=$HF_HOME/hub/models--$org--$name
@@ -225,7 +237,7 @@ trap save_log EXIT
     step flashinfer_name flashinfer_name
     step models models
     step datasets datasets
-    stage  # not marked: the keeper processes die with the node, so every run re-stages
+    stage # not marked: the keeper processes die with the node, so every run re-stages
     step tests tests
     echo "PROVISION OK: $WORK on $(hostname), $N_GPUS GPUs, rollout $ROLLOUT"
 } 2>&1 | tee "$log"

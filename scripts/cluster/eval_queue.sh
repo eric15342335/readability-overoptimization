@@ -36,8 +36,12 @@ card=${2:?pass a card index, for example 6}
 port=${3:?pass a port, for example 8012}
 spec=${4:?pass the steps: plan, or a number N for every N steps}
 ckpt_root=${CKPT_DIR:?set CKPT_DIR to the checkpoint root, for example \$PROJECT_STORE/checkpoints/sweep-v1}
-[[ $ckpt_root == /* ]] || { echo "CKPT_DIR must be an absolute path, not $ckpt_root" >&2; exit 1; }
-[[ $spec == plan || $spec =~ ^[1-9][0-9]*$ ]] || { echo "steps must be plan or a number, not $spec" >&2; exit 1; }
+[[ $ckpt_root == /* ]] || {
+    echo "CKPT_DIR must be an absolute path, not $ckpt_root" >&2; exit 1
+}
+[[ $spec == plan || $spec =~ ^[1-9][0-9]*$ ]] || {
+    echo "steps must be plan or a number, not $spec" >&2; exit 1
+}
 cd "$(dirname "$0")/../.." || exit 1
 # shellcheck source=/dev/null
 source "$profile"

@@ -69,8 +69,8 @@ merge_root=$WORK/merge-$PORT
 tracker=$(cat "$run/latest_checkpointed_iteration.txt" 2> /dev/null || echo 0)
 steps=("$@")
 if ((${#steps[@]} == 0)); then
-    mapfile -t steps < <(find "$run" -maxdepth 1 -name 'global_step_*' -printf '%f\n' \
-        | sed 's/global_step_//' | sort -n | awk -v last="$tracker" '$1 <= last')
+    mapfile -t steps < <(find "$run" -maxdepth 1 -name 'global_step_*' -printf '%f\n' |
+        sed 's/global_step_//' | sort -n | awk -v last="$tracker" '$1 <= last')
 fi
 for step in "${steps[@]}"; do
     { [[ $step =~ ^[0-9]+$ && -d $run/global_step_$step ]] && ((step <= tracker)); } || {
@@ -78,7 +78,9 @@ for step in "${steps[@]}"; do
         exit 1
     }
 done
-((${#steps[@]} > 0)) || [[ $EVAL_BASE == 1 ]] || { echo "no global_step_* directories in $run" >&2; exit 1; }
+((${#steps[@]} > 0)) || [[ $EVAL_BASE == 1 ]] || {
+    echo "no global_step_* directories in $run" >&2; exit 1
+}
 
 # kl_summary: rebuild kl.jsonl from every row of eval.jsonl, one line per kind, so a resumed or
 # repeated evaluation never leaves stale or duplicate summary lines. A torn last line, left by a
@@ -221,6 +223,6 @@ for step in "${steps[@]}"; do
         --out "$out/eval.jsonl"
     kl_summary
     kill "$policy_server" 2> /dev/null || true # it may have exited already
-    wait "$policy_server" || true # frees the port and the memory before the next step
+    wait "$policy_server" || true              # frees the port and the memory before the next step
     rm -rf "$merged"
 done
