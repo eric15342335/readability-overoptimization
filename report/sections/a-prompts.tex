@@ -4,6 +4,7 @@
 % Prompt boxes: the exact prompt text, wrapped to the column; a hook arrow marks a wrapped line.
 \newtcblisting{promptbox}[1][]{
   listing only,
+  breakable,
   listing engine=listings,
   listing options={style=cmd, basicstyle=\ttfamily\tablesize, breaklines=true,
       breakatwhitespace=true, breakindent=0pt,
