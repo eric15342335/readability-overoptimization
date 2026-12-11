@@ -564,6 +564,8 @@ def test_judge_rejects_unsafe_arguments(server: FakeServer, tmp_path: Path) -> N
         _judge(tmp_path, ("same", "same"))
     with pytest.raises(SystemExit, match="overwrite the input"):
         _judge(tmp_path, ("fair",), verdicts=tmp_path / "rows.jsonl")
+    with pytest.raises(SystemExit, match="or --queue"):
+        cli.main(["judge", "--judge", "u", "fair", "--verdicts", str(tmp_path / "v.jsonl")])
     rewrites = _judge_input(tmp_path, SOURCES)
     for model, body, error in (("other", "{}", "no --judge names"), ("fair", "[1]", "JSON object")):
         with pytest.raises(SystemExit, match=error):
@@ -598,3 +600,50 @@ def test_judge_drains_on_request_and_resumes_adaptively(server: FakeServer, tmp_
     server.respond = _judge_answers
     cli.main([*args, "--workers", "4", "--adaptive", "--initial", "2"])
     assert sorted(r["row"] for r in _rows(verdicts)) == [0, 1]
+
+
+def test_judge_runs_a_queue_in_one_process(
+    server: FakeServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def flaky(model: str, prompt: str) -> str:
+        if "FLAKY" in prompt:
+            raise http.ConnectError("not a socket")
+        return _judge_answers(model, prompt)
+
+    server.respond = flaky
+    inputs = {}
+    for name, rewrite in (("old", "CANDIDATE"), ("few", "CANDIDATE"), ("ease", "CANDIDATE")):
+        rows = [
+            {"kind": "k", "n": 4, "source": s, "rewrite": rewrite, "reference": "REF"}
+            for s in SOURCES
+        ]
+        inputs[name] = _write_jsonl(tmp_path / f"{name}.jsonl", rows)
+    flaky_rows = [{"kind": "k", "n": 4, "source": SOURCES[0], "rewrite": "FLAKY", "reference": "R"}]
+    inputs["flaky"] = _write_jsonl(tmp_path / "flaky.jsonl", flaky_rows)
+    out = {name: str(tmp_path / f"{name}.verdicts.jsonl") for name in inputs}
+    options = {"few": "--limit-per-group 1", "ease": "--criterion simplicity"}
+    queue = tmp_path / "queue.txt"
+    queue.write_text(
+        "".join(f"{path}\t{out[n]}\t{options.get(n, '')}\n" for n, path in inputs.items()),
+        encoding="utf-8",
+    )
+    done = tmp_path / "done.txt"
+    done.write_text(out["old"] + "\n", encoding="utf-8")
+    args = ["judge", "--judge", "u", "fair", "--queue", str(queue), "--done", str(done)]
+    with pytest.raises(SystemExit, match="1 judge calls failed"):
+        cli.main([*args, "--workers", "3"])
+    assert not Path(out["old"]).exists()  # listed as done: skipped
+    assert len(_rows(Path(out["few"]))) == 1
+    assert len(_rows(Path(out["ease"]))) == 2
+    settings = Path(out["ease"] + ".settings.json").read_text(encoding="utf-8")
+    assert json.loads(settings)["criterion"] == "simplicity"
+    assert done.read_text(encoding="utf-8").splitlines()[0] == out["old"]
+    assert sorted(done.read_text(encoding="utf-8").splitlines()[1:]) == sorted(
+        [out["few"], out["ease"]]
+    )
+    assert len(capsys.readouterr().out.splitlines()) == 2  # one panel summary per finished file
+    server.respond = _judge_answers
+    server.requests.clear()
+    cli.main(args)
+    assert len(server.requests) == 2  # only the flaky file's row, in both orders
+    assert done.read_text(encoding="utf-8").splitlines()[-1] == out["flaky"]

@@ -14,14 +14,16 @@ import hashlib
 import json
 import math
 import os
+import shlex
 import sys
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from dataclasses import dataclass, field
 from itertools import groupby, product
 from operator import itemgetter
 from pathlib import Path
 from statistics import fmean
-from typing import Any
+from typing import Any, TextIO
 
 import numpy as np
 from datasets import load_dataset
@@ -285,6 +287,103 @@ def judge(args: argparse.Namespace) -> None:
     and stay under ``--workers``, and either one turns the first Ctrl+C into a drain: running calls
     finish and write their rows, then the run exits with ``throttle.DRAINED``.
     """
+    clients: dict[str, OpenAI] = {}
+    with ExitStack() as stack:
+        jobs = [_open_job(run, clients, stack) for run in _runs(args)]
+        workers, gate = _gate(args, jobs)
+        stack.enter_context(throttle.controls(gate, args.control_port, args.state))
+        _judge_jobs(jobs, workers, gate)
+
+
+def _lines(path: Path) -> list[str]:
+    """Return the lines of ``path``, or none if it does not exist yet."""
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+def _runs(args: argparse.Namespace) -> list[argparse.Namespace]:
+    """Return the settings of each input to judge: ``args``, or one per open ``--queue`` line."""
+    if args.queue is None:
+        if args.rewrites is None or args.verdicts is None:
+            raise SystemExit("judge: give REWRITES and --verdicts, or --queue")
+        return [args]
+    done = set(_lines(args.done)) if args.done else set()
+    options = argparse.ArgumentParser(prog="judge --queue line")
+    _add_file_options(options)
+    runs = []
+    for line in args.queue.read_text(encoding="utf-8").splitlines():
+        rewrites, verdicts, opts = [*line.split("\t"), "", ""][:3]
+        if line.strip() and verdicts not in done:
+            run = vars(args) | vars(options.parse_args(shlex.split(opts)))
+            run |= {"rewrites": Path(rewrites), "verdicts": Path(verdicts), "done_as": verdicts}
+            runs.append(argparse.Namespace(**run))
+    return runs
+
+
+@dataclass
+class _Job:  # pylint: disable=too-many-instance-attributes  # one file's settings and progress
+    """One input file being judged: its judges, its open rows and its verdicts file."""
+
+    args: argparse.Namespace
+    judges: list[tuple[OpenAI, str]]
+    extra: dict[str, dict[str, Any]]
+    recs: list[dict[str, Any]]
+    todo: dict[int, dict[str, Any]]
+    out: TextIO
+    gate: throttle.Throttle | None = None
+    letters: dict[int, dict[str, tuple[str | None, str | None]]] = field(default_factory=dict)
+    failed: set[int] = field(default_factory=set)
+    left: int = 0  # rows neither written nor failed
+
+    def __post_init__(self) -> None:
+        """Count every row to judge as open."""
+        self.left = len(self.todo)
+
+    @property
+    def prompt(self) -> str:
+        """The judge prompt of this file's ``--criterion``."""
+        return llm.CRITERIA[self.args.criterion]
+
+    def answer(self, i: int, model: str, pair: tuple[str | None, str | None]) -> None:
+        """Record one judge's letters for row ``i``; write the row once every judge answered."""
+        got = self.letters.setdefault(i, {})
+        got[model] = pair
+        if len(got) < len(self.judges) or i in self.failed:
+            return
+        self.recs.append(_verdict_row(i, self.todo[i], {m: got[m] for _, m in self.judges}))
+        self.out.write(_dumps(self.recs[-1]) + "\n")
+        self.out.flush()
+        del self.letters[i]
+        if self.gate:
+            self.gate.row_done()
+        self._close_row()
+
+    def fail(self, i: int) -> None:
+        """Give up on row ``i`` for this run; a resumed run judges it."""
+        if i not in self.failed:
+            self.failed.add(i)
+            self._close_row()
+
+    def _close_row(self) -> None:
+        self.left -= 1
+        if not self.left:
+            self.finish()
+
+    def finish(self) -> None:
+        """Print the panel summary and list the file in ``--done``, if every row is written."""
+        if self.failed:
+            return
+        if self.args.queue:
+            print(f"judge: finished {self.args.verdicts}", file=sys.stderr, flush=True)
+        _print_panel_summaries(self.recs, [m for _, m in self.judges])
+        if self.args.queue and self.args.done:
+            with self.args.done.open("a", encoding="utf-8") as f:
+                f.write(self.args.done_as + "\n")
+        if self.gate:
+            self.gate.files_done += 1
+
+
+def _open_job(args: argparse.Namespace, clients: dict[str, OpenAI], stack: ExitStack) -> _Job:
+    """Check one input's settings, read its verdicts file and open it for appending."""
     models = [model for _, model in args.judge]
     if len(set(models)) < len(models):
         raise SystemExit("judge: give each --judge a distinct MODEL name")
@@ -302,29 +401,34 @@ def judge(args: argparse.Namespace) -> None:
         # Only a narrower criterion is recorded, so verdict files of the overall one still resume.
         | ({"criterion": args.criterion} if args.criterion != "overall" else {}),
     )
-    judges = [(llm.client(url), model) for url, model in args.judge]
+    for url, _ in args.judge:
+        if url not in clients:  # one client per server, shared by every file
+            clients[url] = llm.client(url)
+    judges = [(clients[url], model) for url, model in args.judge]
     extra = {model: {"max_tokens": args.max_tokens} | bodies.get(model, {}) for model in models}
     recs = _judged_rows(args.verdicts, models)
-    done = {rec["row"]: rec["source"] for rec in recs}
-    todo = _rows_to_judge(args, done)
-    workers, gate = _gate(args, len(done), len(todo))
-    criterion = llm.CRITERIA[args.criterion]
-    with args.verdicts.open("a", encoding="utf-8") as f, throttle.controls(gate, args.control_port):
-        for rec in _verdict_rows(judges, todo, extra, workers, criterion, gate):
-            recs.append(rec)
-            f.write(_dumps(recs[-1]) + "\n")
-            f.flush()
-    _print_panel_summaries(recs, models)
+    todo = _rows_to_judge(args, {rec["row"]: rec["source"] for rec in recs})
+    out = stack.enter_context(args.verdicts.open("a", encoding="utf-8"))
+    return _Job(args, judges, extra, recs, todo, out)
 
 
-def _gate(args: argparse.Namespace, done: int, todo: int) -> tuple[int, throttle.Throttle | None]:
-    """Return the pool size, and the live limit if ``--control-port`` or ``--adaptive`` asks."""
+def _gate(args: argparse.Namespace, jobs: list[_Job]) -> tuple[int, throttle.Throttle | None]:
+    """Return the pool size, and the live limit if ``--control-port`` or ``--adaptive`` asks.
+
+    The first limit is ``--initial``, else the one ``--state`` saved, else 32 with
+    ``--adaptive`` and ``--workers`` without.
+    """
     workers = args.workers or (512 if args.adaptive else 8)
     if args.control_port is None and not args.adaptive:
         return workers, None
-    climber = throttle.Climber(1, workers) if args.adaptive else None
-    gate = throttle.Throttle(args.initial or (32 if args.adaptive else workers), workers, climber)
-    gate.rows_done, gate.rows_total = done, done + todo
+    saved = throttle.saved_limit(args.state)
+    first = args.initial or saved or (32 if args.adaptive else workers)
+    gate = throttle.Throttle(
+        first, workers, throttle.Climber(1, workers) if args.adaptive else None
+    )
+    gate.rows_done = sum(len(job.recs) for job in jobs)
+    gate.rows_total = gate.rows_done + sum(len(job.todo) for job in jobs)
+    gate.files_total = len(jobs)
     return workers, gate
 
 
@@ -355,25 +459,21 @@ def _extra_bodies(pairs: list[list[str]], models: list[str]) -> dict[str, dict[s
     return bodies
 
 
-def _verdict_rows(
-    judges: list[tuple[OpenAI, str]],
-    todo: dict[int, dict[str, Any]],
-    extra: dict[str, dict[str, Any]],
-    workers: int,
-    prompt: str = llm.PAIRWISE,
-    gate: throttle.Throttle | None = None,
-) -> Iterator[dict[str, Any]]:
-    """Judge every row in ``todo`` with every judge, running ``workers`` judge tasks at a time.
+def _judge_jobs(jobs: list[_Job], workers: int, gate: throttle.Throttle | None) -> None:
+    """Judge every open row of ``jobs`` with every judge, running ``workers`` judge tasks at a time.
 
-    One task asks one judge about one row, in both orders. ``extra`` holds the request settings
-    of each judge. Yields the verdict row of an input row as soon as all its judges have answered,
-    so the rows can come out of input order. A task that still fails after the client's retries
-    with an API error skips its row and the others go on; at the end the run exits with an error,
-    so a resumed run judges the skipped rows. Any other error cancels the tasks that have not
-    started and goes to the caller. Each call waits for a slot of ``gate`` if one is given; once
-    it drains, the rows still open are skipped and the run exits with ``throttle.DRAINED``.
+    One task asks one judge about one row, in both orders. A row is written as soon as all its
+    judges have answered, so the rows can land out of input order, and tasks of the next file start
+    while the last ones of a file finish. A task that still fails after the client's retries with
+    an API error skips its row and the others go on; at the end the run exits with an error, so a
+    resumed run judges the skipped rows. Any other error cancels the tasks that have not started
+    and goes to the caller. Each call waits for a slot of ``gate`` if one is given; once it
+    drains, the rows still open are skipped and the run exits with ``throttle.DRAINED``.
     """
-    letters: dict[int, dict[str, tuple[str | None, str | None]]] = {}
+    for job in jobs:
+        job.gate = gate
+        if not job.left:
+            job.finish()  # nothing left to judge in this file
     failed = 0
     with ThreadPoolExecutor(workers) as pool:
         tasks = {
@@ -384,29 +484,26 @@ def _verdict_rows(
                 r["source"],
                 r["rewrite"],
                 r["reference"],
-                prompt,
+                job.prompt,
                 gate,
-                **extra[model],
-            ): (i, model)
-            for i, r in todo.items()
-            for cl, model in judges
+                **job.extra[model],
+            ): (job, i, model)
+            for job in jobs
+            for i, r in job.todo.items()
+            for cl, model in job.judges
         }
         try:
             for task in throttle.completed(tasks):
-                i, model = tasks[task]
+                job, i, model = tasks[task]
                 try:
-                    letters.setdefault(i, {})[model] = task.result()
+                    job.answer(i, model, task.result())
                 except throttle.DrainedError:
                     continue
                 except APIError as err:  # one bad call must not throw away the whole file
                     failed += 1
-                    print(f"judge: row {i}, {model} failed: {err!r}", file=sys.stderr, flush=True)
-                    continue
-                if len(letters[i]) == len(judges):
-                    answers = letters.pop(i)
-                    yield _verdict_row(i, todo[i], {m: answers[m] for _, m in judges})
-                    if gate:  # the caller has written the row by now
-                        gate.row_done()
+                    where = f"{job.args.rewrites} row {i}, {model}"
+                    print(f"judge: {where} failed: {err!r}", file=sys.stderr, flush=True)
+                    job.fail(i)
         finally:
             pool.shutdown(cancel_futures=True)
     _exit_if_short(gate, failed)
@@ -474,8 +571,26 @@ def fit(args: argparse.Namespace) -> None:
     analysis.fit(args)
 
 
+def _add_file_options(p: argparse.ArgumentParser) -> None:
+    """Add the ``judge`` options that a ``--queue`` line can set for its file."""
+    p.add_argument("--limit-per-group", type=int, help="judge only the first N rows per (kind, n)")
+    p.add_argument(
+        "--criterion",
+        choices=tuple(llm.CRITERIA),
+        default="overall",
+        help="overall quality, or reading ease alone, or keeping the facts alone",
+    )
+
+
 def _add_control_options(j: argparse.ArgumentParser) -> None:
     """Add the live-control options of ``judge``; the ``judgectl`` script is the client."""
+    j.add_argument(
+        "--queue",
+        type=Path,
+        help="judge every line INPUT<TAB>VERDICTS<TAB>OPTIONS of this file in one run",
+    )
+    j.add_argument("--done", type=Path, help="with --queue: VERDICTS files finished; appended to")
+    j.add_argument("--state", type=Path, help="JSON file that keeps the adaptive limit across runs")
     j.add_argument("--control-port", type=int, help="serve live controls on 127.0.0.1:PORT")
     j.add_argument(
         "--adaptive",
@@ -566,9 +681,7 @@ def main(argv: list[str] | None = None) -> None:
         metavar=("BASE_URL", "MODEL"),
         help="one judge endpoint; repeat for a panel",
     )
-    j.add_argument(
-        "--verdicts", type=Path, required=True, help="jsonl of every judge's letters; resumed"
-    )
+    j.add_argument("--verdicts", type=Path, help="jsonl of every judge's letters; resumed")
     j.add_argument(
         "--judge-extra-body",
         nargs=2,
@@ -589,14 +702,8 @@ def main(argv: list[str] | None = None) -> None:
         help="judge calls at the same time (default 8); the ceiling of a live limit (default 512 "
         "with --adaptive)",
     )
-    j.add_argument("--limit-per-group", type=int, help="judge only the first N rows per (kind, n)")
-    j.add_argument(
-        "--criterion",
-        choices=tuple(llm.CRITERIA),
-        default="overall",
-        help="overall quality, or reading ease alone, or keeping the facts alone",
-    )
-    j.add_argument("rewrites", type=Path)
+    _add_file_options(j)
+    j.add_argument("rewrites", type=Path, nargs="?")
     j.set_defaults(func=judge)
 
     _add_control_options(j)
