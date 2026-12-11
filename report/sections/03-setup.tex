@@ -43,7 +43,7 @@
     & & & 2 & 0.6 & 9.87 & \bfseries +0.25 & \bfseries +0.43 & 50.6 & 8.21 & \bfseries +0.58 \\
     \bottomrule
   \end{tabular}
-  \caption{Test results: only guardrails with entity recall and the LLM-judge reward lift $G$ above zero. 300 paragraphs per checkpoint; the lower bound of $G$ is $-6.40$ (every pair lost). Cumulative guardrail levels: 0 none, 1 number recall, 2 adds entity recall, 3 adds similarity, 4 adds length. Bold: 95\% CI above zero; dashes: not scored. Negative FKGL: every sentence is a few one-syllable words.}
+  \caption{Test results: only guardrail levels 2 to 4 and the LLM-judge reward lift $G$ above zero. 300 paragraphs per checkpoint; the lower bound of $G$ is $-6.40$ (every pair lost). Guardrail levels (cumulative): 0 none, 1 number recall, 2 adds entity recall, 3 adds similarity, 4 adds length. Bold: 95\% CI above zero; dashes: not scored. Negative FKGL: every sentence is a few one-syllable words.}
   \label{tab:test_results}
 \end{table*}
 
@@ -64,15 +64,15 @@ The \emph{LLM-judge reward} is the 1 to 10 rating by \gemmajudge\gemmajudgefn un
 Table~\ref{tab:hyper} gives the reward for invalid rewrites.
 
 \paragraph{Guardrails.}
-A \emph{guardrail} scores one kind of fact preservation in $[0,1]$:
-\begin{itemize}
+A \emph{guardrail} scores one kind of fact preservation in $[0,1]$.
+\emph{Guardrail level} $k$ adds the first $k$ guardrails of this list to $R_{\mathrm{low}}$; level 0 has none:
+\begin{enumerate}
   \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
   \item numbers: share of source numbers kept;
   \item named entities: share of source entities (\spacymodelname) kept, bare numbers excluded;
   \item similarity: $\min(1, \max(0, \cos)/0.8)$ for the cosine of \gte embeddings \cite{li2023gte,warner2024modernbert}, so 0.8 is the full-credit threshold;
   \item length: 1 for a length ratio in $[0.5, 1.5]$, else 0.
-\end{itemize}
-Adding them to $R_{\mathrm{low}}$ in this order gives guardrail levels 1 to 4: numbers; numbers + entities; numbers + entities + similarity; all four guardrails.
+\end{enumerate}
 With $p$ the product of the active scores and $c = R(x,x)$ the reward for copying the source,
 \begin{equation}
   R_{\mathrm{guard}} = R - \bigl(10 + \max(R - c, 0)\bigr)(1 - p).
@@ -85,7 +85,7 @@ Best-of-$n$ keeps the highest-reward rewrite among $n$ starting-model samples pe
 
 \paragraph{GRPO.}
 We train with GRPO in \verl \cite{sheng2025hybridflow} with \vllm rollouts \cite{kwon2023vllm}, full fine-tuning, and a KL penalty with coefficient $\beta$ and the $k_2$ estimator \cite{schulman2020kl} instead of GRPO's default (Table~\ref{tab:hyper}).
-Of the 38 runs (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}), most last 300 steps; four \emph{every-step runs} save each of the first 10 steps, and two additional seeds of the numbers + entities setting were trained after the main sweep.
+Of the 38 runs (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}), most last 300 steps; four \emph{every-step runs} save each of the first 10 steps, and two additional seeds of guardrail level 2 were trained after the main sweep.
 
 \paragraph{Judged quality.}
 We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge\glmjudgefn; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.

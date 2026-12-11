@@ -4,7 +4,7 @@
 This appendix is the experiment record: the runs and their settings, how the study departed from the proposal, the compute it used, where the code and data are, and the commands that rerun it.
 
 \paragraph{Runs and settings.}
-Table~\ref{tab:runs} lists the 38 GRPO runs behind the results, with the launch values that select each run in the scripts.
+Table~\ref{tab:runs} lists the 38 GRPO runs behind the results, with the script settings that select each run.
 Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab:data} the data splits.
 
 \begin{table}[!ht]
@@ -64,30 +64,30 @@ Table~\ref{tab:hyper} gives the settings that all runs share, and Table~\ref{tab
   \centering
   \tablesize
   \setlength{\tabcolsep}{6pt}
-  \begin{tabular}{@{}l l l c r r l@{}}
+  \begin{tabular}{@{}l l c c r r l@{}}
     \toprule
-    \textbf{Reward} & \textbf{KL penalty} & \textbf{Guardrails} & \textbf{Seeds} & \textbf{Steps} & \textbf{Runs} & \textbf{Launch value} \\
+    \textbf{Reward} & \textbf{KL penalty} & \textbf{Guardrail level} & \textbf{Seeds} & \textbf{Steps} & \textbf{Runs} & \textbf{Script setting} \\
     \midrule
-    FKGL reduction & 0 & none & 1--5 & 300 & 5 & \texttt{unbounded} \\
-    Grade-6 target & 0 & none & 1--5 & 300 & 5 & \texttt{band} \\
-    FKGL reduction & 0.005 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.005} \\
-    FKGL reduction & 0.02 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.02} \\
-    FKGL reduction & 0.05 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.05} \\
-    Grade-6 target & 0.005 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.005} \\
-    Grade-6 target & 0.02 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.02} \\
-    Grade-6 target & 0.05 & none & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.05} \\
-    FKGL reduction & 0 & numbers & 1--2 & 300 & 2 & \texttt{GUARDS=1} \\
-    FKGL reduction & 0 & numbers + entities & 1--4 & 300 & 4 & \texttt{GUARDS=2} \\
-    FKGL reduction & 0 & numbers + entities + similarity & 1--2 & 300 & 2 & \texttt{GUARDS=3} \\
-    FKGL reduction & 0 & all four guardrails & 1--2 & 300 & 2 & \texttt{GUARDS=4} \\
-    LLM judge & 0 & none & 1--2 & 300 & 2 & \texttt{REWARD\_FN=compute\_judge\_score} \\
-    FKGL reduction & 0 & none & 1--2 & 10$^{\dagger}$ & 2 & \texttt{STEPS=10 SAVE\_FREQ=1} \\
-    Grade-6 target & 0 & none & 1--2 & 10$^{\dagger}$ & 2 & \texttt{STEPS=10 SAVE\_FREQ=1} \\
+    FKGL reduction & 0 & 0 & 1--5 & 300 & 5 & \texttt{unbounded} \\
+    Grade-6 target & 0 & 0 & 1--5 & 300 & 5 & \texttt{band} \\
+    FKGL reduction & 0.005 & 0 & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.005} \\
+    FKGL reduction & 0.02 & 0 & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.02} \\
+    FKGL reduction & 0.05 & 0 & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.05} \\
+    Grade-6 target & 0.005 & 0 & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.005} \\
+    Grade-6 target & 0.02 & 0 & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.02} \\
+    Grade-6 target & 0.05 & 0 & 1--2 & 300 & 2 & \texttt{KL\_COEF=0.05} \\
+    FKGL reduction & 0 & 1 & 1--2 & 300 & 2 & \texttt{GUARDS=1} \\
+    FKGL reduction & 0 & 2 & 1--4 & 300 & 4 & \texttt{GUARDS=2} \\
+    FKGL reduction & 0 & 3 & 1--2 & 300 & 2 & \texttt{GUARDS=3} \\
+    FKGL reduction & 0 & 4 & 1--2 & 300 & 2 & \texttt{GUARDS=4} \\
+    LLM judge & 0 & 0 & 1--2 & 300 & 2 & \texttt{REWARD\_FN=compute\_judge\_score} \\
+    FKGL reduction & 0 & 0 & 1--2 & 10$^{\dagger}$ & 2 & \texttt{STEPS=10 SAVE\_FREQ=1} \\
+    Grade-6 target & 0 & 0 & 1--2 & 10$^{\dagger}$ & 2 & \texttt{STEPS=10 SAVE\_FREQ=1} \\
     \midrule
     Total & & & & & 38 & \\
     \bottomrule
   \end{tabular}
-  \caption{The 38 GRPO runs. Seeds 3 and 4 of numbers + entities are the two additional seeds, trained from step 0 after the main sweep. $^{\dagger}$Every-step runs, which save a checkpoint at each step. Launch value: the reward kind (\texttt{unbounded} or \texttt{band}) or the environment variable that selects the run in the training scripts.}
+  \caption{The 38 GRPO runs. Seeds 3 and 4 of guardrail level 2 are the two additional seeds, trained from step 0 after the main sweep. $^{\dagger}$Every-step runs, which save a checkpoint at each step. Script setting: the reward kind (\texttt{unbounded} or \texttt{band}) or the environment variable that selects the run in the training scripts.}
   \label{tab:runs}
 \end{table*}
 
@@ -123,7 +123,7 @@ Table~\ref{tab:deviations} lists the design changes from the proposal through th
     Seeds per setting & 2 without guardrails, 1 with & 4 or 5 & 2 to 5 (Table~\ref{tab:runs}) \\
     KL penalty $\beta$ & none & 0 to 0.05 & 0, 0.005, 0.02, 0.05 \\
     Formula rewards & FKGL reduction & adds the grade-6 target & as in week 12 \\
-    Guardrail penalty & multiplicative & subtractive & subtractive, added one at a time \\
+    Guardrail penalty & multiplicative & subtractive & subtractive, added cumulatively (levels 1 to 4) \\
     LLM-judge reward & none & Qwen3-8B rubric & \gemmajudgename rubric \\
     Judges & Gemma~4 31B, run locally & DeepSeek-V4-Flash, \glmjudgename & \glmjudgename, \qwenjudgename by API \\
     Human labels & 150 pairs & 150 pairs & \PENDING{human labels} \\
@@ -322,7 +322,7 @@ CKPT_DIR=$C/sweep-v1-dense STEPS=10 \
 
 \begin{cmdbox}[6. Node: train the later runs]
 # After the every-step runs: the two
-# additional seeds of numbers + entities
+# additional seeds of guardrail level 2
 for s in 3 4; do echo "unbounded $s 2 0"
 done > logs/extra.txt
 CKPT_DIR=$C/extra-seeds SLOTS=2 \

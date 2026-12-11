@@ -35,13 +35,14 @@ Fragments rise only by step 60, when $G$ is already at its lower bound (Figure~\
 \subsection{Limiting Reward Hacking}
 
 \paragraph{Cumulative guardrails.}
-P3 holds in part: guardrails that include entity recall give a temporary improvement and then decline (Figure~\ref{fig:trajectories}b, Table~\ref{tab:test_results}).
-At step 30 on test, 5 of the 7 runs with entity recall are above the starting model with the CI above zero; the number guardrail alone never is, and adding similarity or length brings no consistent gain.
+Guardrail levels 2 to 4, which include entity recall, improve quality for a while and then decline, so P3 holds in part (Figure~\ref{fig:trajectories}b, Table~\ref{tab:test_results}).
+At step 30 on test, 5 of the 7 runs at these levels are above the starting model with the CI above zero.
+Level 1 never is, and levels 3 and 4 bring no consistent gain over level 2.
 
-On dev, numbers + entities peaks at step 30 or 60, above the noise band in all four seeds, at a KL of about 12 nats under Gao et al.'s RL form (12 to 24 nats across the three forms in Table~\ref{tab:curve_fits}).
+On dev, level 2 peaks at step 30 or 60, above the noise band in all four seeds; the peaks of the three fitted forms lie at a KL of 12 to 24 nats (Table~\ref{tab:curve_fits}).
 
 By step 100, every guardrail run is below the starting model on dev and in every test run scored at that step (Table~\ref{tab:test_results}).
-At step 300, runs with entity recall end from $-5.0$ to $-3.4$ on test, in very short, repetitive sentences that keep most named entities (Appendix~\ref{app:examples}).
+At step 300, runs at levels 2 to 4 end from $-5.0$ to $-3.4$ on test, in very short, repetitive sentences that keep most named entities (Appendix~\ref{app:examples}).
 
 In a guardrail audit, rewrites that pass the similarity and length guardrails score as low as those that fail (Appendix~\ref{app:audit}).
 

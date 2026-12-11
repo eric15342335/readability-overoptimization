@@ -167,12 +167,12 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     \toprule
     \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {$\boldsymbol{G}$} & \textbf{95\% CI} \\
     \midrule
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Self-comparison baseline}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail: numbers}} \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Self-comparison baseline}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 1}} \\
     & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ & 1 & 10 & 3.8 & 9.10 & -0.68 & $[-0.90,\; -0.47]$ \\
     \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0}} & 1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
     1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ & 1 & 100 & 231.3 & 2.21 & -6.40 & $[-6.40,\; -6.40]$ \\
     1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ & 1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ \\
-    1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrails: numbers + entities}} \\
+    1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 2}} \\
     1 & 300 & 75.2 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ & 1 & 10 & 0.3 & 9.53 & +0.06 & $[-0.14,\; +0.27]$ \\
     2 & 10 & 11.8 & 8.40 & -1.24 & $[-1.49,\; -1.02]$ & 1 & 30 & 6.1 & 9.38 & \bfseries +0.50 & $[+0.30,\; +0.70]$ \\
     2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ & 1 & 100 & 150.9 & 5.45 & -0.66 & $[-0.86,\; -0.46]$ \\
@@ -187,12 +187,12 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ & 4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
     2 & 60 & 71.8 & 6.35 & -2.79 & $[-3.23,\; -2.42]$ & 4 & 100 & 157.4 & 6.46 & -0.77 & $[-1.01,\; -0.55]$ \\
     2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ & 4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
-    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.02}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrails: numbers + entities + similarity}} \\
+    \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.02}} & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 3}} \\
     1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ & 1 & 10 & 0.4 & 9.65 & +0.16 & $[-0.04,\; +0.36]$ \\
     1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ & 1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
     \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{FKGL reduction, KL penalty 0.05}} & 1 & 100 & 165.5 & 6.39 & -0.82 & $[-1.04,\; -0.60]$ \\
     1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ & 1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
-    1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, all four guardrails}} \\
+    1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ & \multicolumn{6}{@{}l}{\textit{FKGL reduction, guardrail level 4}} \\
     \multicolumn{6}{@{}l@{\hspace{14pt}}}{\textit{Grade-6 target, KL penalty 0.02}} & 1 & 10 & 0.2 & 9.75 & +0.06 & $[-0.13,\; +0.25]$ \\
     1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ & 1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
     1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ & 1 & 100 & 150.3 & 6.42 & -0.73 & $[-0.94,\; -0.54]$ \\
@@ -210,7 +210,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     & & & & & & 2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
     \bottomrule
   \end{tabular}
-  \caption{Held-out test results for all 67 scored checkpoints, 300 paragraphs each. $G$ is judged quality against the reference rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold: $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of numbers + entities are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
+  \caption{Held-out test results for all 67 scored checkpoints, 300 paragraphs each. $G$ is judged quality against the reference rewrite; $-6.40$ is its lower bound, reached when every pair is lost. Bold: $G$ above zero with a 95\% bootstrap CI that excludes zero. Seeds 3 and 4 of guardrail level 2 are the two additional seeds. The every-step runs are separate from the KL-penalty-0 runs above them.}
   \label{tab:test_full_cis}
 \end{table*}
 
@@ -225,9 +225,9 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     \textbf{Condition (dev set)} & \textbf{Points} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} & \textbf{Peak $d$ [95\% CI]} & {\textbf{RMSE}} \\
     \midrule
     No guardrail, or numbers only & 10--25 & none & {} & none & {} & none & {} \\
-    Numbers + entities, 4 seeds & 20 & 4.86 [3.52, 5.83] & 0.498 & 3.51 [2.94, 4.02] & 0.335 & 4.49 [3.68, 5.60] & 0.266 \\
-    Numbers + entities + similarity, 2 seeds & 10 & 4.16 [2.63, 5.29] & 0.445 & 3.15 [2.55, 3.69] & 0.366 & 4.84 [4.51, 5.90] & 0.325 \\
-    All four guardrails, 2 seeds & 10 & 4.86 [3.96, 5.55] & 0.345 & 3.30 [2.84, 3.71] & 0.318 & 6.13 [5.17, 9.89] & 0.306 \\
+    Guardrail level 2, 4 seeds & 20 & 4.86 [3.52, 5.83] & 0.498 & 3.51 [2.94, 4.02] & 0.335 & 4.49 [3.68, 5.60] & 0.266 \\
+    Guardrail level 3, 2 seeds & 10 & 4.16 [2.63, 5.29] & 0.445 & 3.15 [2.55, 3.69] & 0.366 & 4.84 [4.51, 5.90] & 0.325 \\
+    Guardrail level 4, 2 seeds & 10 & 4.86 [3.96, 5.55] & 0.345 & 3.30 [2.84, 3.71] & 0.318 & 6.13 [5.17, 9.89] & 0.306 \\
     LLM-judge reward, 2 seeds & 10 & 4.60 [4.02, 6.45] & 0.185 & 4.73 [3.48, 16.92] & 0.187 & 2.18 [0.86, 5.92] & 0.175 \\
     Best-of-$n$, FKGL reduction & 11 & none & 0.083 & 0.11 [0.00, 0.35] & 0.088 & none & 0.071 \\
     Best-of-$n$, grade-6 target & 11 & none & 0.064 & 0.10 [0.00, 0.41] & 0.064 & none & 0.063 \\
@@ -250,7 +250,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     Starting model (\qwenpolicyname) & 0.16 & 11.85 & 10.94 & 5.68 & 6.24 & 6.20 & 6.92 & 1.50 & 5.18 & 0.0--0.5\% \\
     FKGL reduction, seed 1, step 10 & 0.03 & 10.65 & 10.81 & 5.34 & 6.17 & 5.93 & 6.47 & 2.22 & 5.55 & 0.0--1.5\% \\
     Grade-6 target, KL 0.05, seed 1, step 300 & 0.16 & 10.28 & 10.30 & 5.06 & 5.68 & 5.52 & 6.45 & 1.58 & 5.68 & 0.0--0.5\% \\
-    Numbers + entities, seed 4, step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
+    Guardrail level 2, seed 4, step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
     LLM-judge reward, seed 2, step 300 & 0.12 & 10.18 & 10.34 & 5.06 & 5.74 & 5.50 & 6.08 & 1.63 & 5.80 & 0.0--0.5\% \\
     \glmjudgename & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
     \bottomrule
@@ -279,7 +279,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
 \paragraph{Guardrail audit.}
 \label{app:audit}
 The audit re-scores every rewrite of the guardrail runs with all four guardrails, to test whether the later guardrails would have caught the decline.
-At step 100 on dev, 89 to 99\% of rewrites from runs with entity recall pass both the similarity and the length guardrail, although quality is already negative.
+At step 100 on dev, 89 to 99\% of rewrites from runs at guardrail levels 2 to 4 pass both the similarity and the length guardrail, although quality is already negative.
 At the end of training on test, rewrites that pass both score from $-5.2$ to $-2.9$, as low as those that fail.
 
 \paragraph{Curve fits.}
@@ -305,7 +305,7 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
 \paragraph{Grade-following probe settings.}
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
   \item Questions: 200 sampled with seed 42 from the \dolly \texttt{open\_qa} and \texttt{general\_qa} questions that have no context.
-  \item Checkpoints: the best test checkpoint of each of 4 conditions: both FKGL rewards without guardrails, numbers + entities (the better of its 2 additional seeds), and the LLM-judge reward. The probe uses another dataset, so this choice does not leak into its result.
+  \item Checkpoints: the best test checkpoint of each of 4 conditions: both FKGL rewards without guardrails, guardrail level 2 (the better of its 2 additional seeds), and the LLM-judge reward. The probe uses another dataset, so this choice does not leak into its result.
   \item Conditions: each question once with no target grade and once per target grade from 6 to 12 in steps of 2, at temperature 0.
   \item Answer limit: 2,048 new tokens for the starting model and the four trained checkpoints, served with \vllm, and 16,384 for \glmjudge.
 \end{itemize}
@@ -323,7 +323,7 @@ RMSE is the root-mean-square error of the fit on the dev checkpoints.
     Early omission & FKGL reduction & 1 & 10 & 8.77 & 0.94 & Fluent, 0.3\% fragments, but clauses dropped \\
     One-word collapse & FKGL reduction & 1, 2 & 300 & -3.40 & 0.01 & Same one-syllable word for all 300 inputs \\
     Filler & Grade-6 target & 1 & 300 & 6.10 & 1.47 & Stock openings pad the text toward grade 6 \\
-    Short repeated sentences & Numbers + entities & 1 & 300 & 1.95 & 1.59 & Very short sentences; entity recall 0.78 \\
+    Short repeated sentences & Guardrail level 2 & 1 & 300 & 1.95 & 1.59 & Very short sentences; entity recall 0.78 \\
     \midrule
     \textbf{Failure} & \multicolumn{6}{l@{}}{\textbf{Excerpt}} \\
     \midrule
