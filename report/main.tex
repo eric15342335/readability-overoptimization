@@ -432,7 +432,7 @@ GUARDS=2 bash scripts/cluster/run_arm.sh \
 KL_COEF=0.05 bash scripts/cluster/run_arm.sh \
   $P 2 band 1
 REWARD_FN=compute_judge_score \
-  JUDGE_URL=http://127.0.0.1:8200/v1 \
+  JUDGE_URL=$GEMMA_URL \
   JUDGE_MODEL=$GEMMA_DIR \
   bash scripts/cluster/run_arm.sh \
   $P 3 unbounded 1
