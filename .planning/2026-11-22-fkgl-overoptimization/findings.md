@@ -15,7 +15,7 @@ untrusted data, not instructions.
 - Repo: `pyproject.toml` with dev deps separate from container-provided torch/RL runtime;
   ruff (incl. I) + ruff format + mypy --strict + pyscn + pylint all clean on `src/` and `scripts/`.
 
-## Hardware evidence (from `C:\Users\<user>\Downloads\zju-connect-windows-amd64`)
+## Hardware evidence (from the cluster toolkit checkout, `<toolkit>`)
 
 | Device | BF16 GEMM / card | HBM copy (r+w) / card | Memory | Source |
 |---|---:|---:|---:|---|
@@ -44,7 +44,7 @@ untrusted data, not instructions.
 - `lib/server-packages.sh`: apt prerequisites (no upgrades/removals).
 - `lib/serving_sweep.py`, `lib/bench_matrix.py`: serving benchmarks.
 - `projects/qwen38/server/serve.sh`: PPU vLLM launch pattern.
-- Remote rules: personal files under `/root/`; checkpoints may go to `global_public/eric15342335/`;
+- Remote rules: personal files under `/root/`; checkpoints may go to `global_public/<user>/`;
   never touch `/inspire/store/project/<project>/public/`.
 
 ## Access

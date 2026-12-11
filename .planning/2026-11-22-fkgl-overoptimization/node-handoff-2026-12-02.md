@@ -2,7 +2,7 @@
 
 The C550 instance `grpo-metax--<instance-id>` is being shut down. Everything below is on
 the tenant drive under `$PROJECT_STORE`
-(`/inspire/store/tenant_*/global_public/eric15342335/readability-overoptimization`)
+(`/inspire/store/tenant_*/global_public/<user>/readability-overoptimization`)
 unless it says otherwise. The node itself holds nothing that is not either there or in this repo.
 
 ## Where the sweep got to
