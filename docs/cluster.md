@@ -335,11 +335,12 @@ cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/clu
     moment buffers and every reward worker had materialised.
   - Four did not run slowly, it did not run: no run of the four logged a single completed step in
     those 18 minutes (the progress bars all read `?it/s`), and Ray then killed three of them.
-  - The offload flags are now gone (see the comments in `configs/cluster/metax_c550.env`). The
-    script's header said that whether four fit without them had not been tested: raise the number
-    only with `/sys/fs/cgroup/memory.current` in view, and read a run that logs no step as this same
-    failure, not as a slow start. Box 5 of `a-record.tex` later ran the main sweep with `SLOTS=4`;
-    the profile and `sweep_queue.py` still name three as the verified number.
+  - The offload flags are now gone (see the comments in `configs/cluster/metax_c550.env`). Four at
+    once then worked: the 10-step check run (`progress.md`) ran 4 at once at about 14 s per step, and
+    the main sweep used `SLOTS=4`. `sweep_queue.py` still defaults to `SLOTS=3` and the profile
+    still calls three the verified number; both predate that run. Raise the number past four only
+    with `/sys/fs/cgroup/memory.current` in view, and read a run that logs no step as this same
+    failure, not as a slow start.
 
 ### The sweep (sweep_queue.py)
 
@@ -503,9 +504,10 @@ Samples from the untrained policy (pi_0) on one card, for a baseline or a best-o
   | `<dev>` | 8103 | `data/test.parquet` | 1 | `-` | `$R/pi0-test-n1.jsonl` | |
   | `<dev>` | 8102 | `data/dev.parquet` | 1024 | 50 | `$R/bon-dev-n1024.jsonl` | reward against KL, 50 paragraphs |
 
-  Box 4 of `report/sections/a-record.tex` writes the best-of-n call differently (port 8102, limit
-  `-`, output `$R/bon-dev.jsonl`), and `docs/glossary.md` names a file `bon-dev-n1024-v2.jsonl`.
-  Which one matches the results in the report has not been checked here.
+  The best-of-n call above is the one recorded in commit 0bced60. The curve in the report comes from
+  the later rerun with the current selection code (`.planning/.../run_plan.md` step 5.4,
+  `progress.md`): the same call with output `$R/bon-dev-n1024-v2.jsonl` (1,100 rows, 50
+  paragraphs). `docs/glossary.md` names that file.
 
 ## Serve the Gemma judge
 
