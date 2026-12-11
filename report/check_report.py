@@ -20,6 +20,7 @@ extend (``JARGON``, ``MODEL_NAMES``, ``LINKED_NAMES``, ``ALLOWED_DASH_NAMES``, `
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 from collections import Counter
 from pathlib import Path
@@ -72,7 +73,8 @@ def main() -> int:
         help="soft checks: show as WARN (default), hide, or treat as errors",
     )
     args = ap.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    if isinstance(sys.stdout, io.TextIOWrapper):  # typed as TextIO, which has no reconfigure
+        sys.stdout.reconfigure(encoding="utf-8")
     ctx = Ctx(args.pdf, args.tex)
     ctx.load()
     return run_checks(ctx, args.warn)
