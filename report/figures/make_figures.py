@@ -371,7 +371,7 @@ def teaser_lines(ax: Axes, y: str, dense: list[Row], bon: list[Row]) -> None:
                 [value(r, y) for r in rows],
                 color=st["color"],
                 lw=0.8,
-                alpha=0.35,
+                alpha=0.5,
                 zorder=1,
             )
         md, my = seed_mean(runs, y)
