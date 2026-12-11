@@ -15,4 +15,4 @@ for f in ram_stage.py server-packages.sh; do
     "$TOOLKIT/lib/xfer.sh" push "$repo/scripts/cluster/toolkit/$f" "/root/readability/toolkit/$f" --replace
 done
 echo "Next, on the server: cd /root/readability && tar -xzf readability.tar.gz"
-echo "  then: bash scripts/cluster/bootstrap.sh configs/cluster/PROFILE.env"
+echo "  (the package is editable; run scripts/cluster/bootstrap.sh only if the dependencies changed)"

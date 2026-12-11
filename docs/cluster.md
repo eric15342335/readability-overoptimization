@@ -273,8 +273,8 @@ Either run `up.sh` again, or from Git Bash on the PC:
   SHA-256 and never deletes. `xfer.sh` reads the toolkit's own `server.env`, which is why it is not
   copied into this repository.
 - The package is installed editable (`pip install -e .` in `bootstrap.sh`), so unpacking is enough
-  for code changes. `push.sh` also prints a suggestion to run `bootstrap.sh`; that is only needed
-  when the dependencies change.
+  for code changes. `bootstrap.sh` is only needed when the dependencies change, and `push.sh` says so
+  in its last message.
 
 ## Train
 
