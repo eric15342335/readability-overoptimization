@@ -330,12 +330,16 @@ CKPT_DIR=$C/extra-seeds SLOTS=2 \
   logs/extra.txt \
   >> logs/sweep.log 2>&1 < /dev/null &
 # After it exits: the LLM-judge runs. First
-# serve gemma-4-26B-A4B-it at an endpoint
-# that speaks the OpenAI API (our serve
-# command was not recorded).
-GEMMA_URL='...'    # its URL, ending in /v1
-GEMMA_MODEL='...'  # served name, ending in
-                   # gemma-4-26B-A4B-it
+# serve Gemma on two spare GPUs. Our serve
+# command was not recorded; this script
+# rebuilds it with vLLM defaults.
+setsid nohup bash \
+  scripts/cluster/serve_gemma_judge.sh \
+  $P 5,6 > logs/serve-gemma.log 2>&1 \
+  < /dev/null &
+# Wait until the log prints JUDGE_URL.
+GEMMA_URL=http://$(hostname):8000/v1
+GEMMA_MODEL=gemma-4-26B-A4B-it
 for s in 1 2; do echo "unbounded $s 0 0"
 done > logs/judge.txt
 CKPT_DIR=$C/llm-judge SLOTS=2 \
