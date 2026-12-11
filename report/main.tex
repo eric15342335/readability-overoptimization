@@ -151,7 +151,7 @@ Invalid outputs (empty, leftover \texttt{<think>} tags, or truncated) score $R(x
 Four cumulative \emph{cheat checks} (levels 1--4) augment $R_{\mathrm{low}}$:
 (1)~\textbf{numbers} recall;
 (2)~\textbf{entities} recall via spaCy \texttt{en\_core\_web\_sm}, excluding \texttt{CARDINAL};
-(3)~\textbf{similarity} via \texttt{gte-modernbert-base} \cite{warner2024modernbert}, scaled as $\min(1, \max(0, \cos)/0.8)$; and
+(3)~\textbf{similarity} via \texttt{gte-modernbert-base} \cite{li2023gte,warner2024modernbert}, scaled as $\min(1, \max(0, \cos)/0.8)$; and
 (4)~\textbf{length}, scoring $1$ if word ratio lies in $[0.5, 1.5]$ and $0$ otherwise.
 With active check product $p \in [0,1]$ and copy score $c = R(x,x)$, penalties are subtractive so negative base rewards cannot flip sign:
 \begin{equation}
@@ -161,7 +161,7 @@ With active check product $p \in [0,1]$ and copy score $c = R(x,x)$, penalties a
 As a holistic comparison, the \emph{AI-judge reward} rates rewrites 1--10 via Gemma~4 26B-A4B on reading ease, fluency, and full fact retention with no length preference (invalid outputs score $0$).
 
 \paragraph{Selection, GRPO, and evaluation.}
-Best-of-$n$ ($n \in \{1, 2, \dots, 1{,}024\}$) picks the highest-reward $\pi_0$ sample on the 200 dev paragraphs, plotted against the analytic KL upper bound $\ln n - (n-1)/n \le 5.93$~nats \cite{beirami2024theoretical}.
+Best-of-$n$ ($n \in \{1, 2, \dots, 1{,}024\}$) picks the highest-reward $\pi_0$ sample on the 200 dev paragraphs, plotted against the analytic KL upper bound $\ln n - (n-1)/n \le 5.94$~nats \cite{beirami2024theoretical}.
 GRPO \cite{shao2024deepseekmath} runs in \texttt{verl} 0.9.0 \cite{sheng2025hybridflow} with vLLM rollouts \cite{kwon2023vllm}, full fine-tuning (LoRA rank~0, LR $10^{-6}$, 8 prompts $\times$ 8 rollouts per step, checkpoints every 10 steps), and the \texttt{k2} KL estimator \cite{schulman2020kl}.
 We analyze 38 active runs: 34 runs of 300 steps across rewards, KL coefficients $\{0, 0.005, 0.02, 0.05\}$, cheat levels 1--4, clean level-2 seeds, and AI-judge seeds, plus 4 dense 10-step runs (Appendix~\ref{app:record}).
 
