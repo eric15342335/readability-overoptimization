@@ -10,11 +10,13 @@ Three causes seem likely, though we did not test them.
 \end{enumerate}
 
 \paragraph{Other rewards.}
-Our LLM-judge reward, the RL from AI feedback (RLAIF) option \cite{lee2024rlaif}, avoided collapse but still needs checks for judge bias \cite{dubois2024length} and meaning preservation \cite{agrawal-carpuat-2024-text}.
-Distillation would still need FKGL or an LLM judge to choose which rewrites of a larger model to train on.
+Our LLM-judge reward, an RL from AI feedback (RLAIF) method \cite{lee2024rlaif}, avoided collapse.
+It still needs checks for judge bias \cite{dubois2024length} and meaning preservation \cite{agrawal-carpuat-2024-text}.
+Distillation would still require FKGL or an LLM judge to choose which rewrites of a larger model to train on.
 
 \paragraph{Grade-following.}
-Like the 2023 LLMs of Section~\ref{sec:related}, our 1.7B models miss requested grades, so a next step is RL toward a requested grade \cite{ribeiro-etal-2023-generating} with an LLM-judge reward for quality.
+Like the 2023 LLMs in Section~\ref{sec:related}, our 1.7B models miss requested grades.
+A next step is RL toward a requested grade \cite{ribeiro-etal-2023-generating} with an LLM-judge reward for quality.
 
 \paragraph{Iteration.}
 We added every-step runs and per-criterion judging to locate the decline, and the LLM-judge reward and the probe to test alternatives.
