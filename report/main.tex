@@ -36,6 +36,8 @@
   upquote=true,
   breaklines=false,
   showstringspaces=false,
+  aboveskip=0pt,
+  belowskip=0pt,
   literate={-}{{\char45}}1 {*}{{\char42}}1 {~}{{\char126}}1
 }
 \newtcblisting{cmdbox}[1][]{
@@ -403,9 +405,25 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
 
 \paragraph{Reproducible commands.}
 The portable command blocks below reproduce setup, training, evaluation, judging, and analysis.
-Define \texttt{P=configs/cluster/metax\_c550.env} and set \texttt{\$MODEL\_STORE}, \texttt{\$NODE\_HOST}, \texttt{\$PORT}, and \texttt{\$OUT} to local paths before running.
+Box~1 opens with every variable the boxes use; fill in each \texttt{'...'} first.
 
-\begin{cmdbox}[1. Local setup, tests, and data splits]
+\begin{cmdbox}[1. Variables, local setup, tests, and data splits]
+# Variables for boxes 1-4; fill in each '...'
+REPO_URL='...'     # git URL of this repo
+NODE_HOST='...'    # C550 node SSH host
+PORT='...'         # its SSH port
+TOOLKIT='...'      # has server-packages.sh
+                   # and ram_stage.py
+PAYLOAD_DIR='...'  # data/, nltk_data.tar.gz
+                   # and the spaCy wheel
+OUT='...'          # PC copy of eval/, probe/
+# Node, after up.sh, in /root/readability:
+export MODEL_STORE='...'  # persistent drive
+P=configs/cluster/metax_c550.env
+source $P  # sets PROJECT_STORE, RESULTS_DIR
+GEMMA_URL='...'    # Gemma 4 OpenAI-style URL
+GEMMA_DIR='...'    # model name it serves
+# Local setup:
 git clone --recurse-submodules $REPO_URL \
   readability && cd readability
 uv sync --no-group local-gpu
@@ -417,43 +435,48 @@ uv run readability-overoptimization data \
 
 \begin{cmdbox}[2. MetaX C550 provisioning and training]
 HOST=root@$NODE_HOST PORT=$PORT \
-  PAYLOAD_SRC=$PAYLOAD_DIR \
+  TOOLKIT=$TOOLKIT PAYLOAD_SRC=$PAYLOAD_DIR \
   scripts/cluster/up.sh
-# On the C550 node (after sourcing $P):
+# On the node (node variables of box 1):
 export CKPT_DIR=$PROJECT_STORE/checkpoints
-for k in unbounded band; do
-  bash scripts/cluster/run_arm.sh $P 0 $k 1
-done
-GUARDS=2 bash scripts/cluster/run_arm.sh \
-  $P 1 unbounded 1
-KL_COEF=0.05 bash scripts/cluster/run_arm.sh \
-  $P 2 band 1
+mkdir -p logs
+setsid nohup python3 \
+  scripts/cluster/sweep_queue.py $P \
+  configs/cluster/sweep.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+# AI-judge run, seed 1, on free card 3:
 REWARD_FN=compute_judge_score \
   JUDGE_URL=$GEMMA_URL \
   JUDGE_MODEL=$GEMMA_DIR \
-  bash scripts/cluster/run_arm.sh \
-  $P 3 unbounded 1
+  setsid nohup bash \
+  scripts/cluster/run_arm.sh \
+  $P 3 unbounded 1 \
+  >> logs/judge-s1.log 2>&1 < /dev/null &
 \end{cmdbox}
 
 \begin{cmdbox}[3. Checkpoint scoring and pairwise judging]
-# On the C550 node:
+# On the node: one scoring lane on card 6
 CKPT_DIR=$PROJECT_STORE/checkpoints \
   REFERENCES=$RESULTS_DIR/pi0-dev-n1.jsonl \
-  bash scripts/cluster/eval_queue.sh \
-  $P 6 8012 10
-# Locally (one judge job at a time):
-for f in $OUT/test/*/*/eval/eval.jsonl; do
+  setsid nohup bash \
+  scripts/cluster/eval_queue.sh $P 6 8012 10 \
+  >> logs/eval-queue-6.log 2>&1 < /dev/null &
+# On the PC, copy each run's eval/ folder to
+# $OUT/dev/RUN/eval/ (test: $OUT/test/RUN/),
+# then judge one file at a time:
+for f in $OUT/*/*/eval/eval.jsonl; do
   scripts/judge.sh "$f"
 done
 \end{cmdbox}
 
 \begin{cmdbox}[4. Analysis, curve fits, and grade probe]
 uv run readability-overoptimization analyze \
-  --rewrites $OUT/test/*/*/eval/eval.jsonl \
+  --rewrites $OUT/test/*/eval/eval.jsonl \
   --out results/summary/table-test.csv
 uv run readability-overoptimization fit \
   --rewrites $OUT/dev/*/eval/eval.jsonl \
-  --bootstrap 2000 > results/summary/fit.jsonl
+  --bootstrap 2000 \
+  > results/summary/fit-dev.jsonl
 uv run python scripts/grade_probe.py summary \
   --inputs $OUT/probe/answers-*.jsonl \
   --csv results/summary/probe-summary.csv
