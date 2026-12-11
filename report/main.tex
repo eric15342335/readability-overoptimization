@@ -556,7 +556,7 @@ The code, the pre-committed test manifest, and all summary tables, curve fits, a
     \midrule
     Cluster fixes: MPS flag, ZeroMQ socket patch & CPU time, one socket per GPU, null KL & Unpatched 2026-12-01 pilot discarded \\
     Subtractive guard penalty (Eq.~\ref{eq:guard}) & Sign check on negative base rewards & Multiplicative guard raised failing scores \\
-    Dense early steps 1--10, split judging & Run on dev, confirmed on test & Found $\mathrm{KL} \approx 1$ onset, ease--facts split \\
+    Dense early steps 1--10, split judging & Run on dev, confirmed on test & Found $\mathrm{KL} \approx 1$ onset, ease vs.\ facts split \\
     Drop P4 early-stopping extrapolation & Early dev trajectories unstable & In the Week-12 update \\
     Critique of motivation, novelty claims & Proposal, author's workflow, verified papers & Narrower novelty; gate vs.\ objective \\
     Report structure, figures, prose & Author checks numbers vs.\ summary tables & Author completes pending evaluations \\
@@ -580,7 +580,7 @@ TOOLKIT='...'      # has server-packages.sh
 PAYLOAD_DIR='...'  # data/, nltk_data.tar.gz
                    # and the spaCy wheel
 OUT='...'          # PC copy of eval/, probe/
-# Node, after up.sh, in /root/readability:
+# Node, after up.sh, in the repo it copied:
 export MODEL_STORE='...'  # persistent drive
 P=configs/cluster/metax_c550.env
 source $P  # sets PROJECT_STORE, RESULTS_DIR
