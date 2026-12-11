@@ -159,21 +159,29 @@ def bon(args: argparse.Namespace) -> None:
             *samples, reference = llm.sample(
                 cl, args.model, source, args.n + 1, temperature=args.temperature
             )
-            block = []
-            for kind in args.kinds:
-                r = np.array([score(source, y.text, kind)["score"] for y in samples])
-                # Even as invalid, a truncated draw can outscore a finished one, so rank it last.
-                r[[y.truncated for y in samples]] = -np.inf
-                # np.argmax takes the first maximum; the draws are i.i.d., so ties break uniformly.
-                for n in ns:
-                    best = samples[int(np.argmax(r[:n]))]
-                    rec = {"kind": kind, "n": n, "kl_bound": kl_bon(n), "source": source}
-                    rec |= {"rewrite": best.text, "truncated": best.truncated}
-                    rec |= {"reference": reference.text}
-                    block.append(json.dumps(rec) + "\n")
+            block = _bon_block(source, samples, reference, args.kinds, ns)
             f.write("".join(block))
             f.flush()
             done.add(source)  # a paragraph that occurs twice in the data is sampled once
+
+
+def _bon_block(
+    source: str, samples: list[llm.Rewrite], reference: llm.Rewrite, kinds: list[str], ns: list[int]
+) -> list[str]:
+    """Return the JSON lines of one source: the pick among the first n samples, per kind and n."""
+    block = []
+    for kind in kinds:
+        r = np.array([score(source, y.text, kind)["score"] for y in samples])
+        # Even as invalid, a truncated draw can outscore a finished one, so rank it last.
+        r[[y.truncated for y in samples]] = -np.inf
+        # np.argmax takes the first maximum; the draws are i.i.d., so ties break uniformly.
+        for n in ns:
+            best = samples[int(np.argmax(r[:n]))]
+            rec = {"kind": kind, "n": n, "kl_bound": kl_bon(n), "source": source}
+            rec |= {"rewrite": best.text, "truncated": best.truncated}
+            rec |= {"reference": reference.text}
+            block.append(json.dumps(rec) + "\n")
+    return block
 
 
 def evaluate(args: argparse.Namespace) -> None:
@@ -197,13 +205,7 @@ def evaluate(args: argparse.Namespace) -> None:
     sources = _sources(args.data, args.limit)
     rows = _complete_rows(args.out)
     done = {(r["kind"], r["source"]) for r in rows}
-    references = {r["source"]: r["reference"] for r in rows}
-    if args.references:
-        fixed = _fixed_references(args.references, sources)
-        if any(fixed.get(source) != reference for source, reference in references.items()):
-            msg = f"evaluate: {args.out} was written against other references; use a new --out"
-            raise SystemExit(msg)
-        references = fixed
+    references = _references(args, sources, rows)
     with args.out.open("a", encoding="utf-8") as f:
         # Policies outermost: vLLM keeps only --max-loras adapters loaded, so this loads each once.
         for policy, source in product(args.policies, sources):
@@ -222,6 +224,20 @@ def evaluate(args: argparse.Namespace) -> None:
     for policy in args.policies:
         kls = [r["kl"] for r in rows if r["kind"] == policy and r["source"] in wanted]
         print(json.dumps({"policy": policy, "sources": len(kls), "kl": fmean(kls)}))
+
+
+def _references(
+    args: argparse.Namespace, sources: list[str], rows: list[dict[str, Any]]
+) -> dict[str, str]:
+    """Return the pi_0 reference of each source: the rows' own, or those of ``--references``."""
+    references = {r["source"]: r["reference"] for r in rows}
+    if args.references:
+        fixed = _fixed_references(args.references, sources)
+        if any(fixed.get(source) != reference for source, reference in references.items()):
+            msg = f"evaluate: {args.out} was written against other references; use a new --out"
+            raise SystemExit(msg)
+        references = fixed
+    return references
 
 
 def _fixed_references(path: Path, sources: list[str]) -> dict[str, str]:
@@ -324,6 +340,17 @@ def judge(args: argparse.Namespace) -> None:
     extra = {model: {"max_tokens": args.max_tokens} | bodies.get(model, {}) for model in models}
     recs = _judged_rows(args.verdicts, models)
     done = {rec["row"]: rec["source"] for rec in recs}
+    todo = _rows_to_judge(args, done)
+    with args.verdicts.open("a", encoding="utf-8") as f:
+        for rec in _verdict_rows(judges, todo, extra, args.workers, llm.CRITERIA[args.criterion]):
+            recs.append(rec)
+            f.write(_dumps(recs[-1]) + "\n")
+            f.flush()
+    _print_panel_summaries(recs, models)
+
+
+def _rows_to_judge(args: argparse.Namespace, done: dict[int, str]) -> dict[int, dict[str, Any]]:
+    """Return the input rows not yet judged by line index, within ``--limit-per-group``."""
     todo: dict[int, dict[str, Any]] = {}
     seen: dict[tuple[str, int], int] = {}  # rows read so far in each (kind, n) group
     for i, r in enumerate(_jsonl(args.rewrites)):
@@ -333,12 +360,7 @@ def judge(args: argparse.Namespace) -> None:
         seen[group] = seen.get(group, 0) + 1
         if i not in done and (args.limit_per_group is None or seen[group] <= args.limit_per_group):
             todo[i] = r
-    with args.verdicts.open("a", encoding="utf-8") as f:
-        for rec in _verdict_rows(judges, todo, extra, args.workers, llm.CRITERIA[args.criterion]):
-            recs.append(rec)
-            f.write(_dumps(recs[-1]) + "\n")
-            f.flush()
-    _print_panel_summaries(recs, models)
+    return todo
 
 
 def _extra_bodies(pairs: list[list[str]], models: list[str]) -> dict[str, dict[str, Any]]:
