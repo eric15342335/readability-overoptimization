@@ -739,8 +739,8 @@ def trade_off_path(ax_a: Axes) -> None:
     ax_a.grid(False)
     step_offsets = {
         # Placed clear of the CI crosshairs.
-        "lowest": {10: (8, 6), 30: (-10, -1), 60: (-10, 0)},
-        "grade6": {10: (-7, -6), 30: (-7, 8), 60: (6, -6)},
+        "lowest": {10: (8, 6), 30: (-9, 7), 60: (-10, 0)},
+        "grade6": {10: (-7, -6), 30: (8, 8), 60: (8, -7)},
     }
     for kind, key in (("unbounded", "lowest"), ("band", "grade6")):
         trade_off_arm(ax_a, split, kind, key, step_offsets[key])
