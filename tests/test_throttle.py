@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from statistics import fmean
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -22,7 +23,7 @@ from openai.types.chat import ChatCompletion
 
 from fakes import http
 from readability_overoptimization import throttle
-from readability_overoptimization.throttle import C0, Climber, DrainedError, Throttle
+from readability_overoptimization.throttle import C0, Climber, DrainedError, Ref, Throttle
 
 
 @dataclass
@@ -313,3 +314,15 @@ def test_first_signal_drains_and_second_quits(monkeypatch: pytest.MonkeyPatch) -
         signal.raise_signal(signal.SIGINT)
         assert quits == [130]
     assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_the_state_file_keeps_the_home_limit(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    assert throttle.saved_limit(state) is None
+    climber = Climber(1, 512)
+    with throttle.controls(Throttle(32, 512, climber), None, state):
+        climber.home = Ref(96, 0.02, 1000.0)
+    assert throttle.saved_limit(state) == 96
+    with throttle.controls(Throttle(32, 512, Climber(1, 512)), None, state):
+        pass  # nothing measured: the saved limit stays
+    assert throttle.saved_limit(state) == 96

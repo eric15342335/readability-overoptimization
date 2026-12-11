@@ -24,6 +24,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from statistics import fmean, median
 from types import FrameType
 from typing import Any, NamedTuple, ParamSpec, Protocol, TypeVar
@@ -244,7 +245,7 @@ class Throttle:  # pylint: disable=too-many-instance-attributes  # the counters 
         self._clock = clock
         self.paused = self.draining = False
         self.in_flight = self.started = self.done = self.failed = self.retries = 0
-        self.rows_done = self.rows_total = 0
+        self.rows_done = self.rows_total = self.files_done = self.files_total = 0
         self._calls: deque[tuple[float, int | None]] = deque(maxlen=1000)  # (seconds, tokens)
         self._rows: deque[tuple[float, int]] = deque()  # (finish time, 1), last 10 minutes
         self._tokens: deque[tuple[float, int]] = deque()  # (finish time, tokens), last 10 minutes
@@ -355,6 +356,7 @@ class Throttle:  # pylint: disable=too-many-instance-attributes  # the counters 
                 "calls": {"started": self.started, "done": self.done, "failed": self.failed},
                 "retries": self.retries,
                 "rows": {"done": self.rows_done, "total": self.rows_total},
+                "files": {"done": self.files_done, "total": self.files_total},
                 "rows_per_min": {
                     "1m": round(60 * _rate(self._rows, now, 60, up), 1),
                     "10m": round(60 * _rate(self._rows, now, 600, up), 1),
@@ -432,11 +434,20 @@ def serve(gate: Throttle, port: int) -> ThreadingHTTPServer:
     return server
 
 
+def saved_limit(state: Path | None) -> int | None:
+    """Return the limit a ``controls`` block saved in ``state``, if there is one."""
+    if state is None or not state.exists():
+        return None
+    limit = json.loads(state.read_text(encoding="utf-8"))["limit"]
+    return limit if isinstance(limit, int) and limit > 0 else None
+
+
 @contextmanager
-def controls(gate: Throttle | None, port: int | None) -> Iterator[None]:
+def controls(gate: Throttle | None, port: int | None, state: Path | None = None) -> Iterator[None]:
     """Serve ``gate`` while the block runs and drain it on the first Ctrl+C or SIGTERM.
 
-    The second signal quits at once; rows already written stay, as after any crash.
+    The second signal quits at once; rows already written stay, as after any crash. At the end
+    the climber's home limit goes to ``state``, so the next run starts from it.
     """
     if gate is None:
         yield
@@ -455,6 +466,8 @@ def controls(gate: Throttle | None, port: int | None) -> Iterator[None]:
     finally:
         for s, handler in old.items():
             signal.signal(s, handler)
+        if state and gate.climber and gate.climber.home:
+            state.write_text(json.dumps({"limit": gate.climber.home.limit}) + "\n", "utf-8")
         if server:
             server.shutdown()
             server.server_close()
