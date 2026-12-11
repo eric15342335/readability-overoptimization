@@ -33,6 +33,7 @@ readability-overoptimization = "readability_overoptimization.cli:main"
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.11.2",
     "mypy>=1.18",
     "pylint>=4.0",
     "pyscn>=1.0",
