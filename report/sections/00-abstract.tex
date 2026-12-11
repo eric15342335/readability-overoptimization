@@ -5,7 +5,7 @@
   We compare best-of-$n$ with Group Relative Policy Optimization (GRPO) runs that vary the reward, a Kullback-Leibler (KL) penalty, and guardrails against reward hacking.
   Without guardrails, judged quality never rises above the noise band of the starting model. It falls below that band once the KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$, as rewrites drop facts while staying grammatical.
   Guardrails that check named-entity recall raise judged quality at step 30, but the gain is gone by step 100.
-  With an LLM judge's rating as the reward, FKGL falls and judged quality never drops below the starting model in 300 steps.
+  With an LLM judge's rating as the reward, FKGL falls and judged quality never drops below the noise band in 300 steps.
   Neither the starting model nor our RL checkpoints follow a requested grade level, while \glmjudge does (0.88 output grades per requested grade).
   Used alone as an RL reward here, FKGL lowered the grade by dropping facts.
 \end{abstract}
