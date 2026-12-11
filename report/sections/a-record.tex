@@ -168,7 +168,7 @@ Table~\ref{tab:environment} lists the hardware and software.
     Primary judge, wall-clock time$^{*}$ & 24 hours \\
     \bottomrule
   \end{tabular}
-  \caption{Per-item compute times were measured with 4 runs at once on one node. A run takes 300 steps at 14 s plus validation and checkpoint saves. Starred estimates ($^{*}$) use those rates; the LLM-judge and additional-seed runs were not timed. Each judgment is 2 judge calls at about 1.25 calls per second; the total includes pilot judging.}
+  \caption{Per-item compute times were measured with 4 runs at once on one node. A run takes 300 steps at 14 s plus validation and checkpoint saves. Starred estimates ($^{*}$) use those rates; the training total leaves out the 10-step every-step runs, and the LLM-judge and additional-seed runs were not timed. Each judgment is 2 judge calls at about 1.25 calls per second; the total includes pilot judging.}
   \label{tab:compute}
 \end{table}
 
