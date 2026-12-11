@@ -51,8 +51,8 @@
 \paragraph{Task and starting model.}
 We rewrite hard English Wikipedia paragraphs from the \texttt{20231101.en} dump (\wikipedia).
 We use one instruction: write for an adult with limited reading skill, keep every fact, and add none (Appendix~\ref{app:prompts}).
-The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach that target.
-The data are split into development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}).
+The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach grade 6.
+The data are split into training, development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}).
 Prompting alone lowers mean dev FKGL from 13.57 to 9.45.
 
 \paragraph{Text statistics.}
