@@ -1,0 +1,16 @@
+\section{Related Work}
+
+\paragraph{Reward over-optimization and formula hacking.}
+\citet{gao2023scaling} modeled reward-model over-optimization via $G_{\mathrm{BoN}}(d) = d(\alpha - \beta d)$ and $G_{\mathrm{RL}}(d) = d(\alpha - \beta \ln d)$ in $d = \sqrt{\mathrm{KL}}$.
+Follow-up mitigations include reward ensembles \cite{coste2024reward} and constrained RLHF \cite{moskovitz2024confronting}, which showed that held-out evaluation scores rise and then fall as component rewards, including rule-based METEOR, are pushed further.
+For readability, \citet{tanprasert-kauchak-2021-flesch} showed FKGL can be lowered by artificial edits without real simplification.
+\citet{wang2025science} found an ARI-only reward took shortcuts, and that validation readability in their RL runs often declined after a plateau.
+\citet{ichihara2026mogrpo} showed GRPO hacks Japanese readability while degrading BLEURT in machine translation.
+We add dense low-KL steps (1--10), per-criterion split judging, cumulative check ablations, and a comparison of best-of-$n$ on dev with GRPO checkpoints on a pre-committed test split.
+
+\paragraph{Readability control, RLAIF, and judge bias.}
+\citet{laban-etal-2021-keep} introduced unsupervised RL simplification with fluency and coverage rewards plus brevity and entity guardrails on weaker backbones; our cheat checks adapt that pattern by penalizing dropped rather than added entities.
+Controllable readability has been trained via RL on the readability gap \cite{ribeiro-etal-2023-generating}, per-instance control tokens \cite{agrawal-carpuat-2023-controlling}, and CEFR-controlled GRPO \cite{sokova-etal-2025-squrel}, where content omission was a major source of errors.
+For prompted models, \citet{imperial-tayyar-madabushi-2023-flesch} showed instruction-tuned LLMs miss requested FKGL grade targets (with mixed results on CEFR), and \citet{rooein2023know} found poor audience adaptation, matching our probe in Section~\ref{sec:probes}.
+Direct LLM-rubric rewards (d-RLAIF; \citealp{lee2024rlaif}) motivate our AI-judge condition.
+Because pairwise LLM judges \cite{zheng2023judging} exhibit position bias, length bias \cite{dubois2024length}, and self-preference \cite{panickssery2024llm}, we use position-balanced prompts, a second judge, and blind human labels; \citet{agrawal-carpuat-2024-text} argue that meaning preservation is better assessed through reading comprehension.

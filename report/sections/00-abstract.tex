@@ -1,0 +1,12 @@
+\begin{abstract}
+Reinforcement learning (RL) with rule-based rewards is an appealing way to make language models easier to read, yet optimizing a surface formula invites reward hacking.
+We test whether the rise-then-fall over-optimization curves of \citet{gao2023scaling} hold when an instruction-tuned starting model (Qwen3-1.7B, thinking off) is optimized on Flesch--Kincaid Grade Level (FKGL) over English Wikipedia paragraphs.
+Across best-of-$n$ ($n \le 1{,}024$) and 38 GRPO runs varying reward shape, KL penalties, four cumulative cheat checks, and an AI-judge rubric, unguarded formula optimization never lifts judged quality $G$ (both-orders log-odds against the starting model) reliably above the null baseline.
+Quality stays near zero below $\mathrm{KL} = 0.35$~nats and declines from $\mathrm{KL} \approx 1$~nat.
+Split-criterion judging shows reading ease wins in $80$--$87\%$ of pairs through step~30 while faithfulness drops from step~10, well before fragments appear.
+Only adding entity recall atop numbers opens a brief positive window (test $G = +0.34$ to $+0.65$ at step~30) that vanishes by step~100, while KL regularization slows drift without turning quality positive.
+By contrast, a holistic Gemma~4 26B-A4B rubric lowers FKGL by $1.5$--$1.9$ further grades without collapsing over 300 steps.
+On an out-of-domain Dolly-15k probe, GLM-5.3-Flash tracks grades 6--12 (slope $0.88$), whereas Qwen3-1.7B and tested RL checkpoints stay flat (slopes $0.03$--$0.16$).
+Partial cross-judge agreement on 37 test checkpoints is high (Spearman $r = 0.992$); full coverage and a 150-pair blind human audit are \PENDING{qwen full-run numbers and human labels}.
+Readability formulas belong as monitors or constraints rather than standalone RL objectives.
+\end{abstract}

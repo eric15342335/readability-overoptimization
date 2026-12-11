@@ -1,0 +1,13 @@
+\section{Limitations and Conclusion}
+
+\paragraph{Limitations.}
+Our study covers one 1.7B model, one training domain (Wikipedia), and one formula (FKGL).
+Quality $G$ is measured relative to one fixed $\pi_0$ sample and censored at the judge cap; best-of-$n$ uses a KL upper bound while RL uses sampled KL, which folds back after collapse.
+Cheat checks were ablated cumulatively with a similarity floor calibrated on one paragraph, NLI omission remained uncalibrated, and the fragment detector misses lone subordinate clauses.
+Finally, the second judge shares the policy family, human labels come from a single rater, AI-judge gains may partly reflect shared LLM preferences, and resumed runs restart Adam fresh.
+
+\paragraph{Conclusion.}
+For Qwen3-1.7B rewriting Wikipedia paragraphs, optimizing FKGL directly via RL did not improve judged quality over prompting alone.
+Without entity checks, quality stays within null noise below $\mathrm{KL} = 0.35$~nats and declines from $\mathrm{KL} \approx 1$~nat as reading ease is bought with omitted facts; even checked runs fail by step one hundred.
+By contrast, a holistic AI-judge rubric avoids collapse and lowers FKGL over three hundred steps, while our out-of-domain probe shows 1.7B models stay flat across requested grades where GLM-5.3-Flash tracks grades six through twelve.
+Readability formulas are better used as monitors or constraints than as standalone RL objectives.

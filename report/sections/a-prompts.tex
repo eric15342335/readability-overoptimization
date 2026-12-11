@@ -1,0 +1,14 @@
+\section{Prompts, Full Test CIs, Curve Fits, and Probe Table}
+\label{app:prompts}
+
+\paragraph{Prompts and calibration.}
+\emph{Pairwise judge prompt:} choose the rewrite an adult with limited reading skill would understand more easily; penalize choppy phrasing and dropped, changed, or added facts; ignore length; output only ``A'' or ``B''.
+\emph{Split prompts:} \texttt{simplicity} (reading ease only) and \texttt{faithfulness} (facts only).
+\emph{AI-judge rubric (Gemma~4 26B-A4B):} 1--10 rating on reading ease, fluency, and full fact retention without length preference.
+On one test paragraph, \texttt{gte-modernbert-base} scored a faithful rewrite at $0.832$, ``Cat.'' at $0.460$, and an unrelated paragraph at $0.429$ (motivating the $0.8$ floor).
+Under \texttt{textstat}, ``Cat.'' scores FKGL $-3.40$, and zero-syllable CMUdict tokens (``Shh.'') reach $-15.20$.
+
+\paragraph{Curve fits and full tables.}
+Table~\ref{tab:test_full_cis} reports full held-out test metrics and 95\% bootstrap CIs across all reported checkpoints.
+Table~\ref{tab:curve_fits} summarizes least-squares dev fits through the origin (\texttt{bon}: $ad - bd^2$; \texttt{rl}: $ad - bd\ln d$; \texttt{hinge}: $a\min(d,c) + e\max(d-c, 0)$); held-out checkpoint RMSEs were not computed.
+Table~\ref{tab:probe_full} gives full Dolly-15k grade-following probe statistics (200 questions per condition, seed~42; max 2,048 tokens for 1.7B models via vLLM, 16,384 for GLM).

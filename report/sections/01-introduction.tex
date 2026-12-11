@@ -1,0 +1,31 @@
+\section{Introduction}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig1_teaser.pdf}
+  \caption{Formula optimization raises the proxy while judged quality falls immediately. (a)~FKGL grades removed from source vs.\ $d=\sqrt{\mathrm{KL}}$ on 200 dev paragraphs. (b)~GLM-5.3-Flash log-odds $G$ (left) and win rate $\sigma(G)$ (right) for best-of-$n$ (dashed) and dense GRPO steps 1--10 (2 seeds thin, mean bold); shaded band marks $\mathrm{KL} < 0.35$~nats.}
+  \label{fig:teaser}
+\end{figure}
+
+In the author's experience as a non-native (ESL) reader, large language models often write dense, formal prose.
+A practical workaround pairs a readability-metrics agent skill that computes surface scores with a separate usage prompt asking the assistant to rephrase a draft until those scores reach an introductory undergraduate level.
+This workflow raises a direct post-training question: instead of checking and revising at inference time, can we build readability into a model's weights by using the formula itself as an RL reward?
+
+The Week-7 proposal framed this project purely as an RL-methodology study; the reader-communication motivation above is the author's, stated here for the first time.
+\citet{gao2023scaling} showed that optimizing a policy against a learned reward model makes gold quality rise and then fall smoothly in $d = \sqrt{\mathrm{KL}(\pi_t \,\|\, \pi_0)}$.
+We test whether those curves hold for a fixed formula, the Flesch--Kincaid Grade Level \cite{kincaid1975derivation},
+\begin{equation}
+  \mathrm{FKGL} = 0.39\,(W/S) + 11.8\,(\mathit{Syl}/W) - 15.59,
+\end{equation}
+where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
+Because the formula is linear, any FKGL change decomposes exactly into syntactic and lexical edits on English Wikipedia rewriting with Qwen3-1.7B \cite{qwen3}.
+
+Four predictions were fixed in the proposal:
+\textbf{(P1)} unguarded FKGL-drop quality rises then falls under best-of-$n$ and RL, and \citeposs{gao2023scaling} curves beat a sudden-break model on held-out checkpoints;
+\textbf{(P2)} the downturn coincides with rising fragments and omissions;
+\textbf{(P3)} cheat checks shift the peak to higher KL without preventing decline; and
+\textbf{(P4)} a 100-step fit predicts optimal stopping KL (dropped in Week~12 due to early instability).
+
+Our experiments refute the rising phase of P1 (Figure~\ref{fig:teaser}) and refine P2 and P3.
+Once prompting captures the easy simplification gains, pushing FKGL further via RL trades away factual detail almost immediately, long before syntax breaks.
+Only entity-recall checks create a short-lived positive window, whereas a holistic AI-judge rubric avoids collapse over 300 steps.

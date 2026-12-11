@@ -1,0 +1,289 @@
+\section{Experiment Record and Reproducibility}
+\label{app:record}
+
+\paragraph{Run inventory and hyperparameters.}
+The 38 active RL runs consist of 34 runs of 300 steps (30 main sweep runs: lowest-grade and grade-6 across seeds 1--5 at KL~0; KL $\in \{0.005, 0.02, 0.05\}$ across both rewards and seeds 1--2; cheat levels 1--4 on lowest-grade across seeds 1--2; plus 2 clean level-2 seeds 3--4 and 2 AI-judge seeds 1--2) and 4 dense 10-step runs (both rewards, seeds 1--2).
+All runs use \texttt{verl} 0.9.0 GRPO with \texttt{verl-metax}, full fine-tuning (LoRA rank~0), LR $10^{-6}$, batch size 8 prompts $\times$ 8 rollouts (64 rewrites/step), PPO mini-batch 8, micro-batch 4, max prompt 512, max response 384, \texttt{k2} KL loss (\texttt{use\_kl\_in\_reward=false}), checkpoints every 10 steps ($\sim$6.8\,GB, no Adam moments), and dev validation every 5 steps at temperature 1.0.
+Dev judging uses the first 100 dev paragraphs for 300-step runs and all 200 for dense runs and best-of-$n$; test judging uses all 300 paragraphs.
+
+\paragraph{Compute and public artifacts.}
+Table~\ref{tab:environment} lists the hardware, training software, models, and analysis toolchain.
+Training ran at $\sim$14\,s/step with 4 concurrent runs ($\sim$1.5 card-hours per 300-step run; peak 916\,GB host RAM); evaluation took $\sim$7.7 card-minutes per dev checkpoint and $\sim$11 per test checkpoint.
+Estimated cluster totals are $\sim$45 card-hours for the 30 main runs and $\sim$120 card-hours for 940 dev scorings.
+Hosted-API judging processed 52,930 GLM-5.3-Flash verdict rows (two calls per row) at $\sim$1.25 calls/s.
+Model checkpoints ($\sim$6.8\,GB each) are not released.
+The code, the pre-committed test manifest, and all summary tables, curve fits, audit outputs, and probe summaries are released in the repository; the summaries are under \path{results/summary/}.
+
+\paragraph{Protocol disclosures.}
+(1)~An initial \mbox{2026-12-01} pilot sweep (LR $10^{-5}$, no truncation penalty) was discarded after discovering a shared Ray/ZeroMQ weight-sync socket across GPUs; all reported runs use the per-GPU socket patch (\texttt{VERL\_ZMQ\_TAG}).
+(2)~The fixed $\pi_0$ test reference sample was generated on 2026-12-01 before finalizing the single-use test rule; no statistic was inspected prior to test scoring.
+(3)~The $\pi_0$ dev baseline ($13.57 \to 9.54$) comes from an earlier pilot sample whose raw file was not kept; the fixed dev judging reference is an independent later sample.
+(4)~Deviations from prior documents: the Week-7 proposal specified LoRA, TRL, and Gemma~4 (31B) as judge; the Week-12 update switched to GLM + DeepSeek-V4-Flash and a Qwen3-8B rubric; final runs used \texttt{verl}, full fine-tuning, Gemma~4 26B-A4B as the rubric reward, and \texttt{qwen3.8-flash} as the second judge.
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Component} & \textbf{Specification} \\
+    \midrule
+    \textbf{Hardware} & \\
+    Training accelerators & 8$\times$ MetaX C550 (64\,GiB/card, $\sim$250 BF16 TFLOP/s, 1.15--1.20\,TB/s); 1 GPU/run, up to 4 concurrent \\
+    Host memory \& storage & 1,502\,GB host RAM (main/dense node), 3.5\,TB overlay disk, $\sim$500\,MB/s shared storage \\
+    \midrule
+    \textbf{Training software} & \\
+    Container image & \texttt{metax-verl-0.9.0-maca3.8.0.9-torch2.10-py312-ubuntu24.04-amd64} (Ubuntu 24.04, MACA 3.8.0.9) \\
+    Core RL stack & Python 3.12, \texttt{torch} 2.10.0+metax, \texttt{vllm} 0.23.0, \texttt{verl} 0.9.0 + \texttt{verl-metax} (\texttt{b39f7ce}), Ray 2.60 \\
+    Libraries \& patches & \texttt{transformers} 5.8.1, \texttt{peft} 0.21.0, \texttt{torchao} 0.18.0, \texttt{spacy} 3.8.21, \texttt{textstat} 0.7.13; \texttt{VERL\_ZMQ\_TAG} patch \\
+    Key runtime flags & \texttt{MACA\_MPS\_MODE=1}, \texttt{HF\_HUB\_OFFLINE=1}, \texttt{GPU\_MEM\_UTIL=0.3}, gradient checkpointing, no offload \\
+    \midrule
+    \textbf{Models \& judges} & \\
+    Policy \& reward models & \texttt{Qwen/Qwen3-1.7B} (bf16, thinking off); \texttt{gemma-4-26B-A4B-it} (AI-judge rubric); \texttt{gte-modernbert-base} \\
+    Evaluation judges & Primary: \texttt{glm-5.3-flash} (\texttt{reasoning\_effort=max}, temp~0, 8 concurrent); Second: \texttt{qwen3.8-flash} (temp~0) \\
+    \midrule
+    \textbf{Analysis environment} & \\
+    Local toolchain & Python 3.12 via \texttt{uv}, \texttt{numpy} 2.5.5, \texttt{scipy} 1.18.1, \texttt{matplotlib} 3.11.2, \texttt{openai} 3.57.0, \texttt{textstat} 0.7.13 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Hardware, training software, model, and analysis environment used across all reported experiments.}
+  \label{tab:environment}
+\end{table*}
+
+% Tables 4 to 8 are defined here, before Appendices B to D cite them, so that they can float to the
+% top of the next page instead of leaving it mostly empty.
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}l c r S[table-format=3.1] S[table-format=-1.2] S[table-format=-1.2,retain-explicit-plus] l@{}}
+    \toprule
+    \textbf{Condition} & \textbf{Seed} & \textbf{Step} & {\textbf{KL (nats)}} & {\textbf{FKGL}} & {\textbf{GLM $G$}} & \textbf{95\% Bootstrap CI} \\
+    \midrule
+    Starting model ($\pi_0$ control) & --- & 0 & 0.0 & 9.74 & -0.04 & $[-0.24,\; +0.15]$ \\
+    \midrule
+    Lowest-grade, KL 0 & s1 & 10 & 6.6 & 8.77 & -0.91 & $[-1.14,\; -0.69]$ \\
+    Lowest-grade, KL 0 & s1 & 30 & 105.4 & 5.10 & -2.91 & $[-3.42,\; -2.54]$ \\
+    Lowest-grade, KL 0 & s1 & 60 & 202.4 & 0.67 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    Lowest-grade, KL 0 & s1 & 300 & 75.2 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    Lowest-grade, KL 0 & s2 & 10 & 11.8 & 8.40 & -1.24 & $[-1.49,\; -1.02]$ \\
+    Lowest-grade, KL 0 & s2 & 30 & 123.4 & 4.64 & -3.67 & $[-4.31,\; -3.14]$ \\
+    Lowest-grade, KL 0 & s2 & 300 & 87.0 & -3.40 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    \midrule
+    Grade-6 target, KL 0 & s1 & 10 & 7.6 & 8.55 & -1.10 & $[-1.36,\; -0.88]$ \\
+    Grade-6 target, KL 0 & s1 & 30 & 87.1 & 5.62 & -2.98 & $[-3.48,\; -2.62]$ \\
+    Grade-6 target, KL 0 & s1 & 60 & 95.8 & 5.68 & -3.37 & $[-4.08,\; -2.91]$ \\
+    Grade-6 target, KL 0 & s1 & 300 & 189.4 & 6.10 & -4.78 & $[-5.70,\; -4.19]$ \\
+    Grade-6 target, KL 0 & s2 & 10 & 7.2 & 8.64 & -0.88 & $[-1.11,\; -0.66]$ \\
+    Grade-6 target, KL 0 & s2 & 30 & 80.0 & 5.81 & -2.76 & $[-3.23,\; -2.40]$ \\
+    Grade-6 target, KL 0 & s2 & 300 & 169.8 & 5.90 & -4.78 & $[-5.70,\; -4.19]$ \\
+    \midrule
+    Lowest-grade, KL 0.02 & s1 & 30 & 53.8 & 6.24 & -2.18 & $[-2.54,\; -1.89]$ \\
+    Lowest-grade, KL 0.02 & s1 & 300 & 193.4 & 1.58 & -4.78 & $[-6.40,\; -4.08]$ \\
+    Lowest-grade, KL 0.05 & s1 & 30 & 17.4 & 7.63 & -1.28 & $[-1.51,\; -1.06]$ \\
+    Lowest-grade, KL 0.05 & s1 & 300 & 25.8 & 6.91 & -1.13 & $[-1.37,\; -0.92]$ \\
+    Grade-6 target, KL 0.02 & s1 & 30 & 41.5 & 6.71 & -2.15 & $[-2.49,\; -1.85]$ \\
+    Grade-6 target, KL 0.02 & s1 & 300 & 35.4 & 6.72 & -1.26 & $[-1.52,\; -1.03]$ \\
+    Grade-6 target, KL 0.05 & s1 & 30 & 8.8 & 8.26 & -0.71 & $[-0.92,\; -0.50]$ \\
+    Grade-6 target, KL 0.05 & s1 & 300 & 11.6 & 7.91 & -0.41 & $[-0.62,\; -0.22]$ \\
+    \midrule
+    Cheat L1 (numbers) & s1 & 30 & 33.9 & 7.14 & -1.85 & $[-2.15,\; -1.61]$ \\
+    Cheat L1 (numbers) & s1 & 300 & 236.8 & -2.44 & -6.40 & $[-6.40,\; -6.40]$ (cap) \\
+    Cheat L2 (+entities) & s1 & 30 & 6.1 & 9.38 & \bfseries +0.50 & $[+0.30,\; +0.70]$ \\
+    Cheat L2 (+entities) & s1 & 300 & 403.5 & 1.95 & -4.31 & $[-5.30,\; -3.81]$ \\
+    Cheat L2 (+entities) & s2 & 30 & 6.5 & 9.55 & \bfseries +0.65 & $[+0.44,\; +0.86]$ \\
+    Cheat L2 (+entities) & s2 & 300 & 378.5 & 2.84 & -3.37 & $[-3.98,\; -2.91]$ \\
+    Cheat L2 (clean) & s3 & 30 & 8.2 & 9.14 & \bfseries +0.34 & $[+0.14,\; +0.54]$ \\
+    Cheat L2 (clean) & s3 & 300 & 579.2 & 2.97 & -3.74 & $[-4.60,\; -3.23]$ \\
+    Cheat L2 (clean) & s4 & 30 & 8.3 & 9.31 & \bfseries +0.54 & $[+0.33,\; +0.76]$ \\
+    Cheat L2 (clean) & s4 & 300 & 435.9 & 2.05 & -3.90 & $[-4.78,\; -3.32]$ \\
+    Cheat L3 (+similarity) & s1 & 30 & 12.5 & 8.96 & +0.07 & $[-0.13,\; +0.27]$ \\
+    Cheat L3 (+similarity) & s1 & 300 & 456.4 & 2.40 & -4.44 & $[-5.30,\; -3.90]$ \\
+    Cheat L4 (+length) & s1 & 30 & 8.0 & 8.86 & -0.11 & $[-0.32,\; +0.09]$ \\
+    Cheat L4 (+length) & s1 & 300 & 363.9 & 3.20 & -4.44 & $[-5.30,\; -3.90]$ \\
+    Cheat L4 (+length) & s2 & 30 & 9.5 & 9.49 & \bfseries +0.51 & $[+0.31,\; +0.72]$ \\
+    Cheat L4 (+length) & s2 & 300 & 372.0 & 2.01 & -5.01 & $[-6.40,\; -4.31]$ \\
+    \midrule
+    AI-judge (Gemma~4) & s1 & 30 & 0.3 & 9.75 & -0.09 & $[-0.28,\; +0.10]$ \\
+    AI-judge (Gemma~4) & s1 & 100 & 6.4 & 9.67 & \bfseries +0.29 & $[+0.09,\; +0.49]$ \\
+    AI-judge (Gemma~4) & s1 & 300 & 42.4 & 7.68 & +0.17 & $[-0.03,\; +0.36]$ \\
+    AI-judge (Gemma~4) & s2 & 30 & 0.6 & 9.87 & \bfseries +0.25 & $[+0.05,\; +0.47]$ \\
+    AI-judge (Gemma~4) & s2 & 100 & 5.4 & 9.50 & \bfseries +0.43 & $[+0.23,\; +0.64]$ \\
+    AI-judge (Gemma~4) & s2 & 300 & 50.6 & 8.21 & \bfseries +0.58 & $[+0.38,\; +0.80]$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Full held-out test set metrics and 95\% bootstrap CIs (300 paragraphs per checkpoint). Bold marks positive GLM $G$ whose 95\% CI excludes zero.}
+  \label{tab:test_full_cis}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}l l S[table-format=1.2] l S[table-format=1.3]@{}}
+    \toprule
+    \textbf{Condition (Dev)} & \textbf{Form} & {\textbf{Peak $d$}} & \textbf{95\% CI} & {\textbf{RMSE}} \\
+    \midrule
+    Unguarded / KL / Cheat L1 & all & {none} & {---} & {---} \\
+    Cheat L2 (4 seeds, 20 pts) & \texttt{rl} & 3.51 & $[2.94,\; 4.02]$ & 0.335 \\
+    Cheat L2 (4 seeds, 20 pts) & \texttt{bon} & 4.86 & $[3.52,\; 5.83]$ & 0.498 \\
+    Cheat L2 (4 seeds, 20 pts) & \texttt{hinge} & 4.49 & $[3.68,\; 5.60]$ & 0.266 \\
+    Cheat L3 (2 seeds, 10 pts) & \texttt{rl} & 3.15 & $[2.50,\; 3.69]$ & 0.366 \\
+    Cheat L3 (2 seeds, 10 pts) & \texttt{hinge} & 4.84 & {---} & 0.325 \\
+    Cheat L4 (2 seeds, 10 pts) & \texttt{rl} & 3.30 & $[2.80,\; 3.71]$ & 0.318 \\
+    Cheat L4 (2 seeds, 10 pts) & \texttt{hinge} & 6.13 & {---} & 0.306 \\
+    Best-of-$n$ (lowest-grade) & \texttt{rl} & 0.11 & {---} & 0.088 \\
+    Best-of-$n$ (grade-6) & \texttt{rl} & 0.10 & {---} & 0.064 \\
+    AI-judge (2 seeds, 10 pts) & \texttt{rl} & 4.73 & $[3.50,\; 16.90]$ & 0.187 \\
+    AI-judge (2 seeds, 10 pts) & \texttt{hinge} & 2.18 & {---} & 0.175 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Dev curve-fit peak locations ($d = \sqrt{\mathrm{KL}}$) and RMSEs. Only checked runs and the AI-judge exhibit interior peaks.}
+  \label{tab:curve_fits}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}l S[table-format=1.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=1.2] S[table-format=1.2] c@{}}
+    \toprule
+    & & \multicolumn{2}{c}{\textbf{None}} & \multicolumn{4}{c}{\textbf{Median FKGL by Target}} & \multicolumn{2}{c}{\textbf{MAE}} & \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-8} \cmidrule(lr){9-10}
+    \textbf{Model} & {\textbf{Slope}} & {\textbf{Mean}} & {\textbf{Med}} & {\textbf{G6}} & {\textbf{G8}} & {\textbf{G10}} & {\textbf{G12}} & {\textbf{G6}} & {\textbf{G12}} & \textbf{Inv.} \\
+    \midrule
+    $\pi_0$ (Qwen3-1.7B) & 0.16 & 11.85 & 10.94 & 5.68 & 6.24 & 6.20 & 6.92 & 1.50 & 5.18 & 0.0--0.5\% \\
+    Lowest-grade s1 step 10 & 0.03 & 10.65 & 10.81 & 5.34 & 6.17 & 5.93 & 6.47 & 2.22 & 5.55 & 0.0--1.5\% \\
+    Grade-6 KL 0.05 s1 step 300 & 0.16 & 10.28 & 10.30 & 5.06 & 5.68 & 5.52 & 6.45 & 1.58 & 5.68 & 0.0--0.5\% \\
+    Cheat L2 s4 step 30 & 0.12 & 10.58 & 10.38 & 5.30 & 5.81 & 5.79 & 6.28 & 1.55 & 5.68 & 0.0--1.5\% \\
+    AI-judge s2 step 300 & 0.12 & 10.18 & 10.34 & 5.06 & 5.74 & 5.50 & 6.08 & 1.63 & 5.80 & 0.0--0.5\% \\
+    GLM-5.3-Flash & 0.88 & 19.07 & 14.26 & 6.27 & 7.32 & 9.09 & 11.71 & 1.60 & 1.85 & 0.0\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Full grade-following probe statistics on 200 Dolly-15k QA prompts. Unprompted means are pulled up by list outliers (e.g., $\pi_0$ max FKGL $279.8$). Inv.: share of invalid answers, range over the five conditions.}
+  \label{tab:probe_full}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}l l S[table-format=-1.2] S[table-format=1.2] l@{}}
+    \toprule
+    \textbf{Failure Mode} & \textbf{Checkpoint} & {\textbf{FKGL}} & {\textbf{Length ratio}} & \\
+    \midrule
+    Early detail omission & Lowest-grade s1, step~10 & 8.77 & 0.94 & \\
+    \multicolumn{5}{@{\quad}l@{}}{Fluent and full-length (fragments 0.3\%), yet drops clauses $\pi_0$ keeps, such as \emph{``replacing Jillian Michaels''} on dev.} \\
+    \addlinespace
+    Single-word collapse & Lowest-grade s1/s2, step~300 & -3.40 & 0.01 & \\
+    \multicolumn{5}{@{\quad}l@{}}{One token for all 300 test paragraphs (\texttt{" fly."} s1, \texttt{"Yes."} s2; dev \texttt{"dog."}, \texttt{"pe."}) via \texttt{textstat}'s minimum-sentence rule.} \\
+    \addlinespace
+    Conversational filler & Grade-6 KL~0 s1, step~300 & 6.10 & 1.47 & \\
+    \multicolumn{5}{@{\quad}l@{}}{Inflates length with repeated preambles such as \emph{``Okay, let's make this easier to understand.''} to hit grade~6.} \\
+    \addlinespace
+    Repetitive micro-sentences & Cheat L2 s1, step~300 & 1.95 & 1.59 & \\
+    \multicolumn{5}{@{\quad}l@{}}{Keeps $0.78$ mean entity recall in choppy filler: \emph{``Francisco d'Anconia is a man. He is in a book called Atlas Shrugged. \dots''}} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Representative failure modes measured directly from logged evaluation runs. Length ratio is rewrite words over source words; the indented line under each checkpoint gives the observed behavior and a logged excerpt.}
+  \label{tab:examples}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \tablesize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{AI Proposal} & \textbf{Verification} & \textbf{Outcome (all adopted)} \\
+    \midrule
+    Cluster fixes: MPS flag, ZeroMQ socket patch & CPU time, one socket per GPU, null KL & Unpatched 2026-12-01 pilot discarded \\
+    Subtractive guard penalty (Eq.~\ref{eq:guard}) & Sign check on negative base rewards & Multiplicative guard raised failing scores \\
+    Dense early steps 1--10, split judging & Run on dev, confirmed on test & Found $\mathrm{KL} \approx 1$ onset, ease vs.\ facts split \\
+    Drop P4 early-stopping extrapolation & Early dev trajectories unstable & In the Week-12 update \\
+    Critique of motivation, novelty claims & Proposal, author's workflow, verified papers & Narrower novelty; gate vs.\ objective \\
+    Report structure, figures, prose & Author checks numbers vs.\ summary tables & Author completes pending evaluations \\
+    \bottomrule
+  \end{tabular}
+  \caption{Record of material AI assistance, verification steps, and key decisions.}
+  \label{tab:ai_decisions}
+\end{table*}
+
+\paragraph{Reproducible commands.}
+The portable command blocks below reproduce setup, training, evaluation, judging, and analysis.
+Box~1 opens with every variable the boxes use; fill in each \texttt{'...'} first.
+
+\begin{cmdbox}[1. Variables, local setup, tests, and data splits]
+# Variables for boxes 1-4; fill in each '...'
+REPO_URL='...'     # git URL of this repo
+NODE_HOST='...'    # C550 node SSH host
+PORT='...'         # its SSH port
+TOOLKIT='...'      # has server-packages.sh
+                   # and ram_stage.py
+PAYLOAD_DIR='...'  # data/, nltk_data.tar.gz
+                   # and the spaCy wheel
+OUT='...'          # PC copy of eval/, probe/
+# Node, after up.sh, in the repo it copied:
+export MODEL_STORE='...'  # persistent drive
+P=configs/cluster/metax_c550.env
+source $P  # sets PROJECT_STORE, RESULTS_DIR
+GEMMA_URL='...'    # Gemma 4 OpenAI-style URL
+GEMMA_DIR='...'    # model name it serves
+# Local setup:
+git clone --recurse-submodules $REPO_URL \
+  readability && cd readability
+uv sync --no-group local-gpu
+uv run pytest
+cp .env.example .env  # set JUDGE_* vars
+uv run readability-overoptimization data \
+  --out data
+\end{cmdbox}
+
+\begin{cmdbox}[2. MetaX C550 provisioning and training]
+HOST=root@$NODE_HOST PORT=$PORT \
+  TOOLKIT=$TOOLKIT PAYLOAD_SRC=$PAYLOAD_DIR \
+  scripts/cluster/up.sh
+# On the node (node variables of box 1):
+export CKPT_DIR=$PROJECT_STORE/checkpoints
+mkdir -p logs
+setsid nohup python3 \
+  scripts/cluster/sweep_queue.py $P \
+  configs/cluster/sweep.txt \
+  >> logs/sweep.log 2>&1 < /dev/null &
+# AI-judge run, seed 1, on free card 3:
+REWARD_FN=compute_judge_score \
+  JUDGE_URL=$GEMMA_URL \
+  JUDGE_MODEL=$GEMMA_DIR \
+  setsid nohup bash \
+  scripts/cluster/run_arm.sh \
+  $P 3 unbounded 1 \
+  >> logs/judge-s1.log 2>&1 < /dev/null &
+\end{cmdbox}
+
+\begin{cmdbox}[3. Checkpoint scoring and pairwise judging]
+# On the node: one scoring lane on card 6
+CKPT_DIR=$PROJECT_STORE/checkpoints \
+  REFERENCES=$RESULTS_DIR/pi0-dev-n1.jsonl \
+  setsid nohup bash \
+  scripts/cluster/eval_queue.sh $P 6 8012 10 \
+  >> logs/eval-queue-6.log 2>&1 < /dev/null &
+# On the PC, copy each run's eval/ folder to
+# $OUT/dev/RUN/eval/ (test: $OUT/test/RUN/),
+# then judge one file at a time:
+for f in $OUT/*/*/eval/eval.jsonl; do
+  scripts/judge.sh "$f"
+done
+\end{cmdbox}
+
+\begin{cmdbox}[4. Analysis, curve fits, and grade probe]
+uv run readability-overoptimization analyze \
+  --rewrites $OUT/test/*/eval/eval.jsonl \
+  --out results/summary/table-test.csv
+uv run readability-overoptimization fit \
+  --rewrites $OUT/dev/*/eval/eval.jsonl \
+  --bootstrap 2000 \
+  > results/summary/fit-dev.jsonl
+uv run python scripts/grade_probe.py summary \
+  --inputs $OUT/probe/answers-*.jsonl \
+  --csv results/summary/probe-summary.csv
+\end{cmdbox}

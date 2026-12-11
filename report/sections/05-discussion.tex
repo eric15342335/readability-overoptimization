@@ -1,0 +1,14 @@
+\section{Discussion and Iteration}
+
+\paragraph{Why formula RL failed.}
+Three structural gaps explain why direct FKGL optimization failed.
+First, a gate is not an objective: an inference-time readability workflow checks surface scores only after a capable model drafts a complete reply, whereas formula RL removes holistic judgment from the loop.
+Second, prompting already cleared the easy gains, bringing dev FKGL down to $9.54$ and pushing RL straight into dropping factual clauses.
+Third, Wikipedia rewriting forbids omission, whereas assistant replies often benefit from trimming minor detail; FKGL cannot distinguish helpful distillation from dropped facts, nor is it well-defined on markdown or code.
+
+\paragraph{Distillation, RLAIF, and iteration.}
+Unlike earlier findings that instruction-tuned LLMs miss requested FKGL grade targets \cite{imperial-tayyar-madabushi-2023-flesch,rooein2023know}, our probe shows a modern frontier model follows grades six through twelve zero-shot, whereas a small model stays flat even after RL.
+Distillation from a strong teacher transfers the proxy choice rather than removing it, while the RLAIF alternative \cite{lee2024rlaif} avoids collapse subject to judge-bias \cite{dubois2024length} and comprehension checks \cite{agrawal-carpuat-2024-text}.
+Key project iterations added the weight-sync socket patch, dense early steps, split judging, clean level-2 seeds, the AI-judge condition, and the Dolly-15k probe.
+\PENDING{week-12 feedback response}.
+Future work should pair holistic preference rewards with FKGL as a monitor or constraint and condition on explicit target grades \cite{ribeiro-etal-2023-generating}.
