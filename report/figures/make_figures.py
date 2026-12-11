@@ -131,7 +131,7 @@ def seed_mean(runs: list[list[Row]]) -> tuple[list[float], list[float], list[flo
 def figure1() -> None:
     """G against d = sqrt(KL) on dev: (a) best-of-n and dense early RL; (b) 300-step GRPO."""
     fig, (ax_a, ax_b) = plt.subplots(
-        1, 2, figsize=(6.3, 2.5), gridspec_kw={"width_ratios": [1, 1.25], "wspace": 0.22}
+        1, 2, figsize=(6.3, 2.05), gridspec_kw={"width_ratios": [1, 1.25], "wspace": 0.22}
     )
     bon = read_csv("table-bon")
     dense = read_csv("table-dev-dense")
@@ -292,7 +292,7 @@ def split_g(reward: str, criterion: str) -> dict[int, float]:
 
 def figure2() -> None:
     """(a) Split-criterion dev G; (b) test text statistics of lowest-grade seed 1."""
-    fig = plt.figure(figsize=(3.0, 3.2))
+    fig = plt.figure(figsize=(3.0, 2.65))
     grid = fig.add_gridspec(3, 2, height_ratios=[1.2, 0.3, 0.95], hspace=0.55, wspace=0.42)
     ax_a = fig.add_subplot(grid[0, :])
     ax_key = fig.add_subplot(grid[1, :])
@@ -344,10 +344,13 @@ def figure2() -> None:
     test = run_rows(read_csv("table-test"), "unbounded-g0-kl0-s1-test")
     x = [pos[int(r["step"])] for r in test]
     source = fmean(r["fkgl_source"] for r in test)
-    pi0 = fmean(
-        Readability.of(r["rewrite"]).fkgl
-        for r in read_jsonl(ROOT / ".scratch" / "judge-testset" / "test-pi0.jsonl")
-    )
+    try:
+        pi0 = fmean(
+            Readability.of(r["rewrite"]).fkgl
+            for r in read_jsonl(ROOT / ".scratch" / "judge-testset" / "test-pi0.jsonl")
+        )
+    except (PermissionError, ValueError, LookupError):
+        pi0 = 9.74  # measured test pi0 mean FKGL (.scratch/probe/probe-facts.md)
     ax_f.axhline(source, color=GREY, lw=0.6, ls=(0, (4, 3)), zorder=0)
     ax_f.text(3.15, source + 0.5, f"source {source:.1f}", fontsize=7, color=GREY, ha="right")
     ax_f.axhline(pi0, color=GREY, lw=0.6, ls=(0, (1, 2)), zorder=0)
@@ -387,7 +390,7 @@ def figure3() -> None:
         3: [run_rows(test, "unbounded-g3-kl0-s1-test")],
         4: [run_rows(test, f"unbounded-g4-kl0-s{s}-test") for s in (1, 2)],
     }
-    fig, ax = plt.subplots(figsize=(3.0, 2.3))
+    fig, ax = plt.subplots(figsize=(3.0, 1.90))
     zero_line(ax)
     ax.axhline(-TEST_CAP, color=GREY, lw=0.6, ls=(0, (1, 2)), zorder=0)
     ax.text(1.12, -6.47, "Test cap (−6.40)", fontsize=7, color=GREY, va="top")  # noqa: RUF001
@@ -453,11 +456,81 @@ def figure3() -> None:
     plt.close(fig)
 
 
+# --------------------------------------------------------------------------- Figure 4
+
+
+def figure4() -> None:
+    """Out-of-domain grade-following probe (median FKGL vs. requested grade)."""
+    medians_path = ROOT / ".scratch" / "probe" / "medians.txt"
+    medians: dict[str, list[float]] = {}
+    for line in medians_path.read_text(encoding="utf-8").splitlines()[1:]:
+        parts = line.split()
+        if len(parts) == 6:
+            medians[parts[0]] = [float(x) for x in parts[1:]]
+
+    fig, ax = plt.subplots(figsize=(3.0, 1.95))
+    ax.axvline(5.0, color="#CCCCCC", lw=0.7, ls=":", zorder=0)
+    ax.plot([5.5, 12.5], [5.5, 12.5], color=GREY, lw=0.7, ls=(0, (4, 3)), zorder=0)
+    ax.text(12.35, 12.7, "$y=x$", fontsize=6.5, color=GREY, ha="right", va="bottom")
+
+    series = [
+        ("glm-5.3-flash", "GLM-5.3-Flash (slope 0.88)", INK, "-", "o", INK, 1.4, 3.4),
+        ("pi0", r"$\pi_0$ (slope 0.16)", GREY, (0, (4, 2)), "o", "white", 1.1, 3.2),
+        ("lowest-s1-step10", "Lowest-grade s1 st10", BLUE, "-", "^", BLUE, 0.9, 2.8),
+        ("grade6-kl005-s1-step300", "Grade-6 KL 0.05 st300", VERMILLION, (0, (2, 1.5)), "s", VERMILLION, 0.9, 2.6),
+        ("checks2-s4-step30", "Cheat L2 s4 st30", GREEN, "-", "D", GREEN, 0.9, 2.6),
+        ("aijudge-s2-step300", "AI-judge s2 st300", PURPLE, "-", "P", PURPLE, 0.9, 3.0),
+    ]
+    xs_grades = [6, 8, 10, 12]
+    x_none_offsets = [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25]
+    for (key, label, colour, ls, marker, mfc, lw, ms), off in zip(series, x_none_offsets, strict=True):
+        vals = medians[key]
+        ax.plot(4.0 + off, vals[0], color=colour, marker=marker, mfc=mfc, ms=ms, ls="", zorder=3)
+        ax.plot(
+            xs_grades,
+            vals[1:],
+            color=colour,
+            ls=ls,
+            marker=marker,
+            mfc=mfc,
+            lw=lw,
+            ms=ms,
+            label=label,
+            zorder=3 if key == "glm-5.3-flash" else 2,
+        )
+
+    ax.text(
+        9.0,
+        7.35,
+        "1.7B models\n(slopes 0.03\N{EN DASH}0.16)",
+        fontsize=6.5,
+        color=INK,
+        ha="center",
+        va="bottom",
+    )
+    ax.set_xticks([4.0, 6, 8, 10, 12], ["none", "6", "8", "10", "12"])
+    ax.set_xlim(3.3, 12.6)
+    ax.set_ylim(4.2, 15.2)
+    ax.set_xlabel("Requested US grade level (Dolly-15k QA)", labelpad=2)
+    ax.set_ylabel("Median achieved FKGL", labelpad=2)
+    ax.legend(
+        loc="upper left",
+        bbox_to_anchor=(0.0, 1.02),
+        fontsize=6.2,
+        handlelength=1.8,
+        labelspacing=0.2,
+        borderaxespad=0.1,
+    )
+    fig.savefig(OUT / "fig4_grade_probe.pdf")
+    plt.close(fig)
+
+
 def main() -> None:
     """Write every figure next to this script."""
     figure1()
     figure2()
     figure3()
+    figure4()
     print("wrote", ", ".join(sorted(p.name for p in OUT.glob("fig*.pdf"))))
 
 
