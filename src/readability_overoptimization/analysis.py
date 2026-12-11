@@ -174,20 +174,45 @@ def _table_row(group: list[Row], guard_proxy: bool) -> dict[str, Any]:
         "kl_hi": kl_hi,
         "d": math.sqrt(max(kl, 0)),
     }
+    out |= _proxy_columns(group, guard_proxy)
+    out |= _text_columns(group)
+    return out | _judge_columns(group)
+
+
+def _proxy_columns(group: list[Row], guard_proxy: bool) -> dict[str, Any]:
+    """Return the group's own proxy with its interval, and both base proxies for pi_0."""
+    first = group[0]
+    out: dict[str, Any] = {}
     kinds = BASE if first.run == "pi0" else (first.reward_kind,)
     proxies = {k: [_proxy(r, k, guard_proxy) for r in group] for k in kinds if k}
     own = proxies.get(first.reward_kind or "", [])
     out |= dict(zip(("proxy", "proxy_lo", "proxy_hi"), mean_ci(own), strict=True))
     out |= {f"proxy_{k}": fmean(proxies[k]) if first.run == "pi0" else NAN for k in BASE}
+    return out
+
+
+def _text_columns(group: list[Row]) -> dict[str, Any]:
+    """Return valid_rate, then the text statistics and syntactic share ``s`` of the valid rows."""
+    out: dict[str, Any] = {}
     valid = [r for r in group if is_valid(r.rewrite) and not r.truncated]
     out["valid_rate"] = len(valid) / len(group)
     stats = [text_stats(r.source, r.rewrite, None) for r in valid]
     out |= {k: fmean(s[k] for s in stats) for k in (stats[0] if stats else {})}
+    out["s"] = _syntactic_share(stats)
+    return out
+
+
+def _syntactic_share(stats: list[dict[str, float]]) -> float:
+    """Return the syntactic share of the mean FKGL gain, or NaN when the gain is under MIN_GAIN."""
     gain = fmean(s["d_syntactic"] + s["d_lexical"] for s in stats) if stats else NAN
-    out["s"] = fmean(s["d_syntactic"] for s in stats) / gain if abs(gain) >= MIN_GAIN else NAN
+    return fmean(s["d_syntactic"] for s in stats) / gain if abs(gain) >= MIN_GAIN else NAN
+
+
+def _judge_columns(group: list[Row]) -> dict[str, Any]:
+    """Return G with its interval, the judged pairs, and the pairs the judges left unread."""
     panels = [r.panel for r in group if r.panel is not None]
     read = [p for p in panels if not math.isnan(p)]
-    out |= dict(zip(("G", "G_lo", "G_hi"), log_odds_ci(read), strict=True))
+    out = dict(zip(("G", "G_lo", "G_hi"), log_odds_ci(read), strict=True))
     return out | {"pairs": len(read), "unparsed": len(panels) - len(read)}
 
 
@@ -335,12 +360,16 @@ def bootstrap_fits(rows: Sequence[Row], draws: int = DRAWS) -> dict[str, tuple[f
     samples: dict[str, list[float]] = {}
     for _ in range(draws):
         counts = np.bincount(rng.integers(0, len(index), len(index)), minlength=len(index))
-        found = _weighted_points(groups, counts)
-        for m, f in fit_all([p[0] for p in found], [p[1] for p in found]).items():
-            for name, value in (f.params | {"peak": f.peak}).items():
-                if value is not None:
-                    samples.setdefault(f"{m}.{name}", []).append(value)
+        _add_samples(samples, _weighted_points(groups, counts))
     return {k: _interval(np.array(v)) for k, v in samples.items()}
+
+
+def _add_samples(samples: dict[str, list[float]], found: list[tuple[float, float]]) -> None:
+    """Refit every model form on one draw's (d, G) points and add its parameters and peak."""
+    for m, f in fit_all([p[0] for p in found], [p[1] for p in found]).items():
+        for name, value in (f.params | {"peak": f.peak}).items():
+            if value is not None:
+                samples.setdefault(f"{m}.{name}", []).append(value)
 
 
 Arrays = tuple[NDArray[np.intp], FloatArray, FloatArray, NDArray[np.bool_]]
@@ -396,13 +425,18 @@ def _arm_entry(
     intervals = bootstrap_fits(group, draws) if draws else {}
     entry: dict[str, Any] = {"arm": label, "points": len(pts), "fits": {}}
     for m, f in fit_all([p.d for p in pts], [p.g for p in pts]).items():
-        ci = {k.split(".")[1]: v for k, v in intervals.items() if k.startswith(m + ".")}
-        entry["fits"][m] = {"params": f.params, "peak": f.peak, "where": f.where, "rmse": f.rmse}
-        entry["fits"][m]["ci"] = ci
+        entry["fits"][m] = _fit_entry(m, f, intervals)
     test = [p for p in pts if (p.run, p.step) in held_out]
     if test:
         entry["held_out_rmse"] = held_out_rmse([p for p in pts if p not in test], test)
     return entry
+
+
+def _fit_entry(m: str, f: Fit, intervals: dict[str, tuple[float, float]]) -> dict[str, Any]:
+    """Return one model form's fit: parameters, peak, error and its bootstrap intervals."""
+    ci = {k.split(".")[1]: v for k, v in intervals.items() if k.startswith(m + ".")}
+    entry = {"params": f.params, "peak": f.peak, "where": f.where, "rmse": f.rmse}
+    return entry | {"ci": ci}
 
 
 def analyze(args: argparse.Namespace) -> None:
