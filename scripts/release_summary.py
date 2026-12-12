@@ -104,18 +104,20 @@ def split_criterion() -> list[Row]:
 
 
 def judge_pairs() -> tuple[list[Row], dict[str, Any]]:
-    """Rows judged by both GLM and qwen, with both scores, and the coverage of the qwen run.
+    """Test rows judged by both GLM and qwen, with both scores, and the coverage of the qwen run.
 
     A qwen file still being written may end in a torn line, which is dropped.
     """
     pairs: list[Row] = []
     seen: dict[str, Any] = {"files": [], "qwen_rows": 0, "glm_rows": 0}
-    for path in sorted(SCRATCH.glob(f"judge-*/**/*{QWEN}")):
+    for path in sorted(TESTSET.glob(f"*{QWEN}")):
         qwen = _rows_before_torn_tail(path)[0]
         if not qwen:
             continue
         name = path.relative_to(SCRATCH).as_posix().removesuffix(QWEN)
         glm_path = path.with_name(path.name.replace(QWEN, ".verdicts.jsonl"))
+        if not glm_path.exists():  # the GLM teacher's rewrites: qwen only, to avoid self-judging
+            continue
         glm = {(v["kind"], v["n"], v["source"]): v for v in _jsonl(glm_path)}
         seen["files"].append(name)
         seen["qwen_rows"] += len(qwen)
@@ -169,10 +171,10 @@ def kappas(a: list[float], b: list[float]) -> tuple[float, float, float]:
 
 
 def coverage(seen: dict[str, Any], dropped: int) -> str:
-    """One sentence on how much of the GLM-judged data the (paused) qwen run covers."""
+    """One sentence on how much of the GLM-judged data the qwen run covers."""
     folders = ", ".join(sorted({f.split("/")[0] for f in seen["files"]}))
     return (
-        f"partial qwen run as of {date.today().isoformat()}: {seen['qwen_rows']} qwen rows of "
+        f"qwen run as of {date.today().isoformat()}: {seen['qwen_rows']} qwen rows of "
         f"{seen['glm_rows']} GLM rows in the {len(seen['files'])} files reached "
         f"({folders}); "
         f"{dropped} matched rows dropped as unreadable by either judge"

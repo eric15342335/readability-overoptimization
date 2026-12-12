@@ -13,8 +13,8 @@ draws the figures from these files.
 - `fit-aijudge.jsonl`: curve fits for the LLM-judge runs; made by `readability-overoptimization fit`, copied by `release_summary.py`.
 - `guard_audit.csv`: the guardrail audit: all four guardrails scored on every rewrite of guardrail levels 1 to 4, with G for rewrites that pass or fail the similarity and length guardrails, per run, split and step; made by `scripts/guard_audit.py`.
 - `split-criterion.csv`: dev G per step under per-criterion judging (simplicity only, faithfulness only) (seed 1, KL 0, 100 pairs), with win, split and loss counts; made by `release_summary.py`.
-- `judge-agreement.csv`: per checkpoint (file, kind, n), the pairs both judges read and the win rate and G under GLM-5.3-Flash and under qwen3.8-flash; made by `release_summary.py`.
-- `judge-agreement-summary.csv`: rows, checkpoints, Spearman of per-checkpoint win rates, mean and max difference, raw agreement, Cohen's kappa and linear-weighted kappa (classes win, split, loss), and the coverage of the partial qwen run; made by `release_summary.py`.
+- `judge-agreement.csv`: per test checkpoint (file, kind, n), the pairs both judges read and the win rate and G under GLM-5.3-Flash and under qwen3.8-flash; made by `release_summary.py`.
+- `judge-agreement-summary.csv`: rows, checkpoints, Spearman of per-checkpoint win rates, mean and max difference, raw agreement, Cohen's kappa and linear-weighted kappa (classes win, split, loss), and the coverage of the qwen run; made by `release_summary.py`.
 - `probe-summary.csv`: grade-probe mean FKGL with 95% CI, error against the asked grade, slope, words and invalid rate per model and condition; made by `uv run python scripts/grade_probe.py summary --inputs .scratch/probe/answers/answers-*.jsonl --csv results/summary/probe-summary.csv`.
 - `probe-medians.csv`: grade-probe median FKGL of valid answers per model and condition; made by `release_summary.py`.
 - `teacher-fkgl.csv`: mean FKGL, mean words and invalid count over the 300 test rewrites of GLM-5.3-Flash, the starting-model sample and the fixed reference rewrite; made by `release_summary.py`.
