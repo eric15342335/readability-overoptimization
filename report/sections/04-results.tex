@@ -65,15 +65,15 @@ Their FKGL ends 1.5 to 2.1 grades below the starting model's.
 \label{sec:reliability}
 
 Because every result rests on one judge, we repeat test-set judging with \qwenjudge, from a different vendor than the primary judge (Table~\ref{tab:judge_validation}).
-On the test pairs both have scored so far (from 41 checkpoints), the two judges rank checkpoints almost identically (Spearman's $\rho = 0.992$) and agree on 84.3\% of verdicts.
+On the test pairs both have scored (from all 67 checkpoints), the two judges rank checkpoints almost identically (Spearman's $\rho = 0.990$) and agree on 81.3\% of verdicts.
 
 A judge may prefer text from its own model family, since LLM evaluators favor their own outputs \cite{panickssery2024llm}.
 The second judge shares the starting model's Qwen family, so we use it only as a sensitivity check.
-Its win rates for trained rewrites average 0.6 percentage points lower.
+Its win rates for trained rewrites average 1.1 percentage points lower.
 We are also labeling 150 test pairs blind against the primary judge (Table~\ref{tab:judge_validation}).
 
 As a large-model reference, \glmjudgename's own test rewrites reach mean FKGL 6.23, versus the starting model's 9.74.
-To avoid self-judging, only the second judge scores them: \PENDING{qwen verdict on GLM rewrites}.
+To avoid self-judging, only the second judge scores them: $G = +2.36$.
 
 \subsection{Grade Following Outside Wikipedia}
 \label{sec:probes}
