@@ -86,7 +86,7 @@ Letters = tuple[str | None, str | None]
 PRELIM_NOTE = """\
 Note: with about 50 labels every figure above has a wide interval; read them as warnings only.
 Agreement with the judges is never computed on a partial export: `score` runs only after all 150
-labels are exported, and the retest comes at least 7 days after the last of them. The only redo
+labels are exported, and the retest comes at least 3 days after the last of them. The only redo
 rule is a retest kappa below 0.4, which means relabelling all 150 in a fresh pass."""
 
 # The Label Studio page layout, which export copies to config.xml.
