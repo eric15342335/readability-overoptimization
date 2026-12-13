@@ -120,6 +120,24 @@ numbers in the report draft. These checks were fixed before any label was scored
   pass with new ids and newly shuffled sides, and the report shows both passes. There is no other
   reason to redo labels. Items are never picked for relabelling by their disagreement with a judge.
 
+## Shorter retest gap (changed 2026-12-14, after the 150 labels were scored)
+
+The author asked for a shorter gap so that the report can be submitted early. The retest now comes
+at least 3 days after the last of the 150 labels, so no earlier than 2026-12-17 05:49 China
+Standard Time, instead of at least 7 days. The 150 labels were made from 2026-12-10 to 2026-12-14,
+so a retest at that earliest time leaves 3.0 to 5.3 days between the two answers to a retest pair
+(median 4.0 days). The author had seen the aggregate agreement figures (not single items) before this change.
+
+What this changes in the reading:
+
+- The author remembers more of the first answers after 3 days than after 7, so the retest kappa
+  comes out higher than true consistency. A kappa of 0.4 or more is weaker evidence than planned.
+- A kappa below 0.4 means more than planned, and the redo rule above still applies unchanged.
+- The report states the gap, says it was shortened after the 150 labels were scored, and gives
+  the median time between the two answers.
+- The report must not wait for the retest: its human-label section is written with the 150-label
+  figures, and the retest figures are added when they exist.
+
 ## Not in this plan
 
 The NLI calibration sheet (30 rewrites, dropped and added facts per sentence) is a separate task.
