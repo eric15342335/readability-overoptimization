@@ -17,8 +17,9 @@ against the judge, and a tie rule fixed before the labels are read.
    (drops, changes or adds a fact) under A or B.
 3. Do 150 screens (about 1.5 minutes each, so about 3 hours 45 minutes, which can be split into
    several sittings).
-4. At least 7 days later, do 30 repeated screens in a new order and with the sides swapped
-   (about 45 minutes). These measure how consistent the author is with themself.
+4. At least 3 days later (7 before 2026-12-14; see "Shorter retest gap"), do 30 repeated screens
+   in a new order and with the sides swapped (about 45 minutes). These measure how consistent the
+   author is with themself.
 
 The page never shows which training run, step or model made a rewrite, or what GLM said.
 
@@ -104,7 +105,7 @@ rewrite of the same test paragraph. The pairs come from the judged test files in
 4. The author labels 150 pairs.
 5. Write `label-score`: it joins the labels, the key and the GLM verdicts, and prints the figures
    above.
-6. About 7 days later, the author labels the 30 retest pairs, and `label-score` adds test-retest
+6. At least 3 days later, the author labels the 30 retest pairs, and `label-score` adds test-retest
    kappa.
 
 ## Checks on the labeller (added 2026-12-11, before any result was seen)
