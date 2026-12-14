@@ -1,7 +1,8 @@
 """Build the small summary files in ``results/summary/`` that the report's numbers and figures use.
 
 The inputs are the PC-side outputs under ``.scratch/`` (git-ignored): the analysis tables and fits,
-the cheat-check audit, the judge verdict files, the grade-probe answers and the test rewrites. The
+the cheat-check audit, the human-label agreement figures from ``scripts/human_labels.py score``,
+the judge verdict files, the grade-probe answers and the test rewrites. The
 raw rewrites and verdict files are not released; this script turns them into per-checkpoint or
 per-condition summaries, so it can run only on a machine that holds ``.scratch/``.
 
@@ -57,6 +58,7 @@ COPIES = {
     "fit-aijudge.jsonl": "fit-aijudge.jsonl",
 }
 AUDIT = SCRATCH / "framing" / "guard_audit.csv"
+HUMAN = SCRATCH / "human-labels" / "agreement.csv"
 SPLITS = SCRATCH / "judge-test"
 PROBE = SCRATCH / "probe" / "answers"
 TESTSET = SCRATCH / "judge-testset"
@@ -72,10 +74,11 @@ def score(verdict: Row) -> float:
 
 
 def copy_tables(out: Path) -> None:
-    """Copy the analysis tables, fits and the cheat-check audit unchanged."""
+    """Copy the analysis tables, fits, cheat-check audit and human-label agreement unchanged."""
     for name, source in COPIES.items():
         shutil.copyfile(TABLES / source, out / name)
     shutil.copyfile(AUDIT, out / "guard_audit.csv")
+    shutil.copyfile(HUMAN, out / "human-agreement.csv")
 
 
 def split_criterion() -> list[Row]:
