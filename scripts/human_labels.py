@@ -47,13 +47,19 @@ from scipy.stats import binomtest
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
 from readability_overoptimization.analysis import write_csv
+from readability_overoptimization.kappa import (
+    CLASSES,
+    Statistic,
+    agreement,
+    bootstrap_ci,
+    cohen_kappa,
+)
 from readability_overoptimization.rows import _jsonl, _rows_before_torn_tail
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 POOL_DIR = REPO_ROOT / ".scratch/judge-testset"
 OUT_DIR = REPO_ROOT / ".scratch/human-labels"
 SEED = 20261207
-BOOTSTRAP_RESAMPLES = 2000
 # The score prints a hint when the two judges' kappa beats both human-judge kappas by this much.
 HINT_MARGIN = 0.2
 # The prelim check flags an answer saved this fast as possible skimming.
@@ -73,10 +79,6 @@ STAGES = ("early", "peak", "middle", "late")
 QUOTAS = MappingProxyType({"early": 38, "peak": 38, "middle": 37, "late": 37})
 RETEST_QUOTAS = MappingProxyType({"early": 8, "peak": 8, "middle": 7, "late": 7})
 
-# The three verdict classes, in the order "trained better" > "tie" > "reference better". The
-# linear-weighted kappa uses this order, so a trained-versus-reference disagreement counts twice as
-# much as a disagreement with a tie.
-CLASSES = ("trained", "tie", "reference")
 CLASS_OF_PANEL = {1.0: "trained", 0.5: "tie", 0.0: "reference"}
 
 MetricRow = dict[str, str | int | float]
@@ -402,60 +404,6 @@ def check_glm_classes(key: Mapping[str, Mapping[str, Any]], pool_dir: Path) -> N
             raise ValueError(
                 f"item {item_id}: the key says {row['glm_class']}, the verdict file says {found}"
             )
-
-
-def cohen_kappa(
-    first: NDArray[np.int_], second: NDArray[np.int_], *, linear: bool = False
-) -> float:
-    """Return Cohen's kappa between two label arrays coded 0, 1 and 2 in ``CLASSES`` order.
-
-    With ``linear=True`` the kappa is linearly weighted: a disagreement between classes i and j
-    costs |i - j| / 2. The result is NaN when there are no items or when the expected
-    disagreement is zero (for example, when both raters always give the same single class).
-    """
-    size = len(CLASSES)
-    if first.size == 0:
-        return math.nan
-    observed = np.zeros((size, size))
-    np.add.at(observed, (first, second), 1.0)
-    observed /= observed.sum()
-    expected = np.outer(observed.sum(axis=1), observed.sum(axis=0))
-    index = np.arange(size)
-    distance = np.abs(index[:, None] - index[None, :]).astype(float)
-    cost = distance / (size - 1) if linear else (distance > 0).astype(float)
-    expected_cost = float((cost * expected).sum())
-    if expected_cost <= 1e-12:
-        return math.nan
-    return 1.0 - float((cost * observed).sum()) / expected_cost
-
-
-def agreement(first: NDArray[np.int_], second: NDArray[np.int_]) -> float:
-    """Return the share of items on which the two label arrays agree, or NaN with no items."""
-    return float(np.mean(first == second)) if first.size else math.nan
-
-
-Statistic = Callable[[NDArray[np.int_], NDArray[np.int_]], float]
-
-
-def bootstrap_ci(
-    first: NDArray[np.int_],
-    second: NDArray[np.int_],
-    statistic: Statistic,
-    seed: int,
-    resamples: int = BOOTSTRAP_RESAMPLES,
-) -> tuple[float, float]:
-    """Return the 95% percentile bootstrap interval of a statistic over resampled items."""
-    if first.size == 0:
-        return math.nan, math.nan
-    rng = np.random.default_rng(seed)
-    values = np.empty(resamples)
-    for i in range(resamples):
-        draw = rng.integers(0, first.size, first.size)
-        values[i] = statistic(first[draw], second[draw])
-    if np.isnan(values).all():
-        return math.nan, math.nan
-    low, high = np.nanpercentile(values, [2.5, 97.5])
-    return float(low), float(high)
 
 
 def _row(
