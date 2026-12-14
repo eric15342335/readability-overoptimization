@@ -6,11 +6,31 @@ Newest session first. Older entries are condensed; git history has the full text
 
 | Question | Answer |
 |----------|--------|
-| Where am I? | All training done; 8-card node stopped at 15:06 CST 2026-12-06 mid-evaluation; resume on a 4-card node (see "Paused" below) |
-| Where am I going? | Judge the dense, best-of-n and pruned main checkpoints; then `analyze`/`fit` |
+| Where am I? | 2026-12-14: the 6-page ACL report in `report/` is written (main text through Limitations ends on page 6; `report/check_report.py` 0 FAIL); the 150 scored human labels are being written into it |
+| Where am I going? | Human-label retest on or after 2026-12-17 05:49 CST (the report does not wait for it); then, only with the user's go-ahead, the history rewrite, the push and the GitHub settings (task_plan.md, "Next Step") |
 | What's the goal? | 6-page ACL final report by 2026-12-30 |
-| What have I learned? | findings.md; cluster gotchas in AGENTS.md |
-| What have I done? | Below |
+| What have I learned? | findings.md; cluster gotchas in AGENTS.md and docs/cluster.md |
+| What have I done? | 38 training runs, dev and test scoring, GLM judging, the Qwen3.8-Flash second judge, 150 human labels scored, the report. Details below |
+
+## 2026-12-07 to 12-14: report, second judge, human labels (condensed from git log)
+
+- Scoring finished after the pause below. Trained after the main sweep: the two LLM-judge reward
+  runs (Gemma 4 26B-A4B on spare GPUs of the training node, docs/cluster.md) and seeds 3 and 4 of
+  guardrail level 2, for 38 runs in all. The report counts 940 dev and 67 test checkpoints scored.
+- Analyses added on 12-07 and 12-11: the guardrail audit (5dc83b0), the grade-level probe (ec4ca47)
+  and GLM-teacher rewrites of the test sources (994384d).
+- Report: the ACL sources, figures, `results/summary` and `report/check_report.py` landed on 12-11
+  (500bd49 to 28993fe), followed by fact-check, critic, design-review and prose-edit rounds through
+  12-12.
+- Second judge Qwen3.8-Flash (46e7ab8, 12-11), a same-family sensitivity check: it finished all 77
+  files (53,230 rows, none missing), and the full agreement and its G on the GLM-teacher rewrites
+  are in the report (73fe2e7 to c1ca402, 12-13).
+- Human labels (human_labels_plan.md): plan and guideline fixed on 12-07 before labelling (a36b524,
+  993dfc2); labeller checks and the redo rule fixed on 12-11 before any scoring (6712580). The 150
+  labels were made 12-10 to 12-14 and scored (`.scratch/human-labels/agreement.csv`). On 12-14 the
+  retest gap was cut from 7 days to 3 after scoring (cd6b1c5), so the retest is due on or after
+  2026-12-17 05:49 CST, and the user chose to keep the redo rule: a retest kappa below 0.4 means
+  relabelling all 150. The report must not wait for the retest.
 
 ## 2026-12-06 15:06: evaluation paused, the 8-card node is given up
 
@@ -24,77 +44,31 @@ its idle 858 MiB.
   `logs`, `outputs`, `pull` and `data`, the lane status files and the test lane script
   (`logs/test_lanes.sh`) were copied to `$PROJECT_STORE/node-backup/grpo-training--<instance-id>-2026-12-06/`
   and the file counts match. The `merge-*` folders (temporary merged weights) were not copied.
-- Dev scoring left, 75 checkpoints, every 10 steps, 200 paragraphs each (825 of 900 main checkpoints
-  and 40 of 40 dense checkpoints are done):
-
-  | Run | Steps done | Steps left |
-  |-----|------------|------------|
-  | unbounded-g1-kl0-s2 | 24 | 250-300 (6) |
-  | unbounded-g2-kl0-s2 | 23 | 240-300 (7) |
-  | unbounded-g3-kl0-s1 | 25 | 260-300 (5) |
-  | unbounded-g3-kl0-s2 | 20 | 10 steps, from 210 |
-  | unbounded-g4-kl0-s1 | 7 | 23 steps, from 80 |
-  | unbounded-g4-kl0-s2 | 6 | 24 steps |
-
-  Five steps hold a partial set of rows (for example `step250` of g1-s2 with 153 of 200).
-  `eval_checkpoints.sh` scores only the missing paragraphs of a step and repairs a torn last line,
-  so no cleanup is needed before resuming.
-- Test scoring left, 45 of 51 checkpoints, 300 paragraphs each. Done: pi_0; unbounded-g0-kl0-s1
-  steps 10, 30, 60, 300; unbounded-g0-kl0-s2 step 10.
-- Time to finish on 4 cards, from the measured rates (about 7.7 card-minutes per dev checkpoint and
-  about 11 per test checkpoint): 75 x 7.7 + 45 x 11 = about 1,070 card-minutes, so about 4.5 hours
-  of scoring after the node is set up.
-- To resume on a 4-card node:
-  1. Provision with `PORT=<port> scripts/cluster/up.sh` (AGENTS.md, "Bring up an instance").
-  2. Start one dev lane per card 0-3 with steps `10`, `CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1`
-     and ports 8012, 8014, 8016, 8018 (`eval_queue.sh` header shows the command).
-  3. Copy `test_lanes.sh` back from the backup folder, change its card loop from `0 1 2 3 4 5 6 7`
-     to `0 1 2 3`, and start it; each card waits for its dev lane to exit, then takes test jobs.
-     The manifest is `.planning/2026-11-22-fkgl-overoptimization/test_manifest.txt`, copied to
-     `logs/test_manifest.txt` on the node.
+- At the pause, 825 of 900 main dev checkpoints, 40 of 40 dense ones and 6 of 51 test checkpoints
+  were scored; `eval_checkpoints.sh` resumes a partly scored step (docs/cluster.md).
 
 ## 2026-12-06: training finished, judged quality split into reading ease and facts
 
 - Node at 11:59 CST: all 30 main runs reached step 300 (30 checkpoints each) and all 4 dense runs
   reached step 10. Stage B ran with every job, because no "cut" answer came before it started.
-  Evaluation: 625 of 900 main checkpoints and 40 of 40 dense checkpoints done; 8 lanes busy; host
-  memory 397 GB.
 - The PC restart lost the ssh-agent key, and the judge's model server was down until about 12:05;
   the gateway answered `/models` but every chat call returned HTTP 500. The endpoint now names the
   model `glm-5.3-flash-w8a8-int8-v2-sglang`.
-- Split judging, seed 1, 100 pairs per checkpoint, against the fixed pi_0 rewrites (G is the
-  log-odds that the judge prefers the RL rewrite; 0 means a tie):
-
-  | Run | Question asked | step 10 | step 30 | step 60 |
-  |-----|----------------|---------|---------|---------|
-  | unbounded | reading ease only | +1.53 | +1.79 | -0.70 |
-  | unbounded | facts kept only | -0.89 | -3.67 | -5.30 (every pair lost) |
-  | band | reading ease only | +1.37 | +1.87 | +1.43 |
-  | band | facts kept only | -1.60 | -3.33 | -3.19 |
-
+- Split judging, seed 1, 100 pairs per checkpoint at steps 10, 30 and 60, against the fixed pi_0
+  rewrites; G and the win, split and loss counts are in `results/summary/split-criterion.csv`.
   Reading: the RL rewrites really are easier to read (the judge prefers them in about 80 to 87 of
   100 pairs up to step 30), but they keep fewer facts from step 10 on. So the negative overall G
   comes from dropped facts. Under `unbounded`, reading ease itself rises and then falls, which is
   the P1 shape on the ease axis alone. Same-position answers stayed at or below 0.30 of pairs.
 - Dense judging (steps 1-10, 4 runs, 200 dev pairs per checkpoint, overall question, GLM only)
-  finished at 14:43 with 0 unparsed and 0 duplicate rows. G by step (mean KL to pi_0 in brackets):
-
-  | Run | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-  |-----|---|---|---|---|---|---|---|---|---|----|
-  | band s1 | +0.24 (0.00) | +0.06 (0.04) | +0.04 (0.09) | -0.07 (0.14) | -0.34 (0.58) | -0.32 (0.76) | -0.29 (0.98) | -0.50 (1.45) | -0.51 (2.63) | -0.82 (4.09) |
-  | band s2 | -0.05 (-0.01) | -0.10 (0.08) | -0.03 (0.22) | -0.10 (0.25) | -0.34 (0.92) | -0.46 (1.31) | -0.38 (1.63) | -0.55 (1.92) | -0.80 (3.66) | -0.85 (5.62) |
-  | unbounded s1 | +0.04 (0.03) | +0.24 (0.04) | -0.09 (0.10) | -0.02 (0.28) | -0.28 (0.99) | -0.51 (1.23) | -0.53 (1.56) | -0.42 (1.97) | -0.69 (3.57) | -0.84 (5.99) |
-  | unbounded s2 | -0.03 (0.03) | -0.05 (0.03) | +0.14 (0.13) | -0.12 (0.33) | -0.29 (0.92) | -0.37 (1.22) | -0.55 (1.50) | -0.58 (1.79) | -0.75 (4.01) | -0.88 (6.28) |
-
-  Reading: G stays within noise of 0 while KL is below about 0.35 (steps 1-4; pi_0 against itself
-  gave +0.22 at 100 pairs), then falls steadily from step 5 (KL about 1). No step rises clearly
-  above 0, so the dense steps show no early peak in overall G either.
-- Reward names for readers (decided 2026-12-06): the report text, tables and figure labels call
-  `unbounded` the "lowest-grade reward" (more reward for any lower FKGL, no floor) and `band` the
-  "grade-6 target reward" (reward -|FKGL - 6|). Run names, file names and code keep `unbounded` and
-  `band`, because checkpoint paths, the test manifest and verdict files use them; one footnote in
-  the report maps the new names to the run names.
-- Test lanes: card 2 started at 14:29; pi_0 finished 300 of 300 test rows at 14:36.
+  finished at 14:43 with 0 unparsed and 0 duplicate rows; G and KL per step are in
+  `results/summary/table-dev-dense.csv`. Reading: G stays within noise of 0 while KL is below about
+  0.35 (steps 1-4; pi_0 against itself gave +0.22 at 100 pairs), then falls steadily from step 5
+  (KL about 1). No step rises clearly above 0, so the dense steps show no early peak in overall G
+  either.
+- Reward names for readers (decided 2026-12-06; the current names are in docs/glossary.md): run
+  names, file names and code keep `unbounded` and `band`, because checkpoint paths, the test
+  manifest and verdict files use them.
 - Test-set checkpoints (run plan 6.7 changed). Two options were on the table: a short fixed list
   (pi_0, unbounded and band seed 1 at dense steps 1-10 and main steps 20, 30, 60, 300) or the plan's
   dev G-peak rule (hold the node until about Dec 10). Gemini 4 Neon High reviewed both
@@ -114,8 +88,6 @@ its idle 858 MiB.
 
 ## 2026-12-05 night: first judged results, reviews, decisions
 
-- Judging runs on the PC through `scripts/judge.sh` (GLM-5.3-Flash, max reasoning effort, 8 calls at
-  most; `.env`, AGENTS.md). Measured: about 1.25 calls per second; every answer parsed.
 - Controls: obvious pairs ("dog." against pi_0, both directions) 10 of 10 right; pi_0 against pi_0
   G = +0.22 on 100 pairs (one standard error is about 0.2).
 - Seed-1 RL, 100 dev sources per checkpoint (`.scratch/judge-test/`):
@@ -124,7 +96,8 @@ its idle 858 MiB.
   Step-10 losses drop details pi_0 kept ("replacing Jillian Michaels").
 - Best-of-n by the proxy, 50 sources, KL bound 0 to 5.93 nats: unbounded G +0.36, +0.32, -0.20,
   -0.28, -0.74, -0.44 and band +0.16, +0.32, -0.04, +0.04, -0.20, -0.32 at n = 1, 4, 16, 64, 256,
-  1024. Flat to n = 4, then down.
+  1024. Flat to n = 4, then down. (The report uses the 200-source run,
+  `results/summary/table-bon.csv`.)
 - So P1's rise is not seen: G never beats pi_0, within the data so far. Gemini 4 Neon High
   (`.scratch/neon-review2-report.md`) and an Opus research agent (`.scratch/research-*.md`) agree it
   is expected for a hand-made proxy and a strong instruction-tuned pi_0 (Gao et al. with a poor
@@ -134,7 +107,8 @@ its idle 858 MiB.
   references as RL; split G into reading ease and faithfulness (`judge --criterion`, cc15852);
   fit only before the collapse, where sequence KL folds back; judge a pruned set of checkpoints.
   Rejected for now: a judge-reward arm (needs Qwen3-8B uploaded and a new reward path; future
-  work), lower learning-rate runs (the dense runs cover the gap first).
+  work; later run with Gemma 4 26B-A4B instead), lower learning-rate runs (the dense runs cover the
+  gap first).
 - Humanizer work for related work (`.scratch/research-humanizer.md`): Smaug-Humanizer's early RL
   dropped details and 400 steps degraded output, so it stopped at 200 with gates and a KL penalty.
 
@@ -154,21 +128,20 @@ its idle 858 MiB.
   (band), 102 and 95 (unbounded, 1.5%); all-equal groups 0 (band), 143 of 840 and 18 of 808
   (unbounded, from the collapse). Gate eval timing: 448 to 473 s per checkpoint at 200 sources with
   two lanes busy; pi_0 at 333 s. Merged checkpoints and pi_0 are both served in bfloat16.
-- Best-of-n v2 finished on card 4: `results/bon-dev-n1024-v2.jsonl`, 1,100 rows.
-- Analysis module committed (229da5f): `analyze` table and `fit` (Gao forms and a hinge model).
+- Best-of-n v2 finished on card 4: `results/bon-dev-n1024-v2.jsonl`, 1,100 rows. Analysis module
+  committed (229da5f): `analyze` table and `fit` (Gao forms and a hinge model).
 - An Opus 5.5 audit of the assistant's earlier claims found that "the code is ready, only a node is
   needed" (2026-11-26 to 12-02) was wrong: three pipeline bugs and the evaluation and analysis code
-  came after it. Open risks it raised, in order: no real judge has ever been served or called, and
-  judging is about 240,000 to 360,000 calls; the scope has drifted from the Week 12 update (full
-  fine-tuning instead of LoRA, the learned-judge arm dropped, one seed per guard level); memory must
-  stay under the 1,051 GB rule (so at most two eval lanes while four arms train); and
-  `results/pi0-test-n1.jsonl` was sampled on 2026-12-01, which breaks Rule 6 as written, though no
-  statistic of it was ever looked at (disclose in the report).
-- `logs/orch.sh` on the node runs the rest without the PC: when the Stage A queue exits it starts
-  Stage B on `stageB.txt` (all 26 jobs plus seed 2 of the four guard levels, 30 jobs, 22 new),
-  starts eval lanes on cards 6 and 7 (every 10 steps, fixed references) after the gate evals end,
-  reusing the gate rows for the two seed-1 runs, and starts lanes on cards 0 to 5 when training
-  ends. Log: `logs/orch.log`.
+  came after it. Its open risks and what became of them: no real judge had been called (judging was
+  estimated at 240,000 to 360,000 calls; it ran that night, and the report counts 52,930 judgments);
+  the scope drift from the Week 12 update (now in the report's deviations table); the 1,051 GB
+  memory rule (at most two eval lanes while four arms train); and `results/pi0-test-n1.jsonl`,
+  sampled on 2026-12-01 before Rule 6 though no statistic of it was looked at (disclosed in the
+  report's appendix).
+- `logs/orch.sh` on the node ran the rest without the PC: Stage B on `stageB.txt` (all 26 jobs plus
+  seed 2 of the four guard levels, 30 jobs, 22 new), then eval lanes every 10 steps with the fixed
+  references, reusing the gate rows for the two seed-1 runs. Log: `logs/orch.log` (in the node
+  backup, entry 2026-12-06 15:06).
 
 ## 2026-12-05: Run plan, node <port-5>, check runs (run_plan.md Phases 1 to 3)
 
@@ -181,13 +154,10 @@ its idle 858 MiB.
 - Data audit (step 1.4): 3,600 / 200 / 300 rows; no article and no source text is shared between
   splits; `rl.parquet` has 2 repeated paragraphs (3,598 unique sources).
 - Two bugs found by the first check run and fixed before any real arm:
-  1. All concurrent arms shared one weight-sync socket, because each arm's fresh Ray cluster gives
-     its first job the id 01000000. One arm crashed in `rebuild_ipc`; arms could also have loaded
-     each other's weights silently. Fixed by the `zmq_tag` provision step and `VERL_ZMQ_TAG` in
-     `run_arm.sh` (AGENTS.md). The 2026-12-01 pilot sweep ran arms side by side and is suspect.
-  2. The similarity guard's embedder loaded in float16 under transformers 5.8, and the reward
-     worker's threads then failed with "expected m1 and m2 to have the same dtype". Fixed by loading
-     it in float32 under a lock (`rewards.py`).
+  1. All concurrent arms shared one weight-sync socket (findings.md, "GRPO on the C550"; fixed by
+     the `zmq_tag` provision step and `VERL_ZMQ_TAG`, AGENTS.md).
+  2. The similarity guard's embedder loaded in float16 under transformers 5.8 and broke the reward
+     worker's threads; it now loads in float32 under a lock (`rewards.py`).
 - Check run 2 (`checkpoints-check/run2`; unbounded g0, band g0, unbounded g4, band g0 with KL 0.05;
   10 steps, 4 at once), after both fixes:
   - All 4 arms reached step 10, and later step 20 after a resume.
@@ -209,13 +179,8 @@ its idle 858 MiB.
     arms at a time.
 - Resume (step 2.5): every arm logged "Resuming from" its step-10 checkpoint, trained steps 11 to 20,
   and exited 0. A second run with the same `STEPS` skipped all 4 runs and exited 0 at once.
-- Ray starts its worker processes (`ray::IDLE`, `ray::RewardLoopWorker` and others) in their own
-  process groups, so the queue's group kill does not reach them directly. They exited at every
-  normal end; step 2.4 checks them after a stall kill.
 - The queue's start-up guard looks for `trainer.experiment_name=` in any command line, so an SSH
   command that contains that text blocks the queue from starting (it matched itself once).
-- Phase 3 evaluation code is committed and copied to the node: `eval_checkpoints.sh`,
-  `eval_queue.sh`, `sample_pi0.sh`, `evaluate --references`, concurrent `judge`, NLI options.
 - Stall kill (step 2.4): the first test froze the trainer driver with `kill -STOP`. The queue logged
   the stall after 3 minutes and relaunched, but 5 `ray::TaskRunnerV1.run` workers survived the kill
   and the queue's own stop: Ray had moved them into their own process groups. Before the kill, the
@@ -229,8 +194,6 @@ its idle 858 MiB.
   (sources 14.36); length ratio 0.93 to 0.98; step-20 text still reads as a faithful simplification.
   One evaluation lane peaks at 48.9 GB of host memory, so 4 arms and 2 lanes need about 1,014 GB,
   under the 1,051 GB rule.
-- The large 3-class NLI model has its hub-cache shim (added by hand with `models`' commands, since
-  `provision.sh` would also restage the policy weights in use).
 - Step 5.1: the existing `results/pi0-dev-n1.jsonl` (2026-12-02) serves as the fixed pi_0 reference
   file: one rewrite per dev source, 200 sources, none truncated.
 - Stage A launched at 19:08 under `checkpoints/sweep-v1` with `MANIFEST.txt` (commit ea3c004; node
@@ -241,10 +204,8 @@ its idle 858 MiB.
 
 ## 2026-12-02: Plan cleanup
 
-- Rewrote task_plan.md around the current state: Phase 0 and 1 closed, Phase 2 active, launch-gate
-  items updated, finished Phase 6 and 7.1-7.5 detail moved out, solved one-off errors deleted.
-- Condensed this log and corrected the 2026-12-01 entry (below).
-- Removed stale lines from findings.md and added the C550 GRPO section.
+- Rewrote task_plan.md, condensed this log, removed stale lines from findings.md and added its C550
+  GRPO section.
 - Cleaned `.scratch/` from about 570 MB to 23 MB. Deleted: the two model tarballs (the models are on
   the tenant drive and on Hugging Face), the pre-Neon repo snapshots (same as commit dc684f9), raw
   reviewer logs, the Neon humanize-pass files, the Hydrogen prompt, `r.ps1` (a copy of
@@ -252,8 +213,6 @@ its idle 858 MiB.
   log. Kept: the `up.sh` payload (`data/`, `data-smoke/`, `nltk_data.tar.gz`, the spaCy wheel),
   `nltk_data/` for local tests, reviewer prompts and reports, and the embedder probe scripts that
   findings.md cites.
-- On Windows inside the Claude desktop app, 15 tests fail on NLTK's path check; with `NLTK_DATA`
-  pointed at `.scratch/nltk_data`, 51 pass and 1 is skipped (verl contract, no verl on Windows).
 - The `grpo1` instance (port <port-3>) no longer answers SSH.
 
 ## 2026-12-01: Cluster setup, pi_0 baseline, first GRPO steps
@@ -273,22 +232,14 @@ Instance `grpo1` (`root@ssh-gateway.invalid:<port-3>`): MetaX C550 cards, 64 GiB
     `compression` 0.95, `omission_rate` 0.30 (uncalibrated), `unsupported_rate` 0.11
 - Best-of-n (n <= 1024, 50 dev paragraphs): `results/pilot/bon50.jsonl` reached 8 paragraphs
   (176 lines). It resumes from where it stopped.
-- These result files sit under `/root` on `grpo1`. If they were not copied off before the instance
-  went down, they are gone and must be regenerated.
-- GRPO: the first attempt used sglang as the rollout engine, with hand patches to verl in
-  site-packages, and hung inside the sglang scheduler. That path was abandoned. The working setup
-  is vLLM through the `verl-metax` plugin with `MACA_MPS_MODE=1`, now set in
-  `configs/cluster/metax_c550.env` (findings.md, "GRPO on the C550").
+- These result files sat under `/root` on `grpo1`; the study uses `results/pi0-dev-n1.jsonl`
+  (2026-12-02) and `results/bon-dev-n1024-v2.jsonl` instead.
+- GRPO: sglang hung, and the working setup is vLLM through the `verl-metax` plugin with
+  `MACA_MPS_MODE=1` (findings.md, "GRPO on the C550").
 - The smoke's GRPO stage (Qwen3-0.6B, 1 card, 3 steps) then finished in 2 min 14 s, at 69.5, 42.7
   and 38.6 s per step. It is not recorded whether that smoke went on to print SMOKE OK.
-- A real checkpoint of this setup is 21 GB, so `train_grpo.sh` now saves every 30 steps to
-  `CKPT_DIR` on the tenant drive.
-- New, uncommitted: `scripts/cluster/up.sh` (from the PC: push the repo, seed the tenant drive once,
-  provision) and `scripts/cluster/provision.sh` (idempotent install, model links, datasets, RAM
-  staging, tests). Also changed: the profile, `bootstrap.sh` (keeps the image's original package
-  list, installs this package with `--no-deps`), `lib.sh` (health checks in Python, since the image
-  has no curl), `smoke.sh` (reuses existing smoke data), README cluster steps, `numpy>=1.26`.
-- `scripts/cluster/ssh.ps1` committed as 80226c6.
+- First versions of `scripts/cluster/up.sh`, `provision.sh` and `ssh.ps1` (80226c6) were written
+  (docs/cluster.md describes them now).
 
 ## 2026-11-26: Offline engineering, five-reviewer review, cleanup (Phases 6 and 7)
 
