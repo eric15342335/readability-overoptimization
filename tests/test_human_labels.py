@@ -162,6 +162,29 @@ def test_the_human_win_share_counts_a_tie_as_half_a_win_per_stage() -> None:
     assert math.isnan(value[("human_win_share_trained", "peak")])
 
 
+def test_the_speed_split_puts_the_labels_in_the_order_they_were_made() -> None:
+    # The key lists h0 to h5 and the labels were made in reverse, so h5 to h2 are the first 4.
+    # h5 and h4 are marked on their trained side, which is B for h4.
+    rows = [{"id": f"h{i}", "trained_side": "B" if i == 4 else "A"} for i in range(6)]
+    answers = [("B", 20.0), ("B", 10.0), ("Tie", 70.0), ("B", 60.0), ("A", 50.0), ("A", 40.0)]
+    labels = {
+        f"h{i}": hl.Label(pref, i == 5, i == 4, seconds, f"2026-12-1{9 - i}T08:00:00Z")
+        for i, (pref, seconds) in enumerate(answers)
+    }
+    value = {
+        (r["metric"], r["group"]): (r["n"], r["value"]) for r in hl.speed_rows(labels, rows, 4)
+    }
+    assert value[("median_seconds", "first_4")] == (4, pytest.approx(55.0))
+    assert value[("median_seconds", "after_4")] == (2, pytest.approx(15.0))
+    assert [value[("answers", f"first_4,{p}")][1] for p in ("A", "B", "Tie")] == [2, 1, 1]
+    assert [value[("answers", f"after_4,{p}")][1] for p in ("A", "B", "Tie")] == [0, 2, 0]
+    assert value[("fact_wrong_share_trained", "first_4")] == (4, pytest.approx(0.5))
+    assert value[("fact_wrong_share_trained", "after_4")] == (2, pytest.approx(0.0))
+    # Marks 2 of 4 against 0 of 2: the tables as unlikely or less have 2 (6/15) or 0 (1/15) first.
+    p_value = value[("fact_wrong_trained_fisher_p", "first_4-vs-after_4")]
+    assert p_value == (6, pytest.approx(7 / 15))
+
+
 def _annotation(pref: str, facts: tuple[str, ...] = ()) -> dict[str, Any]:
     result = [{"from_name": "pref", "to_name": "source", "value": {"choices": [pref]}}]
     for name in facts:

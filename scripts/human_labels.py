@@ -18,7 +18,8 @@ unless ``--force`` is given.
 
 The ``score`` subcommand reads a Label Studio JSON export, undoes the side shuffle with the key,
 and compares the human answers with the GLM verdict classes. It prints the agreement figures and
-writes them to a CSV file. It refuses a partial export.
+writes them to a CSV file. It refuses a partial export. It also compares the first 113 labels made
+with the rest: the time per label, the answers and the fact marks on trained rewrites.
 
 The ``prelim`` subcommand checks a partial export without the key or any judge verdict: the time
 per item, the A/B side balance, the tie rate and the fact boxes against the entity guard.
@@ -42,7 +43,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.stats import binomtest
+from scipy.stats import binomtest, fisher_exact
 
 from readability_overoptimization import llm
 from readability_overoptimization import metrics as m
@@ -64,6 +65,8 @@ SEED = 20261207
 HINT_MARGIN = 0.2
 # The prelim check flags an answer saved this fast as possible skimming.
 FAST_SECONDS = 10.0
+# The score compares the labels made first with the rest; the author labelled faster after 113.
+SPEED_SPLIT = 113
 
 # A checkpoint kind names the training step. Step 60 and step 100 both count as the middle stage,
 # because the training runs saved different middle steps.
@@ -156,6 +159,7 @@ class Label:
     fact_a: bool
     fact_b: bool
     lead_time: float = math.nan
+    created: str = ""
 
 
 def input_files(pool_dir: Path) -> list[Path]:
@@ -356,7 +360,8 @@ def read_labels(export_path: Path) -> dict[str, Label]:
     """Read a Label Studio JSON export and return the latest saved answer of each task.
 
     Cancelled (skipped) annotations are ignored. A task without a saved preference is left out.
-    ``lead_time`` is the seconds Label Studio recorded for the answer, or NaN without one.
+    ``lead_time`` is the seconds Label Studio recorded for the answer, or NaN without one, and
+    ``created`` the time the answer was first saved, or empty without one.
     """
     tasks: list[dict[str, Any]] = json.loads(export_path.read_text(encoding="utf-8"))
     labels: dict[str, Label] = {}
@@ -377,6 +382,7 @@ def read_labels(export_path: Path) -> dict[str, Label]:
                 bool(choices.get("fact_a")),
                 bool(choices.get("fact_b")),
                 float(latest.get("lead_time") or math.nan),
+                str(latest.get("created_at") or ""),
             )
     return labels
 
@@ -777,6 +783,40 @@ def _main_columns(
     return human, glm, stages, weights, flags
 
 
+def speed_rows(
+    labels: Mapping[str, Label], main_rows: Sequence[Mapping[str, Any]], first: int = SPEED_SPLIT
+) -> list[MetricRow]:
+    """Compare the first ``first`` labels with the rest, in the order they were first saved.
+
+    For each part: the median seconds per label, the counts of the answers A, B and Tie, and the
+    share of trained rewrites marked as getting a fact wrong. Fisher's exact test compares that
+    share between the parts.
+    """
+    made = sorted(main_rows, key=lambda row: labels[row["id"]].created)
+    rows: list[MetricRow] = []
+    marks: list[list[int]] = []
+    for group, part in ((f"first_{first}", made[:first]), (f"after_{first}", made[first:])):
+        answers = [labels[row["id"]] for row in part]
+        seconds = np.array([a.lead_time for a in answers], dtype=float)
+        seconds = seconds[~np.isnan(seconds)]
+        prefs = [a.pref for a in answers]
+        flags = np.array(
+            [_fact_flags(a, row["trained_side"])[0] for a, row in zip(answers, part, strict=True)],
+            dtype=bool,
+        )
+        rows.append(_row("median_seconds", group, int(seconds.size), _median(seconds)))
+        rows += [
+            _row("answers", f"{group},{p}", len(part), prefs.count(p)) for p in ("A", "B", "Tie")
+        ]
+        rows.append(_row("fact_wrong_share_trained", group, len(part), _share(flags)))
+        marks.append([int(flags.sum()), int((~flags).sum())])
+    p_value = float(fisher_exact(marks).pvalue)
+    rows.append(
+        _row("fact_wrong_trained_fisher_p", f"first_{first}-vs-after_{first}", len(made), p_value)
+    )
+    return rows
+
+
 def score_labels(
     export_path: Path,
     key_path: Path,
@@ -815,6 +855,7 @@ def score_labels(
     drops = [(drop(s, t), drop(s, r)) for s, t, r in pair_texts(main_rows, pool_dir)]
     ticks = np.asarray(columns[4], dtype=bool).reshape(-1, 2)
     rows.extend(fact_audit_rows(ticks, np.asarray(drops, dtype=bool).reshape(-1, 2), seed))
+    rows.extend(speed_rows(labels, main_rows))
     return rows
 
 
