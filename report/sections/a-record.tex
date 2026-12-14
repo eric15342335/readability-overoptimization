@@ -112,7 +112,7 @@ Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data
     Guardrail penalty & multiplicative & subtractive & subtractive, cumulative levels 1 to 4 \\
     LLM-judge reward & none & Qwen3-8B rubric & \gemmajudgename rubric \\
     Judges & Gemma~4 31B, run locally & DeepSeek-V4-Flash, \glmjudgename & \glmjudgename, \qwenjudgename \\
-    Human labels & 150 pairs & 150 pairs & \PENDING{human labels} \\
+    Human labels & 150 pairs & 150 pairs & 150 pairs (Table~\ref{tab:judge_validation}) \\
     Hardware & one RTX 3090 & MetaX C550, Alibaba PPU & MetaX C550 nodes \\
     \bottomrule
   \end{tabular}
@@ -202,6 +202,12 @@ The deviations let readers judge whether the held-out test set stayed untouched 
   \item Of the 67 test checkpoints, 51 were fixed by step number before any test scoring.
         The other 16, from the two additional seeds and the LLM-judge runs, were added later at steps 10, 30, 100 and 300.
   \item Agreement between the two judges in row 1 of Table~\ref{tab:judge_validation} is computed on the part of the second judge's run finished by 2026-12-11; row 2 uses the full run.
+  \item The plan set the author's retest of 30 labeled pairs, in a new order with the sides swapped, at least 7 days after the last of the 150 labels.
+        After the 150 labels were scored and the author had seen the agreement figures, we shortened the gap to at least 3 days, so that the report could be submitted early.
+        At the earliest retest time, a pair's two answers are 3.0 to 5.3 days apart (median 4.0), so memory may inflate retest agreement; a retest $\kappa$ below 0.4 still means relabeling all 150 pairs.
+        Its result is not in this version of the report.
+  \item The last 37 of the 150 labels took a median of 15.4\,s each, against 42.3\,s for the first 113, with a similar mix of answers (A, B and tie: 19, 13 and 5, against 54, 41 and 18) but fewer fact marks on trained rewrites (14\% against 31\%).
+        The plan, fixed before any label was scored, allows relabeling only after a failed retest, so these labels stand.
   \item The week-12 progress update dropped prediction P4: a curve fitted to the first 100 steps was too unstable to predict the best stopping point.
         Judging the early checkpoints already shows the best one.
   \item We did not run P1's comparison of curve forms on held-out checkpoints.

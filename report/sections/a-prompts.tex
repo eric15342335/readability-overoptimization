@@ -254,10 +254,10 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     \midrule
     Second judge & 12,234 & 84.3\% & 0.613 & 0.711 & 0.992 \\
     Second judge, all & 20,080 & 81.3\% & 0.621 & 0.718 & 0.990 \\
-    Author, blind & 150 & \multicolumn{4}{c}{\PENDING{human labels}} \\
+    Author, blind & 150 & 39.3\% & 0.092 & 0.166 & --- \\
     \bottomrule
   \end{tabular}
-  \caption{The second judge agrees closely with the primary judge. Row 1 uses the 12,234 test pairs both scored by 2026-12-11 (41 checkpoints, some partly; 13 unreadable dropped), win rates within 7.7 points. Row 2 uses all 67 checkpoints; row 3, our blind labels of 150 test pairs (30 relabeled in swapped order). Agreement means the same verdict; $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted kappa, and $\rho$ Spearman's rho of per-checkpoint win rates.}
+  \caption{The second judge agrees closely with the primary judge; the author agrees weakly. Row 1 uses the 12,234 test pairs both scored by 2026-12-11 (41 checkpoints, some partly; 13 unreadable dropped), win rates within 7.7 points. Row 2 uses all 67 checkpoints; row 3, 150 test pairs balanced over primary-judge verdicts. Agreement means the same verdict; $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted kappa, and $\rho$ Spearman's rho of per-checkpoint win rates.}
   \label{tab:judge_validation}
 \end{table*}
 
@@ -288,6 +288,20 @@ These tables hold the numbers behind the main-text tables and figures, so a read
 The audit re-scores every rewrite of the guardrail runs with all four guardrails to test whether the later guardrails would have caught the decline.
 At step 100 on dev, 89 to 99\% of rewrites at guardrail levels 2 to 4 pass both the similarity and length guardrails, although quality is already negative.
 At the end of training on test, rewrites that pass both guardrails score from $-5.2$ to $-2.9$, as low as those that fail.
+
+\paragraph{Human labels.}
+\label{app:human}
+The author labeled 150 test pairs blind to the run, the step and every verdict, choosing the rewrite that an adult with limited reading skill would understand more easily, or a tie.
+Each pair sets a trained rewrite against the reference rewrite.
+The pairs come from four stages, 37 or 38 each (steps 10, 30, 60 or 100, and 300), and within each stage evenly from the primary judge's three verdicts, where a split verdict counts as a tie.
+So the stage trends below do not come from the judge's verdicts.
+The author and the primary judge reach $\kappa = 0.09$ (95\% CI $[-0.02, 0.20]$), and 0.22 on the 100 pairs left after dropping the judge's split verdicts.
+The primary judge called 50 pairs a tie and the author 23; on the 82 pairs where neither did, they agree on 65.9\%.
+Reweighted to the real mix of verdicts, agreement is 59.3\%.
+On these pairs, $\kappa$ is 0.02 between the author and the second judge and 0.46 between the two judges.
+From step 10 to step 300, the author's win share of trained rewrites (a tie counts half) falls from 0.64 to 0.47, 0.46 and 0.22, and the share marked as getting a fact wrong rises from 5\% to 24\%, 35\% and 43\%, against 13\% of reference rewrites.
+At step 10 the author favored trained rewrites and marked fewer of them than of reference rewrites (5\% against 16\%), so the labels do not confirm the early fact loss of Figure~\ref{fig:mechanism}.
+The marks barely agree with the entity check of guardrail level 2 ($\kappa = 0.02$).
 
 % Table for Appendix D. A full-width float prints at the top of the page after its
 % source, so it is defined here to land on the page where that short appendix is set.
