@@ -488,8 +488,11 @@ def _stage_rows(
             rows.append(_row("kappa", stage, count, cohen_kappa(h[mask], g[mask])))
         trained_share = float(flags[mask, 0].mean()) if count else math.nan
         reference_share = float(flags[mask, 1].mean()) if count else math.nan
+        # The human's win share of the trained rewrite, with no judge: a tie counts half a win.
+        win_share = float((1.0 - h[mask] / 2.0).mean()) if count else math.nan
         rows.append(_row("fact_wrong_share_trained", stage, count, trained_share))
         rows.append(_row("fact_wrong_share_reference", stage, count, reference_share))
+        rows.append(_row("human_win_share_trained", stage, count, win_share))
     return rows
 
 

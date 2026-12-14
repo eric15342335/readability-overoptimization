@@ -150,6 +150,18 @@ def test_kappa_is_one_for_perfect_agreement_and_matches_a_hand_computed_table() 
     assert math.isnan(hl.cohen_kappa(np.zeros(4, dtype=int), np.zeros(4, dtype=int)))
 
 
+def test_the_human_win_share_counts_a_tie_as_half_a_win_per_stage() -> None:
+    human = ["trained", "tie", "reference", "tie"]
+    stages = ["early", "early", "late", "late"]
+    flags = [(False, False)] * 4
+    rows = hl.compute_scores(human, ["tie"] * 4, stages, [1.0] * 4, flags)
+    value = {(r["metric"], r["group"]): r["value"] for r in rows}
+    assert value[("human_win_share_trained", "early")] == pytest.approx(0.75)
+    assert value[("human_win_share_trained", "late")] == pytest.approx(0.25)
+    assert value[("human_win_share_trained", "all")] == pytest.approx(0.5)
+    assert math.isnan(value[("human_win_share_trained", "peak")])
+
+
 def _annotation(pref: str, facts: tuple[str, ...] = ()) -> dict[str, Any]:
     result = [{"from_name": "pref", "to_name": "source", "value": {"choices": [pref]}}]
     for name in facts:
