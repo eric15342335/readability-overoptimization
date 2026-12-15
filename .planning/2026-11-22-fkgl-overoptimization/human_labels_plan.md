@@ -17,7 +17,7 @@ against the judge, and a tie rule fixed before the labels are read.
    (drops, changes or adds a fact) under A or B.
 3. Do 150 screens (about 1.5 minutes each, so about 3 hours 45 minutes, which can be split into
    several sittings).
-4. At least 3 days later (7 before 2026-12-14; see "Shorter retest gap"), do 30 repeated screens
+4. Some days later (planned 7; see "Shorter retest gap"), do 30 repeated screens
    in a new order and with the sides swapped (about 45 minutes). These measure how consistent the
    author is with themself.
 
@@ -105,7 +105,7 @@ rewrite of the same test paragraph. The pairs come from the judged test files in
 4. The author labels 150 pairs.
 5. Write `label-score`: it joins the labels, the key and the GLM verdicts, and prints the figures
    above.
-6. At least 3 days later, the author labels the 30 retest pairs, and `label-score` adds test-retest
+6. Some days later, the author labels the 30 retest pairs, and `label-score` adds test-retest
    kappa.
 
 ## Checks on the labeller (added 2026-12-11, before any result was seen)
@@ -138,6 +138,13 @@ What this changes in the reading:
   the median time between the two answers.
 - The report must not wait for the retest: its human-label section is written with the 150-label
   figures, and the retest figures are added when they exist.
+
+Changed again on 2026-12-16, before any retest answer: the author chose to do the retest at once,
+about 1.7 days after the last of the 150 labels, after being told the cost. Each retest pair then
+has about 1.7 to 4.0 days between its two answers (median about 2.7; 6 of 30 pairs under 2 days).
+The author remembers even more of the first answers, so a retest kappa of 0.4 or more says little
+about consistency; a kappa below 0.4 still triggers the redo rule, which the author chose to keep
+on 2026-12-14. The report gives the real gaps and says the gap was shortened twice after scoring.
 
 ## Not in this plan
 

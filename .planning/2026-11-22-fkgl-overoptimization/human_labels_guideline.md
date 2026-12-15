@@ -39,8 +39,8 @@ ticked, whatever the answer to the main question is. The hotkey is Q for A and W
 2. Do not search for a paragraph's source run or step.
 3. Label in sittings of at most about 45 minutes, so tiredness does not change the answers.
 4. Do not go back and change a saved answer, unless you pressed the wrong key by mistake.
-5. The 30 retest screens come at least 3 days after the last of the 150 (shortened from 7 on
-   2026-12-14; the plan says why). Do not look at your
+5. The 30 retest screens come after the last of the 150 (planned 7 days later, shortened on
+   2026-12-14 and again on 2026-12-16; the plan says why). Do not look at your
    first answers before or during the retest.
 6. If the test-retest kappa is below 0.4, relabel all 150 in a fresh pass with newly shuffled
    sides. Never relabel a single item because a judge disagreed with it.
