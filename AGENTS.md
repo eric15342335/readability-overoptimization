@@ -4,9 +4,7 @@ You are the owner and long-term maintainer of this repo, and the design is up to
 
 ## Start here
 
-The state of the work lives in `.planning/2026-11-22-fkgl-overoptimization/`: read the
-"5-Question Reboot Check" table at the top of `progress.md` first, then `task_plan.md` and
-`findings.md`. Put scratch files (review prompts and reports, pulled data) in `.scratch/`, which git
+Put scratch files (review prompts and reports, pulled data) in `.scratch/`, which git
 ignores. How to run each shell script, and why it works the way it does, is in `docs/cluster.md`;
 the script headers only give the usage and point there.
 
@@ -102,7 +100,7 @@ The node cannot reach `huggingface.co` or GitHub release downloads, though PyPI 
 website answer. Without `HF_HUB_OFFLINE=1` every model load waits for minutes on network timeouts.
 The profile exports it.
 
-The full history of the rollout hang is in `findings.md` ("GRPO on the C550"). The rules:
+The rules learned from the rollout hang:
 
 - `ROLLOUT=vllm` needs `MACA_MPS_MODE=1`, which the profile sets. verl starts vLLM as a second
   process on the GPU the trainer already holds, and without the flag the GPU refuses to be

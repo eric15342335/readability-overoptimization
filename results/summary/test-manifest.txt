@@ -1,5 +1,5 @@
 # The checkpoints that are scored on the 300 test paragraphs, fixed on 2026-12-06 before any test
-# rewrite was generated (run plan Rule 6 and step 6.7, changed as recorded in progress.md).
+# rewrite was generated (the report's reproducibility appendix lists the checkpoints added later).
 # They were chosen by step number from the claims the report makes, not by any test result and not
 # by a dev peak. Every checkpoint is scored with DATA_FILE=data/test.parquet, LIMIT=300, and the
 # fixed pi_0 rewrites in results/pi0-test-n1.jsonl as references.

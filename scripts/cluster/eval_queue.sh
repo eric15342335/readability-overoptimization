@@ -45,7 +45,7 @@ write_status() {
 # steps_for NAME: print the checkpoint steps to evaluate for one run, one per line.
 steps_for() {
     local every=$spec
-    if [[ $spec == plan ]]; then # the run plan's choice (task_plan.md step 3.7)
+    if [[ $spec == plan ]]; then # the planned schedule (docs/cluster.md)
         every=30
         [[ $1 == unbounded-g0-kl0-s1-* || $1 == band-g0-kl0-s1-* ]] && every=10
     fi

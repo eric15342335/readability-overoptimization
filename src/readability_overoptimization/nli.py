@@ -10,7 +10,7 @@ from transformers import Pipeline, pipeline
 from readability_overoptimization.metrics import nlp
 
 NLI_MODEL = "MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary"
-THRESHOLD = 0.5  # shortcut: uncalibrated; calibrate on hand-checked pairs (task_plan Phase 2)
+THRESHOLD = 0.5  # shortcut: uncalibrated; calibrate on hand-checked pairs
 
 
 class Settings(NamedTuple):

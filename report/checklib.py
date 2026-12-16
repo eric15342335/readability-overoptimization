@@ -102,7 +102,7 @@ USER_HOST_ALLOWED = r"(?i)@(?:(?:m\.)?fudan\.edu\.cn|connect\.hku\.hk)$"  # auth
 # File names that belong in command boxes or the one data-availability sentence only.
 FILE_NAME_RE = (
     r"\.csv\b|\.jsonl?\b|\.txt\b|\.tex\b|\.py\b|\.sh\b|\.ps1\b|\bresults/|\bscripts/|"
-    r"\bsrc/|\.planning/|\bconfigs/"
+    r"\bsrc/|\bconfigs/"
 )
 DATA_AVAILABILITY_CUE = r"(?i)\breleased?\b|\bavailable\b"
 

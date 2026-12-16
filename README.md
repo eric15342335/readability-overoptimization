@@ -2,8 +2,6 @@
 
 Individual project for CS40008.01 NLP and LLMs, Fall 2026.
 
-Current plan and status: [task_plan.md](.planning/2026-11-22-fkgl-overoptimization/task_plan.md). Evidence and decisions: [findings.md](.planning/2026-11-22-fkgl-overoptimization/findings.md). Session log: [progress.md](.planning/2026-11-22-fkgl-overoptimization/progress.md).
-
 ## Layout
 
 | Path | Contents |

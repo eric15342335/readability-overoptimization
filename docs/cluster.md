@@ -195,7 +195,7 @@ cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/clu
 - How many at once:
   - Three at a time was the limit while the profile offloaded parameters and optimizer state to host RAM. Host RAM was the limit, not GPU memory. Each run held about 150 GB, and Ray kills workers at 95% of the container's 699 GB. Four runs crossed that limit about 18 minutes in, once Adam's moment buffers and every reward worker had materialised.
   - Four runs did not run at all. None of the four logged a single completed step in those 18 minutes (every progress bar read `?it/s`), and Ray then killed three of them.
-  - The offload flags are now gone (see the comments in `configs/cluster/metax_c550.env`). Four at once then worked: the 10-step check run (`progress.md`) ran 4 at once at about 14 s per step, and the main sweep used `SLOTS=4`. `sweep_queue.py` still defaults to `SLOTS=3` and the profile still calls three the verified number. Both predate that run. Raise the number past four only with `/sys/fs/cgroup/memory.current` in view, and read a run that logs no step as this same failure, not as a slow start.
+  - The offload flags are now gone (see the comments in `configs/cluster/metax_c550.env`). Four at once then worked: the 10-step check run ran 4 at once at about 14 s per step, and the main sweep used `SLOTS=4`. `sweep_queue.py` still defaults to `SLOTS=3` and the profile still calls three the verified number. Both predate that run. Raise the number past four only with `/sys/fs/cgroup/memory.current` in view, and read a run that logs no step as this same failure, not as a slow start.
 
 ### The sweep (sweep_queue.py)
 
@@ -256,7 +256,7 @@ CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1 setsid nohup bash scripts/cluster/e
 ```
 
 - Arguments: profile, card, port, steps.
-  - Steps `plan` uses the run plan's schedule (`task_plan.md` step 3.7). It evaluates every 30 steps for every run, and every 10 steps for the two runs starting with `unbounded-g0-kl0-s1-` and `band-g0-kl0-s1-`. A number N means every N steps for every run, up to `STEPS`.
+  - Steps `plan` uses the planned schedule. It evaluates every 30 steps for every run, and every 10 steps for the two runs starting with `unbounded-g0-kl0-s1-` and `band-g0-kl0-s1-`. A number N means every N steps for every run, up to `STEPS`.
   - Each lane uses its port and the next port (for full fine-tunes). The second lane uses card 7 and port 8014.
 - `CKPT_DIR` must be set by the caller to an absolute path. The script reads it before sourcing the profile on purpose, because the profile's default (`$PROJECT_STORE/checkpoints`) holds old pilot checkpoints.
 - Purpose: the sweep trains unattended for days, and every run must be evaluated when it finishes.
@@ -264,7 +264,7 @@ CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1 setsid nohup bash scripts/cluster/e
   - checks every run directory under `CKPT_DIR` and takes runs whose tracker file has reached `STEPS` (default 300). Runs still training are skipped so they are not evaluated with unsaved steps.
   - calls `scripts/eval_checkpoints.sh` on each run with this lane's card and ports. Because that script skips done steps and exits immediately when none remain, calling it again is cheap.
   - unsets `OUT_DIR` and forces `EVAL_BASE=0`, because each run writes into its own `RUN_DIR/eval` and pi_0 is evaluated once by hand instead of once per run. `REFERENCES`, `LIMIT` and `DATA_FILE` pass through.
-- Two lanes run at once, one per card (run plan, Rule 9). A per-run lock file in `$WORK/eval-locks/` (`flock -n`) stops two lanes from evaluating the same run together. A lane that finds a run locked moves on, and that run does not keep the lane alive.
+- Two lanes run at once, one per card. A per-run lock file in `$WORK/eval-locks/` (`flock -n`) stops two lanes from evaluating the same run together. A lane that finds a run locked moves on, and that run does not keep the lane alive.
 - After 3 failures, a run is given up on and listed in the status file. The lane has no `set -e`, so one failed run does not stop it.
 - When a full pass finds no work left and no training queue (`sweep_queue.py`) is running, the lane exits. Otherwise it sleeps 5 minutes and starts the next pass. The `pgrep` pattern is anchored to the Python interpreter so it does not match an SSH shell whose command line merely mentions the file.
 - Check on it with `cat $WORK/eval-status-6.txt; tail logs/eval-queue-6.log`. The status file shows the lane's PID (also its process group), its settings, current work and one line per run.
@@ -296,7 +296,7 @@ Samples from the untrained policy (pi_0) on one card for a baseline or a best-of
   | `<dev>` | 8103 | `data/test.parquet` | 1 | `-` | `$R/pi0-test-n1.jsonl` | |
   | `<dev>` | 8102 | `data/dev.parquet` | 1024 | 50 | `$R/bon-dev-n1024.jsonl` | reward against KL, 50 paragraphs |
 
-  The best-of-n call above is the one recorded in commit 0bced60. The curve in the report comes from the later rerun with the current selection code (`.planning/.../run_plan.md` step 5.4, `progress.md`): the same call with output `$R/bon-dev-n1024-v2.jsonl` (1,100 rows, 50 paragraphs). `docs/glossary.md` names that file.
+  The best-of-n call above is the one recorded in commit 0bced60. The curve in the report comes from the later rerun with the current selection code: the same call with output `$R/bon-dev-n1024-v2.jsonl` (1,100 rows, 50 paragraphs). `docs/glossary.md` names that file.
 
 ## Serve the Gemma judge
 
