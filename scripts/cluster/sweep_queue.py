@@ -297,7 +297,7 @@ def kill_group(proc: subprocess.Popen[bytes]) -> bool:
     """
     if sys.platform == "win32":  # lets mypy on Windows skip the POSIX-only calls below
         raise SystemExit("sweep_queue.py runs on the Linux node only")
-    for sig in (signal.SIGTERM, signal.SIGKILL):  # pylint: disable=no-member  # POSIX only
+    for sig in (signal.SIGTERM, signal.SIGKILL):  # pylint: disable=no-member,useless-suppression  # POSIX only
         for _ in range(30):
             proc.poll()  # reap the leader, or its zombie keeps the group alive
             pids = session_pids(proc.pid)
@@ -483,7 +483,7 @@ def main() -> int:
     if sys.platform == "win32":  # lets mypy on Windows skip the POSIX-only calls below
         raise SystemExit("sweep_queue.py runs on the Linux node only")
     # POSIX only; the decision logic above is tested on Windows
-    import fcntl  # noqa: PLC0415  # pylint: disable=import-outside-toplevel,import-error
+    import fcntl  # noqa: PLC0415  # pylint: disable=import-outside-toplevel,import-error,useless-suppression
 
     profile, job_list = sys.argv[1:3]
     # Paths on the command line are relative to the repository, as in run_arm.sh.
