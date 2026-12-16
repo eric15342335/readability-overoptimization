@@ -4,7 +4,15 @@
 # See docs/cluster.md#bring-up-a-node for HOST, PROFILE, PAYLOAD_SRC, TOOLKIT, RESEED, FORCE, SSH.
 set -euo pipefail
 : "${PORT:?set PORT to the instance SSH port}"
-HOST=${HOST:-root@ssh-gateway.invalid}
+# The SSH gateway is private, so it lives in the git-ignored .env (.env.example lists it).
+env_file=$(dirname "$0")/../../.env
+if [[ -f $env_file ]]; then
+    set -a
+    # shellcheck source=/dev/null
+    source "$env_file"
+    set +a
+fi
+HOST=${HOST:-root@${CLUSTER_SSH_HOST:?set CLUSTER_SSH_HOST in .env (see .env.example)}}
 PROFILE=${PROFILE:-configs/cluster/metax_c550.env}
 PAYLOAD_SRC=${PAYLOAD_SRC:-.scratch} # the large files git does not track
 # TOOLKIT (optional) names a toolkit checkout whose lib/ replaces the copy in scripts/cluster/toolkit.
