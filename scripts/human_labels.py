@@ -539,7 +539,8 @@ def _retest_rows(
 ) -> list[MetricRow]:
     """Compare each retest answer with the first answer to the same pair.
 
-    The 95% intervals resample the retest pairs. With 30 pairs they are wide.
+    The 95% intervals resample the retest pairs. With 30 pairs they are wide. The last row is
+    the median seconds per retest answer.
     """
     retest_labels = read_labels(retest_path)
     pairs = [
@@ -551,9 +552,12 @@ def _retest_rows(
         if "retest_of" in row and i in retest_labels and row["retest_of"] in labels
     ]
     first, second = _codes([p[0] for p in pairs]), _codes([p[1] for p in pairs])
+    seconds = np.array([label.lead_time for label in retest_labels.values()], dtype=float)
+    seconds = seconds[~np.isnan(seconds)]
     return [
         _stat_row("retest_agreement", "retest", first, second, agreement, seed),
         _stat_row("retest_kappa", "retest", first, second, cohen_kappa, seed),
+        _row("median_seconds", "retest", int(seconds.size), _median(seconds)),
     ]
 
 

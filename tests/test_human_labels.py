@@ -256,6 +256,28 @@ def test_the_retest_kappa_gets_a_bootstrap_interval_over_the_retest_pairs(tmp_pa
     assert row["ci_low"] < row["ci_high"]
 
 
+def test_score_reports_the_median_seconds_per_retest_answer(tmp_path: Path) -> None:
+    pool, out = _export(tmp_path)
+    key = _key(out)
+    main = [i for i, row in key.items() if "retest_of" not in row]
+    retested = [i for i, row in key.items() if "retest_of" in row]
+    export = [
+        {"data": {"id": i}, "annotations": [_timed(_answer(key[i], True), 60.0)]} for i in main
+    ]
+    # The 4 retest answers take 2, 4, 6 and 8 seconds, so their median is 5.
+    retest = [
+        {"data": {"id": i}, "annotations": [_timed(_answer(key[i], True), 2.0 * n)]}
+        for n, i in enumerate(retested, 1)
+    ]
+    (out / "export.json").write_text(json.dumps(export), encoding="utf-8")
+    (out / "retest-export.json").write_text(json.dumps(retest), encoding="utf-8")
+    rows = hl.score_labels(
+        out / "export.json", out / "key.jsonl", pool, out / "retest-export.json", drop=_no_drop
+    )
+    value = {(r["metric"], r["group"]): (r["n"], r["value"]) for r in rows}
+    assert value[("median_seconds", "retest")] == (4, pytest.approx(5.0))
+
+
 def test_score_refuses_a_partial_export(tmp_path: Path) -> None:
     pool, out = _export(tmp_path)
     key = _key(out)
