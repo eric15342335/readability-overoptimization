@@ -2,31 +2,8 @@
 # grouping and cooldown below. Docs: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
-  # pyproject.toml + uv.lock at the repo root (dependency groups and the explicit
-  # pytorch indexes are read from pyproject.toml).
-  - package-ecosystem: "uv"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "06:00"
-      timezone: "Asia/Shanghai"
-    # Pyproject keeps ">=" floors; only refresh uv.lock instead of raising every floor.
-    versioning-strategy: "lockfile-only"
-    open-pull-requests-limit: 5
-    # Wait before proposing a fresh release (version updates only, not security updates).
-    cooldown:
-      default-days: 5
-      semver-major-days: 14
-    groups:
-      # One PR for all minor and patch bumps; majors stay as separate PRs.
-      python-minor-patch:
-        update-types: ["minor", "patch"]
-    labels: ["dependencies", "python"]
-    commit-message:
-      prefix: "build(deps)"
-      include: "scope"
-
+  # No "uv" entry: every uv.lock update re-downloads the spaCy model from a GitHub release
+  # URL, which GitHub rejects with the Dependabot token, so all uv updates fail.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -42,5 +19,5 @@ updates:
         update-types: ["minor", "patch"]
     labels: ["dependencies", "github-actions"]
     commit-message:
-      prefix: "ci(deps)"
+      prefix: "ci"
       include: "scope"
