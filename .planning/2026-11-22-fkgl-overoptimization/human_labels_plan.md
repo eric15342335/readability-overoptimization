@@ -146,6 +146,23 @@ The author remembers even more of the first answers, so a retest kappa of 0.4 or
 about consistency; a kappa below 0.4 still triggers the redo rule, which the author chose to keep
 on 2026-12-14. The report gives the real gaps and says the gap was shortened twice after scoring.
 
+## Retest result and the redo rule dropped (2026-12-16, after the retest was scored)
+
+The retest kappa is 0.096 [-0.118, 0.326] (agreement 13 of 30), below the 0.4 line. The real gap
+between the two answers was 2.5 to 4.8 days (median 3.5). The retest took a median of 8.5 seconds
+per item, against 42 seconds for the first 113 main labels.
+
+The author then dropped the redo rule. Their reason: they are not a strong English reader, they
+judge by overall impression, and they cannot spend the minute per item that checking facts needs,
+so a second pass by the same labeller would not be more careful. This decision was made after the
+retest result was seen, and the report says so.
+
+Reading for the report: one non-native labeller, the author, who labelled quickly; the labels are
+not reliable enough to check the judges, so the human check is inconclusive and confirms neither
+judge. The rough agreement ceiling this noise allows is 0.18 with GLM and 0.25 with Qwen, and the
+measured agreement (0.09 and 0.02) is at or below it. The rise in fact-wrong ticks on trained
+rewrites across stages is at most a hint. Human labelling is finished.
+
 ## Not in this plan
 
 The NLI calibration sheet (30 rewrites, dropped and added facts per sentence) is a separate task.
