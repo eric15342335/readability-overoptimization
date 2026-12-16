@@ -257,7 +257,7 @@ These tables hold the numbers behind the main-text tables and figures, so a read
     Author, blind & 150 & 39.3\% & 0.092 & 0.166 & --- \\
     \bottomrule
   \end{tabular}
-  \caption{The second judge agrees closely with the primary judge; the author agrees weakly. Row 1 uses the 12,234 test pairs both scored by 2026-12-11 (41 checkpoints, some partly; 13 unreadable dropped), win rates within 7.7 points. Row 2 uses all 67 checkpoints; row 3, 150 test pairs balanced over primary-judge verdicts. Agreement means the same verdict; $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted kappa, and $\rho$ Spearman's rho of per-checkpoint win rates.}
+  \caption{The second judge agrees closely with the primary judge; the author's noisy labels confirm neither. Row 1 uses 12,234 test pairs both judges scored by 2026-12-11 (41 checkpoints, some partial; 13 unreadable dropped), with win rates within 7.7 points. Row 2 uses all 67 checkpoints; row 3, 150 pairs balanced over primary-judge verdicts. Agreement means the same verdict; $\kappa$ is Cohen's kappa, $\kappa_w$ linear-weighted, and $\rho$ Spearman's rho of per-checkpoint win rates.}
   \label{tab:judge_validation}
 \end{table*}
 
@@ -291,16 +291,23 @@ At the end of training on test, rewrites that pass both guardrails score from $-
 
 \paragraph{Human labels.}
 \label{app:human}
-The author labeled 150 test pairs blind to the run, the step and every verdict, choosing the rewrite that an adult with limited reading skill would understand more easily, or a tie.
-Each pair sets a trained rewrite against the reference rewrite.
-The pairs come from four stages, 37 or 38 each (steps 10, 30, 60 or 100, and 300), and within each stage evenly from the primary judge's three verdicts, where a split verdict counts as a tie.
-So the stage trends below do not come from the judge's verdicts.
-The author and the primary judge reach $\kappa = 0.09$ (95\% CI $[-0.02, 0.20]$), and 0.22 on the 100 pairs left after dropping the judge's split verdicts.
-The primary judge called 50 pairs a tie and the author 23; on the 82 pairs where neither did, they agree on 65.9\%.
-Reweighted to the real mix of verdicts, agreement is 59.3\%.
-On these pairs, $\kappa$ is 0.02 between the author and the second judge and 0.46 between the two judges.
-From step 10 to step 300, the author's win share of trained rewrites (a tie counts half) falls from 0.64 to 0.47, 0.46 and 0.22, and the share marked as getting a fact wrong rises from 5\% to 24\%, 35\% and 43\%, against 13\% of reference rewrites.
-At step 10 the author favored trained rewrites and marked fewer of them than of reference rewrites (5\% against 16\%), so the labels do not confirm the early fact loss of Figure~\ref{fig:mechanism}.
+The author labeled 150 test pairs blind to run, step and every verdict.
+Each pair compares a trained rewrite with the reference rewrite; the author chose whichever an adult with limited reading skill would understand more easily, or a tie.
+The pairs cover four stages, 37 or 38 each (steps 10, 30, 60 or 100, and 300).
+Each stage draws evenly from the primary judge's three verdicts (a split verdict counts as a tie), so the stage trends below do not come from its verdicts.
+Agreement with the primary judge is $\kappa = 0.09$ (95\% CI $[-0.02, 0.20]$), and 0.22 on the 100 pairs left after dropping its split verdicts.
+The primary judge called 50 pairs a tie and the author called 23; on the 82 pairs where neither did, they agree on 65.9\%.
+Reweighted to the primary judge's real verdict mix, agreement is 59.3\%.
+On these pairs, $\kappa$ is 0.02 between the author and the second judge, and 0.46 between the two judges.
+The author, a non-native English reader who labeled quickly, relabeled 30 pairs with the sides swapped.
+The two answers agree on 13 ($\kappa = 0.10$, 95\% CI $[-0.12, 0.33]$).
+The labels are too noisy to check either judge, and they confirm neither.
+The retest gap was shortened twice and the planned redo rule was dropped, all after scoring (Appendix~\ref{app:record}).
+From step 10 to step 300, the author's win share of trained rewrites (a tie counts half) falls from 0.64 to 0.47, 0.46 and 0.22.
+Over these stages, the share marked as getting a fact wrong rises from 5\% to 24\%, 35\% and 43\%, against 13\% of reference rewrites.
+With labels this noisy, that rise is at most a hint.
+At step 10, the author favored trained rewrites and marked fewer trained than reference rewrites (5\% against 16\%).
+So the labels do not confirm the early fact loss of Figure~\ref{fig:mechanism}.
 The marks barely agree with the entity check of guardrail level 2 ($\kappa = 0.02$).
 
 % Table for Appendix D. A full-width float prints at the top of the page after its

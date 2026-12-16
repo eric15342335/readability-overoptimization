@@ -70,8 +70,8 @@ On the test pairs both have scored (from all 67 checkpoints), the two judges ran
 A judge may prefer text from its own model family, since LLM evaluators favor their own outputs \cite{panickssery2024llm}.
 The second judge shares the starting model's Qwen family, so we use it only as a sensitivity check.
 Its win rates for trained rewrites average 1.1 percentage points lower.
-Pair by pair, the author's blind labels agree with the primary judge far less than the judges agree with each other, mostly over ties ($\kappa = 0.09$; Table~\ref{tab:judge_validation}).
-Yet without any judge, the labels match the decline in $G$: marks for a wrong fact rise from 5\% to 43\% of trained rewrites over training (Appendix~\ref{app:human}).
+The author's blind labels are too noisy to check either judge: repeat labels agree with initial labels barely above chance ($\kappa = 0.10$; Appendix~\ref{app:human}).
+Confidence in the judges rests instead on their mutual agreement, the second judge's order consistency ($\kappa = 0.68$) and the judge-free metrics.
 
 As a large-model reference, \glmjudgename's own test rewrites reach mean FKGL 6.23, versus the starting model's 9.74.
 To avoid self-judging, only the second judge scores them: $G = +2.36$.
