@@ -1,9 +1,8 @@
 """Export blind pairs for human labelling in Label Studio, and score the labels against GLM.
 
 The human labels check the GLM judge. Each labelled pair is the same comparison that GLM made: a
-trained rewrite against the starting model's rewrite of the same test paragraph. The plan is in
-``.planning/2026-11-22-fkgl-overoptimization/human_labels_plan.md`` and the labelling rules are in
-``human_labels_guideline.md`` in the same folder.
+trained rewrite against the starting model's rewrite of the same test paragraph. The labelling
+rules are in ``docs/human-labels-guideline.md``.
 
 The ``export`` subcommand samples 150 pairs from the judged test files, stratified by training
 stage and by the GLM verdict class. It puts the trained rewrite on side A or side B at random and

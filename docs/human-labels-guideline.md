@@ -1,7 +1,6 @@
 # Guideline for the human labels
 
-This guideline is fixed before any labelling starts, and it is committed to git first. The plan
-that goes with it is `human_labels_plan.md`.
+This guideline is fixed before any labelling starts, and it is committed to git first.
 
 ## What each screen shows
 
@@ -40,7 +39,7 @@ ticked, whatever the answer to the main question is. The hotkey is Q for A and W
 3. Label in sittings of at most about 45 minutes, so tiredness does not change the answers.
 4. Do not go back and change a saved answer, unless you pressed the wrong key by mistake.
 5. The 30 retest screens come after the last of the 150 (planned 7 days later, shortened on
-   2026-12-14 and again on 2026-12-16; the plan says why). Do not look at your
-   first answers before or during the retest.
+   2026-12-14 and again on 2026-12-16; the report's reproducibility appendix says why). Do not
+   look at your first answers before or during the retest.
 6. If the test-retest kappa is below 0.4, relabel all 150 in a fresh pass with newly shuffled
    sides. Never relabel a single item because a judge disagreed with it.
