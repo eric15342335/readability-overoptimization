@@ -87,7 +87,7 @@ From Git Bash on the PC, run `PORT=<ssh-port> scripts/cluster/up.sh`.
 - Safe to run again because both halves skip completed work. Run it again after restarting an instance. See "Bring up an instance" in `AGENTS.md` for why `stage_model.sh` must not be called alone first.
 - Variables:
   - `PORT` (required): the instance's SSH port.
-  - `HOST`: default `root@ssh-gateway.invalid`.
+  - `HOST`: default `root@$CLUSTER_SSH_HOST`. `up.sh` and `ssh.ps1` read the gateway `CLUSTER_SSH_HOST` from the git-ignored `.env` (see `.env.example`) and stop if it is not set.
   - `PROFILE`: default `configs/cluster/metax_c550.env`. `WORK` is read from this profile so it is defined in one place.
   - `PAYLOAD_SRC`: local folder with the large files, default `.scratch`.
   - `TOOLKIT` (optional): a toolkit checkout whose `lib/` replaces the copy in `scripts/cluster/toolkit`.
