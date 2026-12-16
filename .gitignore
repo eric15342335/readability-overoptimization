@@ -33,6 +33,8 @@ hf_cache/
 
 # Agent scratch space (research notes, handoff text, temporary archives)
 .scratch/
+# Private working notes (plans, progress log, findings), kept on disk only
+.planning/
 # Answer key of the blind human labels (scripts/human_labels.py writes it under .scratch/ by default)
 key.jsonl
 
