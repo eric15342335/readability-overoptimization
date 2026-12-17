@@ -16,9 +16,9 @@ copyright = "CS40008.01 course project, Fall 2026"
 
 nav = [
   { "Home" = "index.md" },
+  { "Reproduce" = "reproduce.md" },
   { "Glossary" = "glossary.md" },
   { "Cluster" = "cluster.md" },
-  # { "Reproduce" = "reproduce.md" },
 ]
 
 [project.theme]

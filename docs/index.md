@@ -1,70 +1,64 @@
-# Readability over-optimization
+---
+hide:
+  - navigation
+  - toc
+---
 
-When does optimizing a readability formula (FKGL) stop helping readers? Individual project for CS40008.01 NLP and LLMs, Fall 2026.
+# When Does Optimizing a Readability Formula Stop Helping Readers?
 
-!!! note "Draft notes"
-    This page is a point-form placeholder. The prose will be rewritten later.
+Training `Qwen3-1.7B` with GRPO to lower the Flesch-Kincaid Grade Level of English Wikipedia paragraphs cuts reading grade by dropping facts, leaving judged quality below the prompted starting model.
 
-## What the project is
+[Read the report PDF](https://eric15342335.github.io/readability-overoptimization/report.pdf){ .md-button .md-button--primary }
+[Reproduce](reproduce.md){ .md-button }
+[GitHub](https://github.com/eric15342335/readability-overoptimization){ .md-button }
 
-This project trains a language model with GRPO to rewrite Wikipedia paragraphs at a lower reading grade, using the Flesch-Kincaid Grade Level (FKGL) as the reward. It compares two reward types: the FKGL-reduction reward (`unbounded`) and the grade-6 target reward (`band`), with and without guardrails (`GUARDS`). The study measures when the formula keeps improving while an independent LLM judge stops preferring the rewrites over those of the starting model (pi_0). Training runs on a rented MetaX C550 cluster. Judging runs from the PC against a self-hosted judge endpoint.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.png" />
+  <img alt="Three panels. Reading grade on test: Wikipedia source 14.00, prompted starting model 9.74, LLM-judge reward 7.68 (seed 1) and 8.21 (seed 2), FKGL-reduction reward -3.40, below grade 0 from one-word replies. Per-criterion judging on 100 dev paragraphs, FKGL-reduction reward, seed 1: simplicity peaks at +1.79 and ends at -0.70 by step 60, while faithfulness falls to -5.30, the floor where every pair is lost. Judged quality G at step 300 on test: LLM-judge reward +0.17 (seed 1) and +0.58 (seed 2); with KL penalty 0.05, grade-6 target reward -0.41 and FKGL-reduction reward -1.13; with no KL penalty, grade-6 target reward -4.78 and FKGL-reduction reward -6.40, the floor. Noise band -0.24 to +0.15." src="assets/hero-light.png" width="900" />
+</picture>
 
-## Read the results
+<div class="grid cards" markdown>
 
-- Final report (ACL format, PDF): [`report/main.pdf`](https://github.com/eric15342335/readability-overoptimization/blob/main/report/main.pdf)
-- Project words and the plain names used in documents: [Glossary](glossary.md)
+-   :lucide-terminal: **Reproduce on a PC**
 
-## Quick start
+    ---
 
-Install the light dependencies and quality tools, then run the tests:
+    Run tests, regenerate all figures from released CSVs, build the PDF, or judge a local rewrites file.
 
-```bash
-uv sync
-uv run pytest
-```
+    [Follow the reproduction guide](reproduce.md)
 
-Run the same quality checks that CI runs:
+-   :lucide-server: **GPU-node runbook**
 
-```bash
-uv run ruff check src scripts tests report
-uv run ruff format --check src scripts tests report
-uv run mypy
-uv run pylint src scripts tests report
-uv run pyscn check src scripts tests report
-```
+    ---
 
-Install optional CUDA workstation extras (torch, transformers, sentence-transformers):
+    Set up the container environment and run GRPO training, best-of-n sampling, checkpoint scoring, and probes.
 
-```bash
-uv sync --group local-gpu
-```
+    [Open the cluster runbook](cluster.md)
 
-Build the report PDF (needs a TeX distribution with `latexmk`):
+-   :lucide-book-open: **Metric glossary**
 
-```bash
-cd report
-latexmk -pdf main
-```
+    ---
 
-Preview this documentation site locally:
+    Definitions for judged quality `G`, drift distance `d`, the self-comparison noise band, and cumulative guardrails.
 
-```bash
-uv run --group docs zensical serve
-```
+    [Read the glossary](glossary.md)
 
-## Repository layout
+-   :lucide-file-text: **ACL report: six pages plus appendices**
 
-| Path | Contents |
-| --- | --- |
-| `src/readability_overoptimization/` | Metrics, reward types, data splits, sampling and judging, CLI |
-| `scripts/` | GRPO training, smoke test, checkpoint scoring, judging from the PC |
-| `scripts/cluster/` | Bring-up, provisioning, and sweep queues for the cluster instance |
-| `configs/cluster/` | Environment profiles for the training and judge nodes |
-| `report/` | Final report sources, figures, and regression checks |
-| `tests/` | Unit tests and GPU-free fakes for the OpenAI-compatible server |
+    ---
 
-## More
+    Setup, reward and guardrail comparisons, curve fits, and limitations for the Fudan University CS40008.01 project.
 
-- [Cluster and shell scripts](cluster.md): how to run every script, with reasons and caveats
-- [README](https://github.com/eric15342335/readability-overoptimization/blob/main/README.md): layout and cluster run steps
-- [AGENTS.md](https://github.com/eric15342335/readability-overoptimization/blob/main/AGENTS.md): rules for working on the cluster instance and vLLM rollout
+    [Download report.pdf](https://eric15342335.github.io/readability-overoptimization/report.pdf)
+
+</div>
+
+!!! warning "Released data versus rerun requirements"
+    The `results/summary/` directory holds the per-checkpoint summary tables (dev, test, and best-of-n), curve fits, judge agreement, and probe results, and one command rebuilds the report's figures from it. A few reported values appear only in the report and are absent from `results/summary/`: the two noise bands, the example rewrites and their per-paragraph numbers (quoted in the report's appendix and the README example card), and two small judge-check values. Model checkpoints (6.8 GB each), raw rewrites, and judge verdicts are omitted from the release, so the `analyze` and `fit` commands cannot run from a fresh clone. Full training or checkpoint scoring requires GPUs plus a judge endpoint.
+
+## Report preview
+
+[<img src="assets/report-page1.png" alt="First page of the ACL report showing the abstract and teaser figure" width="360" />](https://eric15342335.github.io/readability-overoptimization/report.pdf)
+
+Code is licensed under MIT; the report, figures, asset images, and summary tables are licensed under CC BY 4.0. The Wikipedia text quoted in the example card image, Figure 2 of the report, and the report's appendix gallery remains under Wikipedia's CC BY-SA 4.0 license. Built with verl, vLLM, SGLang, Qwen, Gemma, GLM, and Zensical.

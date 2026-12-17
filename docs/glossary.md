@@ -2,6 +2,16 @@
 
 This glossary explains the words this project uses in its notes, code, and scripts. Each entry gives the term, the plain name we now use in documents, and a short meaning.
 
+## Terms for readers
+
+- **FKGL**: Flesch-Kincaid Grade Level estimates the US school grade needed to read a text, where lower values mean easier reading. It uses only word and sentence lengths, `0.39 x (words per sentence) + 11.8 x (syllables per word) - 15.59`, so scores can fall below zero.
+- **G**: Judged quality is the log-odds that the judge prefers a trained model's rewrite over the starting model's fixed rewrite. A value of 0 means no preference, positive values mean better than the starting model, and negative values mean worse.
+- **GRPO**: Group Relative Policy Optimization is a reinforcement-learning (RL) method. For each paragraph, the model writes several rewrites, scores each one with a reward, and updates toward the higher-reward rewrites.
+- **The judge**: A separate large language model (GLM-5.3-Flash, the primary evaluation judge) compares a trained model's rewrite against one from the starting model. It picks which rewrite a reader with limited reading skill would understand better while keeping the facts, scoring each pair in both orders and counting disagreements as ties.
+- **Noise band**: Comparing a second sample from the starting model against its own reference rewrite gives the 95% confidence interval noise band, where G is indistinguishable from the starting model. The dev band of [-0.14, +0.57] (100 pairs from the 200-paragraph tuning set) applies to dev claims, and the test band of [-0.24, +0.15] (300 pairs from the 300-paragraph held-out set) applies to test numbers. With a +0.5 correction keeping G finite, the lowest possible G is -6.40 on the 300 test pairs and -5.30 on the 100 dev pairs, which means every pair was lost in both orders.
+
+## Names in files and notes
+
 Some names appear only in documents. We can change them freely. Other names are baked into file names, such as checkpoint folders, results files, and verdict files (`*.verdicts.jsonl`). Those names must stay as they are. Renaming them would break resuming a run or loading saved results. Each entry says "In file names: yes" when a name is baked into a file name.
 
 ## Most confusing ten
@@ -24,7 +34,7 @@ Some names appear only in documents. We can change them freely. Other names are 
 
 9. `dense`. Plain name: every-step early runs. These four short training runs save a checkpoint at every step from 1 to 10 to inspect early behavior. The word has nothing to do with dense neural network layers. In file names: yes, in judged result files such as `test-dense-*.jsonl`.
 
-10. `card`, `node`, `instance`, `tenant drive`. A card is one GPU. A node or instance is one rented cluster machine with several GPUs and a temporary `/root` disk. The tenant drive is the network drive under `/inspire/store/...`. It is the only disk that keeps files after the instance stops. In file names: no.
+10. `card`, `node`, `instance`, `tenant drive`. A card is one GPU. A node or instance is one rented cluster machine with several GPUs and a temporary `/root` disk. The tenant drive is the cluster's network drive (`$MODEL_STORE` in the profile). It is the only disk that keeps files after the instance stops. In file names: no.
 
 ## Rewards and checks
 
