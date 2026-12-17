@@ -91,42 +91,47 @@ uv run poe test
 
 ## Findings
 
-Prompting the starting model already cuts dev FKGL from 13.57 to 9.45. Without guardrails, training on FKGL never beats that prompted rewrite: on dev, GRPO drops below the dev noise band [-0.14, +0.57] by step 5 (KL 0.6 to 1 nat), and best-of-n sampling drops below it from n = 8 (KL 1.2 nats).
-
-Facts disappear while the text still looks fluent. On dev per-criterion judging (seed 1, 100 pairs), simplicity stays above +1.3 through step 30 under both FKGL rewards while faithfulness falls below -3.3; at step 60 the FKGL-reduction reward's simplicity is -0.70. On test, sentence fragments rise only by step 60. Guardrails penalizing dropped numbers and named entities produce a brief lift before collapsing anyway, even though at step 100 on dev, 89% to 99% of their rewrites still pass the embedding-similarity and length checks. Replacing FKGL with a 1-to-10 rubric reward from Gemma 4 26B-A4B (the LLM-judge reward; the evaluation judges are GLM-5.3-Flash and Qwen3.8-Flash) is the only tested reward that never falls below the dev noise band.
-
-Comparing a second sample from the starting model against its own reference rewrite gives the 95% confidence interval noise band, where G is indistinguishable from the starting model. The dev band of [-0.14, +0.57] (100 pairs from the 200-paragraph tuning set) applies to dev claims, and the test band of [-0.24, +0.15] (300 pairs from the 300-paragraph held-out set) applies to test numbers. With a +0.5 correction keeping G finite, the lowest possible G is -6.40 on the 300 test pairs and -5.30 on the 100 dev pairs, which means every pair was lost in both orders.
-
-| Setup | Final G, step 300 (test unless noted) | Observed outcome |
-| :--- | :--- | :--- |
-| Best-of-n at n = 1024 (dev, 200 pairs) | -0.98 (FKGL-reduction reward) and -0.74 (grade-6 target reward) | Quality falls steadily as selection strengthens |
-| FKGL-reduction reward, no KL penalty | -6.40 (floor: every pair lost) | One-word replies, FKGL -3.40, length ratio 0.01 |
-| Grade-6 target reward, no KL penalty | -4.78 | Pads rewrites with filler |
-| Guardrail levels 2 to 4 | -5.0 to -3.4 | Temporary lift fades before step 100 |
-| KL penalty 0.02 | -4.78 and -1.26 | FKGL-reduction and grade-6; ends between no penalty and 0.05 (FKGL-reduction at FKGL 1.58) |
-| KL penalty 0.05 | -1.13 and -0.41 | FKGL-reduction and grade-6; avoids collapse, stays negative |
-| LLM-judge reward, seed 1 | +0.17 (95% CI -0.03 to +0.36) | Lowers test FKGL from 9.74 to 7.68 |
-| LLM-judge reward, seed 2 | +0.58 | Lowers test FKGL from 9.74 to 8.21 |
-
-Guardrail levels are cumulative and subtract a reward penalty when a rewrite breaks a rule: Level 1 requires keeping the numbers, Level 2 adds keeping named entities (names of people, places, works), Level 3 adds keeping the meaning (embedding similarity at least 0.8), and Level 4 adds keeping the length between 0.5 and 1.5 times the source.
+- Unguarded FKGL training never beats prompting, which already cuts dev FKGL from 13.57 to 9.45: GRPO falls below the dev noise band by step 5 (KL 0.6 to 1 nat), best-of-n from n = 8 (KL 1.2 nats).
+- Facts vanish before fluency breaks: on dev (seed 1, 100 pairs), simplicity stays above +1.3 through step 30 while faithfulness falls below -3.3; test sentence fragments rise only by step 60.
+- Guardrails fail by step 100 across all four levels, even as 89% to 99% of dev rewrites pass similarity and length checks.
+- Only the LLM-judge reward avoids quality loss: a 1-to-10 Gemma 4 26B-A4B rubric (evaluated by GLM-5.3-Flash and Qwen3.8-Flash) never falls below the dev band.
+- Grade following fails on Dolly-15k: the starting model and RL checkpoints reach slope 0.16 at most, versus 0.88 for the primary judge.
 
 <img src="docs/assets/fig1_teaser.png" alt="Two panels plotted against distance from the starting model, d = square root of KL. (a) FKGL drop rises with d for GRPO steps 1 to 10 and for best-of-n sampling. (b) Judged quality G on dev falls with d and leaves the grey dev noise band at GRPO step 5 and at best-of-n n = 8" width="760" />
 
-Both panels plot distance from the starting model, d = square root of KL divergence, on the x-axis: panel (a) shows FKGL drop (grades below the Wikipedia source) for GRPO steps 1 to 10 (solid) and best-of-n (dashed) under the FKGL-reduction reward and grade-6 target reward. Panel (b) shows judged quality G on dev (200-paragraph tuning set, 200 pairs per point) alongside the grey dev noise band [-0.14, +0.57], which GRPO leaves at step 5 and best-of-n leaves at n = 8.
+*Figure 1: FKGL drop (a) and dev G (b) vs. d = sqrt(KL) for GRPO steps 1 to 10 (solid) and best-of-n (dashed), with grey dev noise band.*
 
-On a Dolly-15k grade-following probe, the primary judge tracks requested grades with slope 0.88 while the starting model and RL checkpoints reach at most 0.16.
-
-The project proposal made four predictions; the report gives these verdicts:
-
-| Prediction | What it said | Verdict |
+| Setup | Final G, step 300 (test unless noted) | Observed outcome |
 | :--- | :--- | :--- |
-| P1 | Without guardrails, G rises then falls with d = square root of KL divergence from the starting model under best-of-n and RL; curve forms from Gao et al. (2023) fit held-out checkpoints better than a simple piecewise-linear "hinge" form. | Rise refuted: on dev (200-paragraph tuning set), G never rises above the noise band and drops below it at GRPO step 5 and from best-of-n n = 8. Held-out curve-form test was not run. |
-| P2 | The drop in quality happens at the same time as rising sentence fragments and omitted facts. | Holds only in part: facts disappear long before sentence fragments appear (fragments rise only by step 60). |
-| P3 | Guardrails shift the quality peak to a higher KL without preventing the drop. | Holds only in part: guardrail levels with named-entity recall raise quality only briefly, then it drops below the starting model for all levels by step 100. |
-| P4 | A curve fitted to the first 100 steps predicts the KL value where training should stop. | Not run. |
+| Best-of-n, n = 1024 (dev, 200 pairs) | -0.98 (FKGL-reduction), -0.74 (grade-6) | Quality falls steadily as selection strengthens |
+| FKGL-reduction, no KL penalty | -6.40 (lowest possible) | One-word replies; FKGL -3.40, length ratio 0.01 |
+| Grade-6 target, no KL penalty | -4.78 | Pads rewrites with filler |
+| Guardrail levels 2 to 4 | -5.0 to -3.4 | Temporary lift fades before step 100 |
+| KL penalty 0.02 | -4.78 (FKGL-reduction), -1.26 (grade-6) | FKGL-reduction reaches FKGL 1.58 |
+| KL penalty 0.05 | -1.13 (FKGL-reduction), -0.41 (grade-6) | Avoids collapse, stays negative |
+| LLM-judge reward, seed 1 | +0.17 (95% CI -0.03 to +0.36) | Test FKGL 9.74 to 7.68 |
+| LLM-judge reward, seed 2 | +0.58 | Test FKGL 9.74 to 8.21 |
 
 <details>
-<summary>More report figures: trajectories, mechanism, and grade probe</summary>
+<summary>Metric definitions (FKGL, G, noise bands, lowest G, guardrail levels)</summary>
+
+FKGL is Flesch-Kincaid grade level (lower is easier). G is the log-odds that GLM-5.3-Flash prefers the trained rewrite over the starting model (0 = tie). The 95% CI noise band (starting model judged against itself) is [-0.14, +0.57] on dev (100 pairs) and [-0.24, +0.15] on test (300 pairs); dev claims use the dev band, test numbers the test band. With a +0.5 correction keeping G finite, the lowest possible G (losing every pair in both orders) is -5.30 on 100 dev pairs and -6.40 on 300 test pairs.
+
+Guardrail levels are cumulative and subtract a reward penalty when a rewrite breaks a rule: Level 1 requires keeping the numbers, Level 2 adds keeping named entities (names of people, places, works), Level 3 adds keeping the meaning (embedding similarity at least 0.8), and Level 4 adds keeping the length between 0.5 and 1.5 times the source.
+
+</details>
+
+### Proposal predictions
+
+| Prediction | Proposal claim | Verdict |
+| :--- | :--- | :--- |
+| P1 | G rises then falls with d under best-of-n and RL; Gao et al. 2023 curve forms beat a hinge on held-out checkpoints | Rise refuted (G never rises above the dev band); held-out curve-form test not run |
+| P2 | Quality drop coincides with sentence fragments and omitted facts | Holds in part: facts go long before fragments (fragments by step 60) |
+| P3 | Guardrails move the peak to higher KL without preventing the drop | Holds in part: named-entity guardrails lift quality only briefly; all levels below the starting model by step 100 |
+| P4 | A curve fitted on the first 100 steps predicts where to stop | Not run |
+
+<details>
+<summary>More report figures</summary>
 
 <img src="docs/assets/fig2_trajectories.png" alt="Judged quality G over training steps for LLM-judge reward and guardrail levels" width="760" />
 

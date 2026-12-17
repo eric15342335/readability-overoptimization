@@ -59,6 +59,38 @@ Training `Qwen3-1.7B` with GRPO to lower the Flesch-Kincaid Grade Level of Engli
 
 ## Report preview
 
-[<img src="assets/report-page1.png" alt="First page of the ACL report showing the abstract and teaser figure" width="360" />](https://eric15342335.github.io/readability-overoptimization/report.pdf)
+<div class="grid cards" markdown>
+
+-   [![Page 1 of the report When Does Optimizing a Readability Formula Stop Helping Readers?](assets/report-page1.png){ width="380" loading="lazy" }](https://eric15342335.github.io/readability-overoptimization/report.pdf)
+
+    *Page 1 preview. Click the page to open the full PDF.*
+
+-   **When Does Optimizing a Readability Formula Stop Helping Readers?**
+
+    6 pages plus appendices (20 pages in total, PDF)
+
+    ---
+
+    **Main sections**
+
+    - Introduction
+    - Related Work
+    - Experimental Setup
+    - Results
+    - Discussion and Iteration
+    - Conclusion and Limitations
+
+    **Appendices**
+
+    - A. Reproducibility
+    - B. Prompts and Calibration
+    - C. Full Result Tables
+    - D. Examples of Measured Failures
+    - E. Record of Material AI Assistance
+    - F. Reproduction Steps
+
+    [Read the report (PDF)](https://eric15342335.github.io/readability-overoptimization/report.pdf){ .md-button .md-button--primary }
+
+</div>
 
 Code is licensed under MIT; the report, figures, asset images, and summary tables are licensed under CC BY 4.0. The Wikipedia text quoted in the example card image, Figure 2 of the report, and the report's appendix gallery remains under Wikipedia's CC BY-SA 4.0 license. Built with verl, vLLM, SGLang, Qwen, Gemma, GLM, and Zensical.
