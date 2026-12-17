@@ -1,3 +1,18 @@
+/* The theme's indigo accent (#526cfe), the colour of the current page in the sidebar and of hovered
+   links, is 4.3:1 on white and 4.2:1 on the dark background, under the 4.5:1 of WCAG AA. Indigo
+   A700 in light and A100 in dark reach 5.7:1 and 7.2:1; dark text keeps buttons that turn
+   accent-coloured on hover readable. */
+[data-md-color-accent="indigo"] {
+  --md-accent-fg-color: #304ffe;
+  --md-accent-fg-color--transparent: #304ffe1a;
+}
+
+[data-md-color-scheme="slate"][data-md-color-accent="indigo"] {
+  --md-accent-fg-color: #8c9eff;
+  --md-accent-fg-color--transparent: #8c9eff1a;
+  --md-accent-bg-color: var(--md-default-bg-color);
+}
+
 /* Landing page: the hero spans the content width; link cards sit two by two.
    No display rule on the hero, so the theme can hide the other colour scheme's copy. */
 .md-typeset img.hero {

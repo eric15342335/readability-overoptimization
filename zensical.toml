@@ -11,6 +11,7 @@ repo_url = "https://github.com/eric15342335/readability-overoptimization"
 repo_name = "eric15342335/readability-overoptimization"
 edit_uri = "edit/main/docs/"
 extra_css = ["stylesheets/extra.css"]
+extra_javascript = ["javascripts/a11y.js"]
 docs_dir = "docs"
 site_dir = "site"
 copyright = "CS40008.01 course project, Fall 2026"
@@ -29,7 +30,6 @@ features = [
   "content.action.view",
   "content.code.annotate",
   "content.code.copy",
-  "content.code.select",
   "content.footnote.tooltips",
   "content.tabs.link",
   "content.tooltips",
@@ -82,7 +82,8 @@ pymdownx.caret = {}
 pymdownx.details = {}
 pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
 pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
-pymdownx.highlight.anchor_linenums = true
+# No anchor_linenums (nor the content.code.select feature, which needs it): it puts an empty link
+# before every code line, which screen readers announce as an unnamed link (axe link-name).
 pymdownx.highlight.line_spans = "__span"
 pymdownx.highlight.pygments_lang_class = true
 pymdownx.inlinehilite = {}
