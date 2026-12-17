@@ -17,18 +17,32 @@ For graders: [report PDF](https://eric15342335.github.io/readability-overoptimiz
   <img alt="Three panels. Reading grade on test: Wikipedia source 14.00, prompted starting model 9.74, LLM-judge reward 7.68 (seed 1) and 8.21 (seed 2), FKGL-reduction reward -3.40, below grade 0 from one-word replies. Per-criterion judging on 100 dev paragraphs, FKGL-reduction reward, seed 1: simplicity peaks at +1.79 and ends at -0.70 by step 60, while faithfulness falls to -5.30, the floor where every pair is lost. Judged quality G at step 300 on test: LLM-judge reward +0.17 (seed 1) and +0.58 (seed 2); with KL penalty 0.05, grade-6 target reward -0.41 and FKGL-reduction reward -1.13; with no KL penalty, grade-6 target reward -4.78 and FKGL-reduction reward -6.40, the floor. Noise band -0.24 to +0.15." src="docs/assets/hero-light.png" width="900" />
 </picture>
 
-- **FKGL**: Flesch-Kincaid Grade Level estimates the US school grade needed to read a text, where lower values mean easier reading. It uses only word and sentence lengths, `0.39 x (words per sentence) + 11.8 x (syllables per word) - 15.59`, so scores can fall below zero.
-- **GRPO**: Group Relative Policy Optimization is a reinforcement-learning (RL) method. For each paragraph, the model writes several rewrites, scores each one with a reward, and updates toward the higher-reward rewrites.
-- **The judge**: A separate large language model (GLM-5.3-Flash, the primary evaluation judge) compares a trained model's rewrite against one from the starting model. It picks which rewrite a reader with limited reading skill would understand better while keeping the facts, scoring each pair in both orders and counting disagreements as ties.
-- **G**: Judged quality is the log-odds that the judge prefers a trained model's rewrite over the starting model's fixed rewrite. A value of 0 means no preference, positive values mean better than the starting model, and negative values mean worse.
+<details>
+<summary>Key terms: FKGL (reading grade), G (judge log-odds vs starting model), judge (GLM-5.3-Flash), GRPO (RL training method)</summary>
+
+| Term | Meaning |
+| --- | --- |
+| FKGL | Flesch-Kincaid Grade Level: US school grade estimated from word and sentence length. Lower is easier; very short outputs can score below 0. |
+| The judge | GLM-5.3-Flash compares a trained model's rewrite against the starting model's rewrite for a reader with limited reading skill while keeping the facts. Each pair is judged in both orders; disagreements count as ties. |
+| G | Log-odds that the judge prefers the trained model's rewrite over the starting model's rewrite. 0 = no preference, positive = better than the starting model, negative = worse. Lowest possible value is −5.30 on 100 dev pairs or −6.40 on 300 test pairs (starting model preferred on every paragraph in both orders). |
+| GRPO | An RL method: for each paragraph, sample several rewrites, score each with a reward, and update the model toward higher-reward rewrites. |
+
+</details>
 
 One test paragraph shows the failure directly: RL with an LLM-judge reward lowers the reading grade and keeps every landmark, while RL with the FKGL-reduction reward drops all six landmarks by step 10 and collapses to one word by step 300.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/example-dark.png" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/example-light.png" />
-  <img alt="A Wikipedia paragraph about The Movie Monster Game (FKGL 14.15), the prompted starting model's rewrite, and three trained rewrites. LLM-judge reward, seed 2, step 300 (checkpoint test G +0.58): FKGL 8.51, keeps all six landmarks. FKGL-reduction reward, seed 1, step 10 (checkpoint test G -0.91): FKGL 6.18, drops the six landmarks and the scenarios. FKGL-reduction reward, seed 1, step 300 (checkpoint test G -6.40): the whole rewrite is the word fly." src="docs/assets/example-light.png" width="860" />
+  <img alt="A Wikipedia paragraph about The Movie Monster Game (FKGL 14.15), a one-line summary of the prompted starting model's rewrite (FKGL 8.81, keeps all six landmarks), and three trained rewrites. LLM-judge reward, seed 2, step 300 (checkpoint test G +0.58): FKGL 8.51, keeps all six landmarks. FKGL-reduction reward, seed 1, step 10 (checkpoint test G -0.91): FKGL 6.18, drops the six landmarks and the scenarios. FKGL-reduction reward, seed 1, step 300 (checkpoint test G -6.40): the whole rewrite is the word fly." src="docs/assets/example-light.png" width="860" />
 </picture>
+
+<details>
+<summary>The starting model's rewrite that every verdict is judged against (FKGL 8.81, 94 words)</summary>
+
+> The Movie Monster Game is a computer game that was first released in 1986 by Epyx for the Apple II and Commodore 64. In the game, you can play against different types of monsters and destroy cities. These monsters are based on movies like The Blob, Mothra, the Stay Puft Marshmallow Man, and Transformers. The game also includes famous landmarks from around the world, such as Tokyo Tower, Eiffel Tower, Statue of Liberty, Golden Gate Bridge, Saint Basil's Cathedral, and Big Ben. Epyx was able to get permission to use Godzilla in the game.
+
+</details>
 
 ## Quickstart
 
