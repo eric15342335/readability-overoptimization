@@ -1,3 +1,13 @@
+/* Landing page: the hero spans the content width; link cards sit two by two.
+   No display rule on the hero, so the theme can hide the other colour scheme's copy. */
+.md-typeset img.hero {
+  width: 100%;
+}
+
+.md-typeset .grid.cards.two-up {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 /* Report preview on the landing page: a page image beside the report's contents. */
 .md-typeset .grid.cards.report-preview {
   grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
@@ -53,6 +63,7 @@
 }
 
 @media screen and (max-width: 44.984375em) {
+  .md-typeset .grid.cards.two-up,
   .md-typeset .grid.cards.report-preview,
   .md-typeset .report-preview > ul > li:last-child {
     grid-template-columns: minmax(0, 1fr);

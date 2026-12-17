@@ -12,13 +12,10 @@ Training `Qwen3-1.7B` with GRPO to lower the Flesch-Kincaid Grade Level of Engli
 [Reproduce](reproduce.md){ .md-button }
 [GitHub](https://github.com/eric15342335/readability-overoptimization){ .md-button }
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.png" />
-  <img alt="Three panels. Reading grade on test: Wikipedia source 14.00, prompted starting model 9.74, LLM-judge reward 7.68 (seed 1) and 8.21 (seed 2), FKGL-reduction reward -3.40, below grade 0 from one-word replies. Per-criterion judging on 100 dev paragraphs, FKGL-reduction reward, seed 1: simplicity peaks at +1.79 and ends at -0.70 by step 60, while faithfulness falls to -5.30, the floor where every pair is lost. Judged quality G at step 300 on test: LLM-judge reward +0.17 (seed 1) and +0.58 (seed 2); with KL penalty 0.05, grade-6 target reward -0.41 and FKGL-reduction reward -1.13; with no KL penalty, grade-6 target reward -4.78 and FKGL-reduction reward -6.40, the floor. Noise band -0.24 to +0.15." src="assets/hero-light.png" width="900" />
-</picture>
+![Three panels. Reading grade on test: Wikipedia source 14.00, prompted starting model 9.74, LLM-judge reward 7.68 (seed 1) and 8.21 (seed 2), FKGL-reduction reward -3.40, below grade 0 from one-word replies. Per-criterion judging on 100 dev paragraphs, FKGL-reduction reward, seed 1: simplicity peaks at +1.79 and ends at -0.70 by step 60, while faithfulness falls to -5.30, the floor where every pair is lost. Judged quality G at step 300 on test: LLM-judge reward +0.17 (seed 1) and +0.58 (seed 2); with KL penalty 0.05, grade-6 target reward -0.41 and FKGL-reduction reward -1.13; with no KL penalty, grade-6 target reward -4.78 and FKGL-reduction reward -6.40, the floor. Noise band -0.24 to +0.15.](assets/hero-light.png#only-light){ .hero }
+![Three panels. Reading grade on test: Wikipedia source 14.00, prompted starting model 9.74, LLM-judge reward 7.68 (seed 1) and 8.21 (seed 2), FKGL-reduction reward -3.40, below grade 0 from one-word replies. Per-criterion judging on 100 dev paragraphs, FKGL-reduction reward, seed 1: simplicity peaks at +1.79 and ends at -0.70 by step 60, while faithfulness falls to -5.30, the floor where every pair is lost. Judged quality G at step 300 on test: LLM-judge reward +0.17 (seed 1) and +0.58 (seed 2); with KL penalty 0.05, grade-6 target reward -0.41 and FKGL-reduction reward -1.13; with no KL penalty, grade-6 target reward -4.78 and FKGL-reduction reward -6.40, the floor. Noise band -0.24 to +0.15.](assets/hero-dark.png#only-dark){ .hero }
 
-<div class="grid cards" markdown>
+<div class="grid cards two-up" markdown>
 
 -   :lucide-terminal: **Reproduce on a PC**
 
