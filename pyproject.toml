@@ -3,6 +3,8 @@ name = "readability-overoptimization"
 version = "0.1.0"
 description = "When does optimizing a readability formula (FKGL) stop helping readers? CS40008 project."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "LICENSE-CC-BY-4.0.md"]
 authors = [
     { name = "eric15342335" }
 ]
@@ -36,6 +38,7 @@ judgectl = "readability_overoptimization.throttle:main"  # live control of a jud
 dev = [
     "matplotlib>=3.11.2",
     "mypy>=1.18",
+    "poethepoet>=0.49.0",
     "pylint>=4.0",
     "pymupdf>=1.26",
     "pyscn>=1.0",
@@ -47,6 +50,9 @@ dev = [
 ]
 docs = [
     "zensical>=0.1.6",
+]
+images = [
+    "playwright>=1.66.0",
 ]
 # CUDA workstation only (RTX 3090 / RTX 50xx). Never synced inside vendor containers.
 local-gpu = [
@@ -117,8 +123,12 @@ enable_error_code = [
 ]
 
 [[tool.mypy.overrides]]
-# textstat and datasets ship no type information; the [models] extras may not be installed.
-module = ["textstat.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*"]
+# textstat and datasets ship no type information; the [models] extras and the images group
+# (Playwright, for scripts/docs_hero.py) may not be installed.
+module = [
+    "textstat.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*",
+    "playwright.*",
+]
 ignore_missing_imports = true
 
 [tool.pylint.main]
@@ -130,6 +140,7 @@ extension-pkg-allow-list = ["scipy.special"]
 
 [tool.pylint.typecheck]
 generated-members = ['textstat\..*']  # textstat re-exports its API dynamically
+ignored-modules = ["playwright"]  # images group only; CI's lint job does not install it
 
 [tool.pylint.format]
 max-line-length = 100
@@ -145,3 +156,41 @@ max-positional-arguments = 7
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts/cluster"]  # tests/test_sweep_queue.py imports the queue script
+
+# Shortcuts: `uv run poe` lists them. `check` runs the same commands as the CI lint and test jobs.
+[tool.poe.tasks.check]
+help = "Lint, format check, type check and code-quality check (as in CI)"
+default_item_type = "cmd"
+sequence = [
+    "ruff check src scripts tests report",
+    "ruff format --check src scripts tests report",
+    "mypy",
+    "pylint src scripts tests report",
+    "pyscn check src scripts tests report",
+]
+
+[tool.poe.tasks.fmt]
+help = "Format the code and apply safe lint fixes"
+default_item_type = "cmd"
+sequence = ["ruff format src scripts tests report", "ruff check --fix src scripts tests report"]
+
+[tool.poe.tasks.test]
+help = "Run the unit tests"
+cmd = "pytest"
+
+[tool.poe.tasks.report]
+help = "Build report/main.pdf with latexmk, as the CI report job does"
+cmd = "latexmk -pdf -file-line-error -halt-on-error -interaction=nonstopmode main.tex"
+cwd = "report"
+
+[tool.poe.tasks.docs]
+help = "Serve the docs site locally with live reload (docs group, in its own environment)"
+cmd = "uv run --isolated --only-group docs zensical serve"
+
+[tool.poe.tasks.images]
+help = "Render the report figures, first page and README hero and example card into docs/assets/ (needs Bun, Chrome, latexmk)"
+default_item_type = "cmd"
+sequence = [
+    "python scripts/docs_images.py",
+    "python scripts/docs_hero.py",  # needs Playwright: run as uv run --group images poe images
+]

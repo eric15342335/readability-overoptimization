@@ -48,3 +48,8 @@ proposal/papers/*.html
 
 # Documentation site build output (zensical build)
 site/
+
+# README hero page (scripts/hero/): dependencies, build output, numbers written by docs_hero.py
+scripts/hero/node_modules/
+scripts/hero/dist/
+scripts/hero/src/data.json
