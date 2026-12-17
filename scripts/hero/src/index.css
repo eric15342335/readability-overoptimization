@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Geist";
+  src: url("../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Colour tokens from the Gemini design (.scratch/readme/hero2/gemini-design.txt, section 4). */
+:root {
+  --page: #ffffff;
+  --tint: #f4f6f8;
+  --primary: #111827;
+  --secondary: #475569;
+  --muted: #4b5563;
+  --grid: #e2e8f0;
+  --zero: #64748b;
+  --ref: #5c6b7e;
+  --neutral: #5c6b7e;
+  --harm: #c81e1e;
+  --help: #0f766e;
+  --caution: #9a5b13;
+  --band: #cfd7e1;
+}
+
+.dark {
+  --page: #0d1117;
+  --tint: #161b22;
+  --primary: #e6edf3;
+  --secondary: #9da7b3;
+  --muted: #8b949e;
+  --grid: #262c36;
+  --zero: #7d8590;
+  --ref: #8b949e;
+  --neutral: #8b949e;
+  --harm: #f47067;
+  --help: #39c5bb;
+  --caution: #e3b341;
+  --band: #3d4654;
+}
+
+@theme inline {
+  --font-sans: "Geist", sans-serif;
+  --font-mono: "Geist Mono", monospace;
+  --color-page: var(--page);
+  --color-tint: var(--tint);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-grid: var(--grid);
+  --color-zero: var(--zero);
+  --color-ref: var(--ref);
+  --color-neutral: var(--neutral);
+  --color-harm: var(--harm);
+  --color-help: var(--help);
+  --color-caution: var(--caution);
+  --color-band: var(--band);
+}
+
+html,
+body {
+  margin: 0;
+}
