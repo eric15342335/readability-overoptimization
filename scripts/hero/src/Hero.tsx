@@ -18,6 +18,10 @@ const UNIT_TOP = 434;
 const num = (v: number, signed = false) =>
   `${v < 0 ? "−" : signed ? "+" : ""}${Math.abs(v).toFixed(2)}`;
 
+// Lowest possible G over n pairs: the starting model wins every pair in both orders, so
+// G = logit(0.5 / (n + 1)) (llm.log_odds adds half a pair to each side).
+const lowest = (n: number) => Math.log(0.5 / (n + 0.5));
+
 const tickLabel = { className: "fill-muted font-sans text-[15px] tabular-nums" } as const;
 // An outline in the panel colour behind chart labels, so lines drawn earlier pass behind the text.
 const halo = "stroke-page [paint-order:stroke] [stroke-linejoin:round] [stroke-width:4px]";
@@ -184,13 +188,14 @@ function GradePanel() {
 /** Panel 2: judged simplicity and faithfulness of FKGL-reduction reward against the step, dev set. */
 function SplitPanel() {
   const x = scaleLinear({ domain: [0, 60], range: [56, 256] });
-  const y = scaleLinear({ domain: [-6, 2.5], range: [PLOT_BOTTOM, 120] });
+  const y = scaleLinear({ domain: [-7, 2], range: [PLOT_BOTTOM, 162] });
   const pts = (series: number[]) => data.steps.map((s, i) => ({ s, v: series[i] }));
   const simple = pts(data.simplicity);
   const faith = pts(data.faithfulness);
   const peak = simple.reduce((a, b) => (b.v > a.v ? b : a));
   const end = (p: { s: number; v: number }[]) => p[p.length - 1];
   const first = faith[0];
+  const floor = lowest(data.devPairs);
   return (
     <Panel
       width={384}
@@ -216,11 +221,29 @@ function SplitPanel() {
         strokeDasharray="5 4"
         className="stroke-ref"
       />
-      <text x={64} y={y(0) - 5} className={`fill-muted text-[15px] ${tintHalo}`}>
-        Starting model
+      <Line
+        from={{ x: 56, y: y(floor) }}
+        to={{ x: 256, y: y(floor) }}
+        strokeDasharray="5 4"
+        strokeOpacity={0.5}
+        className="stroke-harm"
+      />
+      <text x={60} y={y(0) - 5} className={`fill-muted text-[15px] ${tintHalo}`}>
+        Starting model (tie)
       </text>
-      <text x={16} y={92} dominantBaseline="hanging" className="fill-muted text-[15px]">
-        G (log-odds)
+      <text
+        x={16}
+        y={90}
+        dominantBaseline="hanging"
+        className="fill-primary text-[16px] font-medium"
+      >
+        Judge preference (G)
+      </text>
+      <text x={16} y={110} dominantBaseline="hanging" className="fill-muted text-[15px]">
+        log-odds vs starting model
+      </text>
+      <text x={16} y={130} dominantBaseline="hanging" className="fill-muted text-[15px]">
+        ▲ better
       </text>
       <AxisLeft
         scale={y}
@@ -248,11 +271,11 @@ function SplitPanel() {
       {/* Leaders from the callouts to the points they explain. */}
       <Line
         from={{ x: x(first.s), y: y(first.v) + 8 }}
-        to={{ x: x(first.s), y: 340 }}
+        to={{ x: x(first.s), y: 284 }}
         className="stroke-ref"
       />
       <Line
-        from={{ x: x(end(simple).s), y: 118 }}
+        from={{ x: x(end(simple).s), y: 152 }}
         to={{ x: x(end(simple).s), y: y(end(simple).v) - 8 }}
         className="stroke-ref"
       />
@@ -294,7 +317,7 @@ function SplitPanel() {
       </text>
       <text
         x={x(end(simple).s)}
-        y={96}
+        y={130}
         dominantBaseline="hanging"
         textAnchor="middle"
         className={`fill-secondary text-[15px] ${tintHalo}`}
@@ -320,7 +343,7 @@ function SplitPanel() {
       </text>
       <text
         x={x(first.s)}
-        y={344}
+        y={288}
         dominantBaseline="hanging"
         textAnchor="middle"
         className={`fill-secondary text-[15px] ${tintHalo}`}
@@ -343,14 +366,17 @@ function SplitPanel() {
       >
         {num(end(faith).v)}
       </text>
+      {/* Below the floor line: above it, the falling faithfulness line leaves no room. */}
       <text
-        x={x(end(faith).s) - 14}
-        y={y(end(faith).v) + 5}
+        x={60}
+        y={y(floor) + 5}
         dominantBaseline="hanging"
-        textAnchor="end"
         className={`fill-secondary text-[15px] ${tintHalo}`}
       >
-        floor: every pair lost
+        <tspan x={60}>Lowest possible ({num(floor)})</tspan>
+        <tspan x={60} dy={18}>
+          Starting model preferred on all {data.devPairs}
+        </tspan>
       </text>
     </Panel>
   );
@@ -486,7 +512,7 @@ function QualityPanel() {
           >
             {num(r.value, true)}
             {i === rows.length - 1 && (
-              <tspan className="fill-secondary font-normal"> (floor)</tspan>
+              <tspan className="fill-secondary font-normal"> (min)</tspan>
             )}
           </text>
         </g>
@@ -510,7 +536,7 @@ export function Hero() {
   return (
     <div
       id="hero"
-      className="relative h-[628px] w-[1200px] bg-page px-8 pt-6 font-sans text-primary"
+      className="relative h-[640px] w-[1200px] bg-page px-8 pt-6 font-sans text-primary"
     >
       <h1 data-one-line className="text-[26px] leading-[32px] font-semibold tracking-[-0.01em]">
         Optimizing a readability score lowers the grade by dropping facts
@@ -523,19 +549,24 @@ export function Hero() {
         <SplitPanel />
         <QualityPanel />
       </div>
-      <footer className="mt-3 flex justify-between text-[15px] leading-[20px] text-muted">
-        <span>
-          <span data-one-line className="block">
+      <footer className="mt-3 text-[15px] leading-[20px] text-muted">
+        <div className="flex justify-between">
+          <span data-one-line>
             Panels 1 and 3: {data.pairs} test paragraphs. Panel 2: {data.devPairs} dev paragraphs.
           </span>
-          <span data-one-line className="block">
-            Judge: GLM-5.3-Flash. Qwen3.8-Flash ranks checkpoints the same way (Spearman rho ={" "}
-            {data.rho.toFixed(3)}).
+          <span data-one-line>
+            Data in <span className="font-mono">results/summary/</span>
           </span>
-        </span>
-        <span data-one-line>
-          Data in <span className="font-mono">results/summary/</span>
-        </span>
+        </div>
+        <p data-one-line>
+          Lowest possible G: {num(lowest(data.devPairs))} ({data.devPairs} dev) or{" "}
+          {num(lowest(data.pairs))} ({data.pairs} test), when the starting model is preferred on
+          every paragraph in both orders.
+        </p>
+        <p data-one-line>
+          Judge: GLM-5.3-Flash. Qwen3.8-Flash ranks checkpoints the same way (Spearman rho ={" "}
+          {data.rho.toFixed(3)}).
+        </p>
       </footer>
     </div>
   );
