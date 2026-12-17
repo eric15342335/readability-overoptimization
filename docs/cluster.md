@@ -42,11 +42,21 @@ Python helpers also belong to this workflow or are called by these scripts. `scr
   - Scripts that use one GPU set both `MACA_VISIBLE_DEVICES` and `CUDA_VISIBLE_DEVICES`, because the MetaX runtime reads its own variable first.
   - `eval_checkpoints.sh` refuses to start without both variables. The 8-card node trained on cards 0 to 5, so the caller must name the evaluation card. Without those variables, vLLM would start on card 0 beside a training run.
 - Detaching long jobs:
-  - Start long jobs with `setsid nohup ... < /dev/null &`, or they die with the SSH session.
+  - Start long jobs detached, or they die with the SSH session. `<COMMAND>` is the job and `<LOG>` its log file:
+
+    ```bash
+    setsid nohup <COMMAND> > <LOG> 2>&1 < /dev/null &
+    ```
+
   - Without `setsid`, the job stays in the launching SSH session's process group and gets killed when that session closes.
   - If the SSH command still does not return, end it on the PC. The detached job keeps running.
 - Stopping jobs that start vLLM servers (`eval_checkpoints.sh`, `eval_queue.sh`, `sample_pi0.sh`, `serve_gemma_judge.sh`):
-  - Kill the whole process group with `kill -- -PGID`. The minus sign sends the signal to the group. For a job started with `setsid`, the PGID is the script's PID.
+  - Kill the whole process group. `<PGID>` is the process group id; for a job started with `setsid`, it is the script's PID. The minus sign before it sends the signal to the group:
+
+    ```bash
+    kill -- -<PGID>
+    ```
+
   - INT and TERM make the script exit. Its exit trap stops the vLLM servers it started and waits for them, freeing the card and ports before returning.
   - A plain `kill PID` on the script waits for the running Python call (`evaluate`, `bon`) to finish before the trap runs.
   - Do not use an unanchored `pkill -f` on the node. See `AGENTS.md`.
@@ -58,17 +68,35 @@ Python helpers also belong to this workflow or are called by these scripts. `scr
 
 ## Set up a CUDA workstation
 
-Run `bash scripts/setup_cuda_host.sh [VENV_DIR]` from the repository root.
+Run this from the repository root. `<VENV_DIR>` is optional:
 
-- Creates a Python 3.12 venv (default `$HOME/.venvs/readability`) with verl 0.9.0, vLLM and this package (`models` extra). Use it for development and smoke tests on the RTX 3090 workstation or WSL2.
+```bash
+bash scripts/setup_cuda_host.sh <VENV_DIR>
+```
+
+- Creates a Python 3.12 venv in `<VENV_DIR>` (default `$HOME/.venvs/readability`) with verl 0.9.0, vLLM and this package (`models` extra). Use it for development and smoke tests on the RTX 3090 workstation or WSL2.
 - Installs `uv` from astral.sh first if it is missing.
 - Installs `TransferQueue==0.1.8` because verl 0.9.0 imports `transfer_queue` in its trainer without declaring it.
 - Vendor clusters keep their own images and use `scripts/cluster/bootstrap.sh` instead.
-- Run `source VENV_DIR/bin/activate` before running `scripts/smoke.sh` in the same shell.
+- Activate the venv before running `scripts/smoke.sh` in the same shell:
+
+  ```bash
+  source <VENV_DIR>/bin/activate
+  ```
 
 ## Smoke test
 
-Run `bash scripts/smoke.sh configs/cluster/PROFILE.env` from the repository root. On a node: `MODEL=/root/models/Qwen/Qwen3-0.6B bash scripts/smoke.sh configs/cluster/metax_c550.env`.
+Run this from the repository root. `<PROFILE>` is the profile name, such as `local_3090`:
+
+```bash
+bash scripts/smoke.sh configs/cluster/<PROFILE>.env
+```
+
+On a node:
+
+```bash
+MODEL=/root/models/Qwen/Qwen3-0.6B bash scripts/smoke.sh configs/cluster/metax_c550.env
+```
 
 - Runs on one Linux GPU host: WSL2, the 3090 workstation or a cluster node.
 - Steps:
@@ -81,7 +109,11 @@ Run `bash scripts/smoke.sh configs/cluster/PROFILE.env` from the repository root
 
 ## Bring up a node
 
-From Git Bash on the PC, run `PORT=<ssh-port> scripts/cluster/up.sh`.
+Run this from Git Bash on the PC. `<PORT>` is the instance's SSH port:
+
+```bash
+PORT=<PORT> scripts/cluster/up.sh
+```
 
 - Copies this repository to `$WORK` on the instance and places the toolkit's `server-packages.sh` and `ram_stage.py` in `$WORK/toolkit`. It seeds the tenant drive the first time, then runs `scripts/cluster/provision.sh` there.
 - Safe to run again because both halves skip completed work. Run it again after restarting an instance. See "Bring up an instance" in `AGENTS.md` for why `stage_model.sh` must not be called alone first.
@@ -106,7 +138,13 @@ From Git Bash on the PC, run `PORT=<ssh-port> scripts/cluster/up.sh`.
 
 ### What provision.sh does
 
-Run `bash scripts/cluster/provision.sh configs/cluster/PROFILE.env` on the instance. `up.sh` normally pushes the files first and calls it. It takes a bare GPU instance to "tests pass, models staged".
+Run this on the instance, with `<PROFILE>` the profile name. `up.sh` normally pushes the files first and calls it.
+
+```bash
+bash scripts/cluster/provision.sh configs/cluster/<PROFILE>.env
+```
+
+It takes a bare GPU instance to "tests pass, models staged".
 
 - Every step is idempotent and writes a marker under `$WORK/.provision`, so rerunning after a failure redoes only what is left. `FORCE=step1,step2` redoes named steps, and `FORCE=all` redoes all.
 - Only PyPI and github.com are reached on the public internet. The node cannot resolve huggingface.co, so models, datasets and wheels come from `PAYLOAD` on the tenant drive, which outlives the node. The profile sets `HF_HUB_OFFLINE=1` (see `AGENTS.md`).
@@ -133,11 +171,19 @@ The rule is in `AGENTS.md` ("Training runs on one node must not share a weight-s
 - Each training run starts its own Ray cluster, and the first job of a fresh cluster always gets id `01000000`. As a result, runs side by side on one node shared one socket path.
 - On 2026-12-05, one training run crashed with `'str' object is not callable` in `rebuild_ipc`. Worse, a run can load another run's weights with no error at all.
 - Fix: `run_arm.sh` sets `VERL_ZMQ_TAG=-card<device>`. The `zmq_tag` step of `provision.sh` appends `os.environ.get("VERL_ZMQ_TAG", "")` to the job id on both the sending side (`vllm_rollout.py`) and the receiving side (`vllm_async_server.py`) in verl's `workers/rollout/vllm_rollout/`.
-- Check on a running node: `ls /tmp/rl-colocate-zmq-*` during a weight sync shows one path per GPU.
+- Check on a running node: during a weight sync, this shows one path per GPU.
+
+  ```bash
+  ls /tmp/rl-colocate-zmq-*
+  ```
 
 ### bootstrap.sh
 
-Run `bash scripts/cluster/bootstrap.sh configs/cluster/PROFILE.env`. Normally `provision.sh` runs it.
+Normally `provision.sh` runs it. To run it by hand, with `<PROFILE>` the profile name:
+
+```bash
+bash scripts/cluster/bootstrap.sh configs/cluster/<PROFILE>.env
+```
 
 - Installs this package into the image's Python and fails if any vendor package changed.
 - Saves the image's own package list once in `$WORK/.provision/vendor-before.txt` and keeps it. Freezing again on a later run would take the baseline from an environment the script may already have changed, so a replaced vendor build would look clean.
@@ -149,16 +195,35 @@ Run `bash scripts/cluster/bootstrap.sh configs/cluster/PROFILE.env`. Normally `p
 
 ### Stage a model in RAM
 
-`bash scripts/cluster/stage_model.sh configs/cluster/PROFILE.env SOURCE_DIR NAME`. Normally run by `provision.sh`'s `stage` step.
+Normally `provision.sh`'s `stage` step runs it. By hand, `<SOURCE_DIR>` is the model folder and `<NAME>` the name of its RAM copy:
 
-- Starts the toolkit's `ram_stage.py` (detached with `setsid nohup`) to copy `SOURCE_DIR` into `$RAM_DIR/NAME` as memfd copies. It waits for `RAM_STAGE_READY.json` and prints the RAM path, so loading a policy never waits on the tenant drive.
+```bash
+bash scripts/cluster/stage_model.sh configs/cluster/<PROFILE>.env <SOURCE_DIR> <NAME>
+```
+
+- Starts the toolkit's `ram_stage.py` (detached with `setsid nohup`) to copy `<SOURCE_DIR>` into `$RAM_DIR/<NAME>` as memfd copies. It waits for `RAM_STAGE_READY.json` and prints the RAM path, so loading a policy never waits on the tenant drive.
 - The RAM holder process must stay alive while the model is loaded or served. Never kill it while in use. See "Bring up an instance" in `AGENTS.md` for RAM holder and restart rules.
-- If the ready marker exists, the script reuses the copy without checking the RAM holder. Check it with `pgrep -af ram_stage.py`.
-- Log: `$WORK/logs/stage-NAME.log`.
+- If the ready marker exists, the script reuses the copy without checking the RAM holder. Check that the RAM holder is alive:
+
+  ```bash
+  pgrep -af ram_stage.py
+  ```
+
+- Log: `$WORK/logs/stage-<NAME>.log`.
 
 ## Update the code on a node
 
-Either run `up.sh` again, or run `PORT=<ssh-port> TOOLKIT=<toolkit folder> scripts/cluster/push.sh` from Git Bash on the PC. Then unpack on the instance with `cd /root/readability && tar -xzf readability.tar.gz`.
+Either run `up.sh` again, or run `push.sh` from Git Bash on the PC. `<PORT>` is the instance's SSH port and `<TOOLKIT>` the toolkit folder:
+
+```bash
+PORT=<PORT> TOOLKIT=<TOOLKIT> scripts/cluster/push.sh
+```
+
+Then unpack on the instance:
+
+```bash
+cd /root/readability && tar -xzf readability.tar.gz
+```
 
 - `push.sh` copies the repository files (tracked and untracked, not ignored) as `/root/readability/readability.tar.gz`. It also copies the toolkit's `ram_stage.py` and `server-packages.sh` into `/root/readability/toolkit/`.
 - `TOOLKIT` is required because transfers use the toolkit's `lib/xfer.sh`, which resumes, checks SHA-256 and never deletes. `xfer.sh` reads the toolkit's own `server.env`, so it is not copied into this repository.
@@ -168,7 +233,13 @@ Either run `up.sh` again, or run `PORT=<ssh-port> TOOLKIT=<toolkit folder> scrip
 
 ### train_grpo.sh settings
 
-Run `bash scripts/train_grpo.sh configs/cluster/PROFILE.env [extra verl overrides...]` from the repository root for one GRPO run with verl 0.9. On a node, start training runs through `run_arm.sh` or `sweep_queue.py` instead of calling this script directly.
+Run this from the repository root for one GRPO run with verl 0.9. `<VERL_OVERRIDES>` is optional: extra verl overrides, separated by spaces.
+
+```bash
+bash scripts/train_grpo.sh configs/cluster/<PROFILE>.env <VERL_OVERRIDES>
+```
+
+On a node, start training runs through `run_arm.sh` or `sweep_queue.py` instead of calling this script directly.
 
 - Training settings come from environment variables (defaults in brackets):
   - `MODEL` [`Qwen/Qwen3-1.7B`], `DATA` [`data`], `KIND` [`unbounded`; or `band`], `GUARDS` [`0`; 0 to 4], `KL_COEF` [`0`], `SEED` [`1`], `STEPS` [`300`], `SAVE_FREQ` [`10`].
@@ -184,9 +255,15 @@ Run `bash scripts/train_grpo.sh configs/cluster/PROFILE.env [extra verl override
 
 ### One training run per GPU (run_arm.sh)
 
-`bash scripts/cluster/run_arm.sh configs/cluster/PROFILE.env <device> <kind> <seed>`. Detached from `/root/readability`:
+`<device>` is the card index, `<kind>` is `unbounded` or `band`, and `<seed>` the seed:
 
+```bash
+bash scripts/cluster/run_arm.sh configs/cluster/<PROFILE>.env <device> <kind> <seed>
 ```
+
+Detached from `/root/readability`, for card 0, kind `unbounded`, seed 1:
+
+```bash
 cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/cluster/metax_c550.env 0 unbounded 1 > logs/arm.log 2>&1 < /dev/null &
 ```
 
@@ -205,7 +282,11 @@ cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/clu
 
 ## Keep the logs
 
-`setsid nohup bash scripts/cluster/backup_logs.sh configs/cluster/PROFILE.env > /dev/null 2>&1 &` (`sweep_queue.py` starts it itself).
+`sweep_queue.py` starts it itself. To start it by hand, with `<PROFILE>` the profile name:
+
+```bash
+setsid nohup bash scripts/cluster/backup_logs.sh configs/cluster/<PROFILE>.env > /dev/null 2>&1 &
+```
 
 - Every five minutes, it copies `$WORK/logs/*.log` and `$WORK/sweep-status.txt` to `$PROJECT_STORE/logs/<hostname>/` using `cp -pu`. Growing logs are copied again, while finished logs are skipped. This includes the evaluation logs `$WORK/logs/eval-<run name>.log`.
 - `$WORK` dies with the instance, and a run's step-by-step reward and validation metrics exist nowhere else. Checkpoints store weights, not the training curve. An earlier pilot was lost this way.
@@ -217,14 +298,16 @@ cd /root/readability && setsid nohup bash scripts/cluster/run_arm.sh configs/clu
 
 ### eval_checkpoints.sh
 
-```
+This example uses card 6. `<RUN_DIR>` and the optional `<STEP>` numbers are explained below the command.
+
+```bash
 MACA_VISIBLE_DEVICES=6 CUDA_VISIBLE_DEVICES=6 \
-    bash scripts/eval_checkpoints.sh configs/cluster/PROFILE.env RUN_DIR [STEP ...]
+    bash scripts/eval_checkpoints.sh configs/cluster/<PROFILE>.env <RUN_DIR> <STEP>
 ```
 
 Run from the repository root. This script evaluates one GRPO run's saved checkpoints on development paragraphs. It computes KL to the starting model (pi_0) and generates rewrites for `describe` and `judge`.
 
-- `RUN_DIR` is the run's `trainer.default_local_dir` (`${CKPT_DIR:-$WORK/checkpoints}/NAME`), which holds `global_step_N/`. Omit `STEP` to evaluate every saved step.
+- `<RUN_DIR>` (`RUN_DIR` below) is the run's `trainer.default_local_dir` (`${CKPT_DIR:-$WORK/checkpoints}/NAME`), which holds `global_step_N/`. Omit `<STEP>` to evaluate every saved step.
 - Both device variables are required ([Conventions](#conventions)).
 - Environment variables (defaults in brackets):
   - `MODEL` [`$RAM_DIR/Qwen3-1.7B`; must match the run].
@@ -250,7 +333,7 @@ Run from the repository root. This script evaluates one GRPO run's saved checkpo
 
 A lane runs on one card and repeatedly evaluates checkpoints from finished training runs until no work is left. Start it on the instance from `/root/readability` after sourcing the profile:
 
-```
+```bash
 CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1 setsid nohup bash scripts/cluster/eval_queue.sh \
     configs/cluster/metax_c550.env 6 8012 plan >> logs/eval-queue-6.log 2>&1 < /dev/null &
 ```
@@ -267,15 +350,31 @@ CKPT_DIR=$PROJECT_STORE/checkpoints/sweep-v1 setsid nohup bash scripts/cluster/e
 - Two lanes run at once, one per card. A per-run lock file in `$WORK/eval-locks/` (`flock -n`) stops two lanes from evaluating the same run together. A lane that finds a run locked moves on, and that run does not keep the lane alive.
 - After 3 failures, a run is given up on and listed in the status file. The lane has no `set -e`, so one failed run does not stop it.
 - When a full pass finds no work left and no training queue (`sweep_queue.py`) is running, the lane exits. Otherwise it sleeps 5 minutes and starts the next pass. The `pgrep` pattern is anchored to the Python interpreter so it does not match an SSH shell whose command line merely mentions the file.
-- Check on it with `cat $WORK/eval-status-6.txt; tail logs/eval-queue-6.log`. The status file shows the lane's PID (also its process group), its settings, current work and one line per run.
+- Check on the lane on card 6 with the two commands below. The status file shows the lane's PID (also its process group), its settings, current work and one line per run.
+
+  ```bash
+  cat $WORK/eval-status-6.txt
+  ```
+
+  ```bash
+  tail logs/eval-queue-6.log
+  ```
+
 - Each run's evaluation output appends to `$WORK/logs/eval-<run name>.log`, which `backup_logs.sh` copies to the tenant drive with the training logs.
-- Stop the lane, its evaluation and the vLLM servers it started with `kill -- -PID`, using the PID from the status file.
+- Stop the lane, its evaluation and the vLLM servers it started, with `<PID>` from the status file:
+
+  ```bash
+  kill -- -<PID>
+  ```
+
 - The report's lanes (box 7 of `a-record.tex`) used port `8000 + 2 * card` and every 10 steps.
 
 ## Sample the starting model
 
-```
-bash scripts/cluster/sample_pi0.sh PROFILE <device> <port> <data.parquet> <n> <limit|-> <out.jsonl>
+The arguments are explained below the command.
+
+```bash
+bash scripts/cluster/sample_pi0.sh <PROFILE> <device> <port> <data.parquet> <n> <limit|-> <out.jsonl>
 ```
 
 Samples from the untrained policy (pi_0) on one card for a baseline or a best-of-n curve.
@@ -300,7 +399,9 @@ Samples from the untrained policy (pi_0) on one card for a baseline or a best-of
 
 ## Serve the Gemma judge
 
-```
+This example serves on cards 5 and 6:
+
+```bash
 setsid nohup bash scripts/cluster/serve_gemma_judge.sh configs/cluster/metax_c550.env 5,6 \
     > logs/serve-gemma.log 2>&1 < /dev/null &
 ```
@@ -311,10 +412,15 @@ Serves the Gemma judge behind an OpenAI-compatible endpoint on spare cards of th
   - `GPU_IDS` is a comma-separated list of card indices, such as `5,6`. The tensor-parallel size is the number of ids.
   - `PORT` defaults to `$PORT`, else 8000.
 - Other variables: `MODEL` [`$MODEL_STORE/google/gemma-4-26B-A4B-it`], `SERVED_NAME` [`gemma-4-26B-A4B-it`], `MAX_MODEL_LEN` [unset: vLLM's default from the model config], `GPU_MEM_UTIL_JUDGE` [0.9, vLLM's default].
-- Stop the whole process group so the vLLM server stops too: `kill -- -PID`.
+- Stop the whole process group so the vLLM server stops too, with `<PID>` the script's PID:
+
+  ```bash
+  kill -- -<PID>
+  ```
+
 - What was recorded and what was not:
   - The two LLM-judge training runs (`REWARD_FN=compute_judge_score`, kind `unbounded`, `GUARDS=0`, seeds 1 and 2, 300 steps; `report/sections/a-record.tex`) served Gemma on spare cards of the same MetaX C550 node that trained them.
-  - The exact serve command was never written down, and the node was deleted days later. Box 6 of `a-record.tex` leaves `GEMMA_URL` and `GEMMA_MODEL` as placeholders ("our serve command was not recorded").
+  - The serve command was not recorded, and that node no longer exists. Box 6 of `a-record.tex` leaves `GEMMA_URL` and `GEMMA_MODEL` as placeholders ("our serve command was not recorded").
   - Confirmed from the report and `train_grpo.sh`, and used by the script:
     - Model `google/gemma-4-26B-A4B-it` (from ModelScope), via the `\gemmajudge` macro in `report/macros.tex`.
     - The served name's basename must end in `gemma-4-26B-A4B-it`, so `train_grpo.sh`'s run-name suffix (`$(basename "$JUDGE_MODEL")`) matches the recorded run names.
@@ -323,21 +429,39 @@ Serves the Gemma judge behind an OpenAI-compatible endpoint on spare cards of th
 
 ## Judge rewrites on the PC
 
-`scripts/judge.sh REWRITES.jsonl [more readability-overoptimization judge options, such as --limit-per-group 100]`
+`<REWRITES>` is the rewrites file. Any further options go to `readability-overoptimization judge`, such as `--limit-per-group 100`.
+
+```bash
+scripts/judge.sh <REWRITES>.jsonl
+```
 
 - The judges run on a separate self-hosted machine, not on the training node. This script judges a rewrites file from the PC against the endpoint configured in `.env`. `.env.example` lists the variables: `JUDGE_API_KEY`, `JUDGE_BASE_URL` (ending in `/v1`), `JUDGE_MODELS` (space-separated) and `JUDGE_MAX_CONCURRENCY`.
 - For the endpoint operator's concurrency limits and running one `judge.sh` at a time, see "Judging on the PC" in `AGENTS.md`.
-- Verdicts go to `REWRITES.verdicts.jsonl` beside the input, where `analyze` and `fit` look for them. Judging resumes from that file.
+- Verdicts go to `<REWRITES>.verdicts.jsonl` beside the input, where `analyze` and `fit` look for them. Judging resumes from that file.
 - Every judge uses the endpoint's highest effort (`"reasoning_effort": "max"` in the request body). Reasoning comes back separately from the answer, so the letter parser sees only the answer. The token cap (`--max-tokens 16384`) covers both. Because these two settings shape the verdicts, they live in the script instead of `.env`.
-- Copy rewrites to the PC with `PORT=<ssh-port> $TOOLKIT/lib/xfer.sh pull <remote path> <local path>`, or use the tar pipe in box 9 of `a-record.tex`.
+- Copy rewrites to the PC with the command below, or use the tar pipe in box 9 of `a-record.tex`. `<PORT>` is the instance's SSH port, `<REMOTE_PATH>` the file on the instance and `<LOCAL_PATH>` where it goes on the PC.
+
+  ```bash
+  PORT=<PORT> $TOOLKIT/lib/xfer.sh pull <REMOTE_PATH> <LOCAL_PATH>
+  ```
 
 ## Check the shell scripts
 
-Run from the repository root on the PC (shellcheck and shfmt are dev dependencies):
+Run these from the repository root on the PC (shellcheck and shfmt are dev dependencies). First a syntax check:
 
-```
+```bash
 for f in scripts/*.sh scripts/cluster/*.sh; do bash -n "$f"; done
+```
+
+Then shellcheck:
+
+```bash
 uv run shellcheck -x scripts/*.sh scripts/cluster/*.sh
+```
+
+Then the formatting check:
+
+```bash
 uv run shfmt -d -i 4 -ci -sr scripts/*.sh scripts/cluster/*.sh
 ```
 

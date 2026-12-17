@@ -20,13 +20,15 @@ Words used below:
 - A *GPU* is also called a card in the scripts. A *node* or *instance* is one rented cluster machine.
 - *The starting model* (pi_0) is the model before any training.
 - `docs/glossary.md` explains the other project words and says which of them are part of file names.
-- The *tenant drive* is the network drive under `/inspire/store/...` (`$MODEL_STORE` in the
+- The *tenant drive* is the cluster's network drive (`$MODEL_STORE` in the
   profile). It keeps models, checkpoints and results after an instance is stopped; `/root` does not.
 - The *profile* is `configs/cluster/metax_c550.env`, the file of environment settings for the node.
 - A *RAM holder process* (called a *keeper* in older notes) is the `ram_stage.py` process that holds
   a model's weights in RAM.
 
 ## Commands on the PC
+
+`uv run poe --help` lists the shortcut tasks (`check`, `fmt`, `test`, `report`, `docs`, `images`); `docs/reproduce.md` gives the whole PC workflow and the order of the rebuild steps.
 
 ```
 uv sync
