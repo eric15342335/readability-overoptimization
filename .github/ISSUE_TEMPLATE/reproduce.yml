@@ -1,0 +1,44 @@
+name: Reproduction problem
+description: Something failed or gave different numbers when you ran the code.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      description: The exact commands, from the repository root.
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The error or output, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit hash (`git rev-parse --short HEAD`), Python and uv versions, and anything you changed.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - Windows
+        - Windows (WSL2)
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      description: Model and count, or "none" for CPU only.
+      placeholder: 1x RTX 3090
