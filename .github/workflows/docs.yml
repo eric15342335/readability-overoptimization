@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "report/main.pdf"
       - "zensical.toml"
       - "pyproject.toml"
       - "uv.lock"
@@ -34,6 +35,8 @@ jobs:
           enable-cache: true
       # --only-group docs: Zensical alone, without the package, torch or the dev tools.
       - run: uv run --frozen --only-group docs zensical build --clean
+      # Pages serves the committed report at /report.pdf, the link in README.md and CITATION.cff.
+      - run: cp report/main.pdf site/report.pdf
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
