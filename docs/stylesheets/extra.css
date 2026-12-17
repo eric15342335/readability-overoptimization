@@ -1,0 +1,43 @@
+/* Report preview on the landing page: a narrower page image beside a compact contents list. */
+.md-typeset .grid.cards.report-preview {
+  grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+}
+
+.md-typeset .report-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.md-typeset .report-contents {
+  column-count: 2;
+  column-gap: 1.5rem;
+}
+
+.md-typeset .report-contents ul {
+  break-inside: avoid;
+}
+
+.md-typeset .report-contents p:nth-of-type(2) {
+  break-before: column;
+}
+
+.md-typeset .report-contents ul {
+  margin-top: 0.25em;
+  margin-bottom: 0;
+}
+
+.md-typeset .report-contents li {
+  margin-bottom: 0;
+  line-height: 1.45;
+}
+
+@media screen and (max-width: 44.984375em) {
+  .md-typeset .grid.cards.report-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .md-typeset .report-contents {
+    column-count: 1;
+  }
+}

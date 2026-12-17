@@ -59,17 +59,19 @@ Training `Qwen3-1.7B` with GRPO to lower the Flesch-Kincaid Grade Level of Engli
 
 ## Report preview
 
-<div class="grid cards" markdown>
+<div class="grid cards report-preview" markdown>
 
--   [![Page 1 of the report When Does Optimizing a Readability Formula Stop Helping Readers?](assets/report-page1.png){ width="380" loading="lazy" }](https://eric15342335.github.io/readability-overoptimization/report.pdf)
-
-    *Page 1 preview. Click the page to open the full PDF.*
+-   [![Page 1 of the report When Does Optimizing a Readability Formula Stop Helping Readers?](assets/report-page1.png){ loading="lazy" }](https://eric15342335.github.io/readability-overoptimization/report.pdf)
 
 -   **When Does Optimizing a Readability Formula Stop Helping Readers?**
 
     6 pages plus appendices (20 pages in total, PDF)
 
+    [Read the report (PDF)](https://eric15342335.github.io/readability-overoptimization/report.pdf){ .md-button .md-button--primary }
+
     ---
+
+    <div class="report-contents" markdown>
 
     **Main sections**
 
@@ -89,7 +91,7 @@ Training `Qwen3-1.7B` with GRPO to lower the Flesch-Kincaid Grade Level of Engli
     - E. Record of Material AI Assistance
     - F. Reproduction Steps
 
-    [Read the report (PDF)](https://eric15342335.github.io/readability-overoptimization/report.pdf){ .md-button .md-button--primary }
+    </div>
 
 </div>
 
