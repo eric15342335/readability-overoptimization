@@ -44,8 +44,8 @@ def write_example_card() -> None:
     """Compile the README example card in light and dark and write it as two PNGs.
 
     Unlike the other images, this one needs a TeX installation: latexmk, pdfLaTeX, and the
-    sourcesanspro, inconsolata and tcolorbox packages. The card (docs/assets/src/example-card.tex)
-    takes its span marks and colours from report/examples.tex. Both files are copied to a
+    sourcesanspro and tcolorbox packages. The card (docs/assets/src/example-card.tex)
+    takes its colours from report/examples.tex. Both files are copied to a
     temporary folder first, because pdfTeX cannot open files under the repository's non-ASCII path.
     """
     latexmk = shutil.which("latexmk")
