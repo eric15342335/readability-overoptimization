@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this code or the report, please cite the report as below."
+title: "When Does Optimizing a Readability Formula Stop Helping Readers?"
+authors:
+  - family-names: Cheng
+    given-names: Ho Ming
+    affiliation: Fudan University
+    email: eric310@connect.hku.hk
+repository-code: "https://github.com/eric15342335/readability-overoptimization"
+url: "https://eric15342335.github.io/readability-overoptimization/"
+license: MIT
+preferred-citation:
+  type: report
+  license: CC-BY-4.0
+  title: "When Does Optimizing a Readability Formula Stop Helping Readers?"
+  authors:
+    - family-names: Cheng
+      given-names: Ho Ming
+      affiliation: Fudan University
+  institution:
+    name: Fudan University
+  year: 2026
+  url: "https://eric15342335.github.io/readability-overoptimization/report.pdf"
+  notes: "Course project report, CS40008.01 Natural Language Processing and Large Language Models, Fall 2026."
