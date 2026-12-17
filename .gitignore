@@ -31,6 +31,9 @@ wandb/
 .cache/
 hf_cache/
 
+# Lighthouse CI results (lighthouserc.json)
+.lighthouseci/
+
 # Agent scratch space (research notes, handoff text, temporary archives)
 .scratch/
 # Private working notes (plans, progress log, findings), kept on disk only

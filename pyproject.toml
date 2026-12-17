@@ -52,6 +52,7 @@ docs = [
     "zensical>=0.1.6",
 ]
 images = [
+    "axe-playwright-python>=0.1.10",
     "playwright>=1.66.0",
 ]
 # CUDA workstation only (RTX 3090 / RTX 50xx). Never synced inside vendor containers.
@@ -127,7 +128,7 @@ enable_error_code = [
 # (Playwright, for scripts/docs_hero.py) may not be installed.
 module = [
     "textstat.*", "datasets.*", "sentence_transformers.*", "transformers.*", "peft.*",
-    "playwright.*",
+    "playwright.*", "axe_playwright_python.*",
 ]
 ignore_missing_imports = true
 
@@ -140,7 +141,7 @@ extension-pkg-allow-list = ["scipy.special"]
 
 [tool.pylint.typecheck]
 generated-members = ['textstat\..*']  # textstat re-exports its API dynamically
-ignored-modules = ["playwright"]  # images group only; CI's lint job does not install it
+ignored-modules = ["playwright", "axe_playwright_python"]  # images group only, not in CI's lint job
 
 [tool.pylint.format]
 max-line-length = 100
@@ -186,6 +187,17 @@ cwd = "report"
 [tool.poe.tasks.docs]
 help = "Serve the docs site locally with live reload (docs group, in its own environment)"
 cmd = "uv run --isolated --only-group docs zensical serve"
+
+[tool.poe.tasks.a11y]
+help = "Build the docs site and check every page with axe-core and Lighthouse CI, as the Docs workflow does (needs Chrome and Bun)"
+default_item_type = "cmd"
+env = { UV_NO_SYNC = "false" }  # the --isolated environments below must install their group
+sequence = [
+    "uv run --isolated --only-group docs zensical build --clean",
+    "uv run --isolated --only-group images python scripts/docs_a11y.py",
+    # A shell finds bunx on Windows, where it is a .cmd shim. Same version as .github/workflows/docs.yml.
+    { shell = "bunx @lhci/cli@0.17.0 autorun" },
+]
 
 [tool.poe.tasks.images]
 help = "Render the report figures, first page and README hero and example card into docs/assets/ (needs Bun, Chrome, latexmk)"

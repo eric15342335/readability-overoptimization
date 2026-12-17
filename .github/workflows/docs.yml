@@ -8,6 +8,9 @@ on:
       - "docs/**"
       - "report/main.pdf"
       - "zensical.toml"
+      - "lighthouserc.json"
+      - "scripts/docs_a11y.py"
+      - "scripts/docs_serve.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/docs.yml"
@@ -24,7 +27,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,6 +38,21 @@ jobs:
           enable-cache: true
       # --only-group docs: Zensical alone, without the package, torch or the dev tools.
       - run: uv run --frozen --only-group docs zensical build --clean
+      # Accessibility gate before deploying: axe-core on every page in light and dark, desktop and
+      # mobile (scripts/docs_a11y.py), then Lighthouse CI on every page (lighthouserc.json). Both
+      # drive the runner's Google Chrome. Locally: uv run poe a11y.
+      - run: uv run --frozen --only-group images python scripts/docs_a11y.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # Lighthouse CI 0.17 needs Node 22.19 or later; bunx runs it with Node
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bunx @lhci/cli@0.17.0 autorun
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lighthouse
+          path: .lighthouseci/reports
+          if-no-files-found: ignore
       # Pages serves the committed report at /report.pdf, the link in README.md and CITATION.cff.
       - run: cp report/main.pdf site/report.pdf
       - uses: actions/upload-pages-artifact@v5
