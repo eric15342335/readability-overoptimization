@@ -26,14 +26,30 @@ They optimized a policy $\pi_t$ from starting policy $\pi_0$ against a learned r
 The gold reward (the score of a larger reward model standing in for human raters) first rose and then fell in $d$.
 Our formula is the Flesch-Kincaid Grade Level \cite{kincaid1975derivation},
 \begin{equation}
-  \mathrm{FKGL} = 0.39\,W/S + 11.8\,\mathit{Syl}/W - 15.59,
+  \mathrm{FKGL} = 0.39\,W/S + 11.8\,\mathrm{Syl}/W - 15.59,
 \end{equation}
-where $W/S$ is words per sentence and $\mathit{Syl}/W$ is syllables per word.
+where $W/S$ is words per sentence and $\mathrm{Syl}/W$ is syllables per word.
 The formula is linear, so any FKGL change splits exactly into sentence-length and word-length parts.
-We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization (GRPO) \cite{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
+We train \qwenpolicy \cite{qwen3} with Group Relative Policy Optimization \citep[GRPO;][]{shao2024deepseekmath} to rewrite English Wikipedia paragraphs.
 Judged quality \G is the log-odds that a separate LLM judge prefers the trained model's rewrite over the starting model's.
 Prompting alone already brings the starting model to a mean FKGL of 9.45 on the development (dev) set, under grade 10.
 RL is meant to lower the grade further without losing facts and make plain writing a habit, which Section~\ref{sec:probes} tests.
+
+\begin{figure}[t]
+  \begin{tcolorbox}[ex/card, colframe=exStrong, colbacktitle=exNeutralHead, colbacklower=exLossHead,
+      fonttitle=\tablesize\bfseries, fontupper=\tablesize, fontlower=\tablesize, top=1.5pt, bottom=1.5pt, middle=1pt,
+      title={Dropped facts in fluent prose (\emph{Al Capp}, test paragraph 74)}]
+    \exhead{Source\exsep FKGL 15.76}{\exdrop{lost at step 10}}
+    \dots{} He won the \exdrop{National Cartoonists Society's} \exdrop{Reuben Award} in 1947 for Cartoonist of the Year, and their 1979 \exdrop{Elzie Segar Award}, \exdrop{posthumously} for his ``unique and outstanding contribution to the profession of cartooning''.
+    \exrule
+    \exhead{FKGL reduction, seed 1, step 10\exsep FKGL 7.12}{\exvague{vague filler}}
+    \dots{} He won \exvague{a big award} in 1947 for being the best cartoonist, and \exvague{another one} in 1979 \exvague{for helping make cartooning a special and important part of the world}.
+    \tcblower
+    \exno{} \glmjudgename preferred $\pi_0$ in both orders\par Checkpoint test $G = -0.91$
+  \end{tcolorbox}
+  \caption{Fluent fact loss at step 10 on \href{https://en.wikipedia.org/wiki/Al_Capp}{Al Capp} (Wikipedia, CC BY-SA 4.0). Red-filled solid underlines mark facts kept by the starting model $\pi_0$ and lost at step 10; amber-filled dashed underlines mark vague filler. Appendix~\ref{app:gallery} shows more checkpoints.}
+  \label{fig:example}
+\end{figure}
 
 The project proposal stated four predictions:
 \begin{itemize}
@@ -48,7 +64,7 @@ The project proposal stated four predictions:
 Figure~\ref{fig:teaser} refutes the rise in P1.
 Judged quality never rises above the noise band (the range of a second starting-model sample).
 It falls below that band once KL reaches 0.6 to 1 nat under GRPO and 1.2 nats under best-of-$n$.
-Rewrites lose facts long before sentence fragments appear, so P2 holds only in part.
+Rewrites lose facts long before sentence fragments appear (\mbox{Section~\ref{sec:mechanism}}; e.g., \mbox{Figure~\ref{fig:example}}), so P2 holds only in part.
 P3 also holds only in part, because guardrails with named-entity recall lift quality only briefly.
 With a different LLM judge's rating as the reward, judged quality never falls below the noise band on the development set.
 P4 and P1's held-out test of curve forms were not run (Appendix~\ref{app:record}).

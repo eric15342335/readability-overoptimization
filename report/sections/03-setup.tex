@@ -1,7 +1,7 @@
 \section{Experimental Setup}
 \label{sec:setup}
 
-% Figure 2 and Table 1 belong to Section 4. A full-width float lands at the top of the page after
+% Figure 3 and Table 1 belong to Section 4. A full-width float lands at the top of the page after
 % its source, so they are defined here to print on the first page of the results.
 \begin{figure*}[t]
   \centering
@@ -51,20 +51,17 @@
 \paragraph{Task and starting model.}
 We rewrite hard English Wikipedia paragraphs from the \texttt{20231101.en} dump (\wikipedia).
 We use one instruction: write for an adult with limited reading skill, keep every fact, and add none (Appendix~\ref{app:prompts}).
-The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training, without supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach grade 6.
+The \emph{starting model} ($\pi_0$) is \qwenpolicyname in non-thinking mode before any training.
 The data are split into training, development (dev) and held-out test paragraphs (Table~\ref{tab:data} in Appendix~\ref{app:record}).
-Prompting alone lowers mean dev FKGL from 13.57 to 9.45.
 
 \paragraph{Text statistics.}
 A rewrite is \emph{invalid} if it is empty, keeps \texttt{<think>} tags, or hits the token limit.
 The \emph{length ratio} is rewrite words over source words.
 The \emph{fragment rate} is the share of sentences with no finite verb in a \spacymodel parse.
-The starting model's dev rewrites are all valid, with a fragment rate of 0.7\% and a length ratio of 0.96.
 
 \paragraph{Rewards.}
 For source $x$ and rewrite $y$, the \emph{FKGL-reduction reward} $R_{\mathrm{low}} = \mathrm{FKGL}(x) - \mathrm{FKGL}(y)$ has no floor, and the \emph{grade-6 target reward} is $R_{\mathrm{g6}} = -|\mathrm{FKGL}(y) - 6|$.
-The \emph{LLM-judge reward} is a 1 to 10 rating from \gemmajudge under a rubric: easy to read, fluent, keeps every fact, no length preference.
-Table~\ref{tab:hyper} gives the reward for invalid rewrites.
+The \emph{LLM-judge reward} is a 1 to 10 rating from \gemmajudge under a rubric (Appendix~\ref{app:prompts}).
 
 \paragraph{Guardrails.}
 A \emph{guardrail} scores one kind of fact preservation in $[0,1]$.
@@ -81,8 +78,6 @@ With $p$ the product of the active scores and $c = R(x,x)$ the reward for copyin
   R_{\mathrm{guard}} = R - \bigl(10 + \max(R - c, 0)\bigr)(1 - p).
   \label{eq:guard}
 \end{equation}
-The penalty is subtracted because multiplying a negative reward by $p$ would raise it.
-The $\max$ term cancels any gain over copying.
 
 \paragraph{Best-of-$n$.}
 Best-of-$n$ keeps the highest-reward rewrite among $n$ starting-model samples per dev paragraph, for powers of two $n$ up to $2^{10}$.
@@ -93,11 +88,9 @@ We train with GRPO in \verl \cite{sheng2025hybridflow}, using \vllm rollouts \ci
 The KL penalty uses coefficient $\beta$ and the $k_2$ estimator \cite{schulman2020kl} instead of GRPO's default (Table~\ref{tab:hyper}).
 Most of the 38 runs last 300 steps (Figure~\ref{fig:trajectories}, Table~\ref{tab:runs}; settings in Appendix~\ref{app:record}).
 Four \emph{every-step runs} save each of their first ten steps.
-We trained two additional seeds of guardrail level 2 after the main sweep.
 
 \paragraph{Judged quality.}
 We compare each rewrite with the \emph{reference rewrite}, one fixed starting-model rewrite of the same paragraph, in both presentation orders, using the primary judge \glmjudge; a win in one order and a loss in the other is a tie \cite{zheng2023judging}.
-Both evaluation judges are self-hosted (Table~\ref{tab:environment}).
 \emph{Judged quality} $G$ is the log-odds of a win, with the Haldane-Anscombe correction:
 \begin{equation}
   G = \ln\!\frac{n_{\mathrm{win}} + n_{\mathrm{tie}}/2 + 0.5}{n_{\mathrm{loss}} + n_{\mathrm{tie}}/2 + 0.5}.

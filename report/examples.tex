@@ -1,0 +1,108 @@
+% examples.tex: colours, span marks and card styles for the boxes that quote real rewrites
+% (Figure 2, the gallery in Appendix D, and the README example card in docs/assets/src).
+% Load after xcolor and tcolorbox with its most option. Define \extheme as dark before \input
+% for the dark README card; the report uses the light colours.
+%
+% Span marks read in black and white: a solid underline marks a fact that is lost, a dashed one a
+% vague replacement or filler, a dotted one a fact that is kept or recovered. A light fill under
+% each mark adds colour on screen. ulem cannot nest, so one mark draws the fill and the line.
+
+\usepackage{pifont}
+\usepackage[normalem]{ulem}
+
+\providecommand{\extheme}{light}
+\def\exdarktheme{dark}
+\ifx\extheme\exdarktheme
+  \definecolor{exText}{HTML}{E6EDF3}
+  \definecolor{exMuted}{HTML}{8B949E}
+  \definecolor{exHead}{HTML}{F0F6FC}
+  \definecolor{exCanvas}{HTML}{0D1117}
+  \definecolor{exOuter}{HTML}{30363D}
+  \definecolor{exFrame}{HTML}{30363D}
+  \definecolor{exStrong}{HTML}{8B949E}
+  \definecolor{exCard}{HTML}{161B22}
+  \definecolor{exSource}{HTML}{161B22}
+  \definecolor{exNeutral}{HTML}{8B949E}
+  \definecolor{exNeutralHead}{HTML}{21262D}
+  \definecolor{exWin}{HTML}{2DD4BF}
+  \definecolor{exWinHead}{HTML}{0F2928}
+  \definecolor{exLoss}{HTML}{F87171}
+  \definecolor{exLossHead}{HTML}{2D1619}
+  \definecolor{exLossDeep}{HTML}{3B151A}
+  \definecolor{exKeepFill}{HTML}{134E4A}
+  \definecolor{exKeepLine}{HTML}{2DD4BF}
+  \definecolor{exDropFill}{HTML}{451A1F}
+  \definecolor{exDropLine}{HTML}{F87171}
+  \definecolor{exVagueFill}{HTML}{3B2A12}
+  \definecolor{exVagueLine}{HTML}{F59E0B}
+  \definecolor{exPill}{HTML}{21262D}
+  \definecolor{exPillText}{HTML}{C9D1D9}
+\else
+  \definecolor{exText}{HTML}{0F172A}
+  \definecolor{exMuted}{HTML}{475569}
+  \definecolor{exHead}{HTML}{1F2328}
+  \definecolor{exCanvas}{HTML}{FFFFFF}
+  \definecolor{exOuter}{HTML}{D0D7DE}
+  \definecolor{exFrame}{HTML}{CBD5E1}
+  \definecolor{exStrong}{HTML}{334155}
+  \definecolor{exCard}{HTML}{FFFFFF}
+  \definecolor{exSource}{HTML}{F6F8FA}
+  \definecolor{exNeutral}{HTML}{64748B}
+  \definecolor{exNeutralHead}{HTML}{F1F5F9}
+  \definecolor{exWin}{HTML}{0F766E}
+  \definecolor{exWinHead}{HTML}{F0FDFA}
+  \definecolor{exLoss}{HTML}{B91C1C}
+  \definecolor{exLossHead}{HTML}{FEF2F2}
+  \definecolor{exLossDeep}{HTML}{FEE2E2}
+  \definecolor{exKeepFill}{HTML}{CCFBF1}
+  \definecolor{exKeepLine}{HTML}{0F766E}
+  \definecolor{exDropFill}{HTML}{FEE2E2}
+  \definecolor{exDropLine}{HTML}{B91C1C}
+  \definecolor{exVagueFill}{HTML}{FEF3C7}
+  \definecolor{exVagueLine}{HTML}{B45309}
+  \definecolor{exPill}{HTML}{E2E8F0}
+  \definecolor{exPillText}{HTML}{1E293B}
+\fi
+
+% One tile of a span mark: #1 fill colour, #2 line colour, #3 tile width, #4 line length.
+% The fill is drawn 0.25 pt wider than the tile so neighbouring tiles leave no seam. Dashed and
+% dotted marks use \xleaders, which spreads the leftover space between tiles instead of leaving
+% an unfilled sliver at the end of a word.
+\newcommand{\extile}[4]{%
+  \rlap{\textcolor{#1}{\rule[-0.3em]{\dimexpr#3+0.25pt\relax}{1.05em}}}%
+  \textcolor{#2}{\rule[-0.3em]{#4}{0.09em}}\kern\dimexpr#3-#4\relax}
+\newcommand{\exdrop}{\bgroup\markoverwith{\extile{exDropFill}{exDropLine}{0.5pt}{0.5pt}}\ULon}
+\newcommand{\exvague}{\bgroup\let\ULleaders\xleaders\markoverwith{\extile{exVagueFill}{exVagueLine}{3pt}{2pt}}\ULon}
+\newcommand{\exkept}{\bgroup\let\ULleaders\xleaders\markoverwith{\extile{exKeepFill}{exKeepLine}{1.6pt}{0.7pt}}\ULon}
+
+% Verdict marks and a small rounded label for numbers.
+\newcommand{\exyes}{\textcolor{exWin}{\ding{51}}}
+\newcommand{\exno}{\textcolor{exLoss}{\ding{55}}}
+\newcommand{\exsep}{\enspace\textperiodcentered\enspace}
+\newcommand{\expill}[1]{\tcbox[on line, enhanced, colback=exPill, colframe=exPill, coltext=exPillText,
+    boxrule=0pt, arc=2.5pt, boxsep=0pt, left=3pt, right=3pt, top=1pt, bottom=1pt]{#1}}
+
+% A sub-header line: #1 on the left, #2 (a legend) pushed right past \raggedright's fil glue.
+\newcommand{\exhead}[2]{{\bfseries #1}\hskip 0pt plus 1filll {#2}\par\smallskip}
+
+% A thin solid rule between two panes of one card (\tcbline would draw a dashed one).
+\newcommand{\exrule}{\par\vspace{2pt}{\color{exFrame}\hrule height 0.4pt}\vspace{2.5pt}}
+
+% Card styles. A card has a header (title left, numbers right), the quoted text, and an optional
+% lower strip after \tcblower for the verdict. The left stripe colour gives the outcome.
+\tcbset{
+  ex/card/.style={
+      enhanced, arc=2pt, boxrule=0.5pt, colframe=exFrame, colback=exCard, coltext=exText,
+      left=5pt, right=5pt, top=2.5pt, bottom=2.5pt, boxsep=0pt,
+      coltitle=exHead, toptitle=1.5pt, bottomtitle=1.5pt, lefttitle=5pt, righttitle=5pt,
+      fonttitle=\bfseries, before upper=\raggedright, before lower=\raggedright,
+      lowerbox=visible, colbacklower=exNeutralHead, collower=exText,
+      segmentation code={\draw[exFrame, line width=0.4pt]
+          (segmentation.west) -- (segmentation.east);},
+      middle=2pt, toprule at break=0.5pt, bottomrule at break=0.5pt,
+    },
+  ex/stripe/.style={borderline west={2.5pt}{0pt}{#1}},
+  ex/neutral/.style={ex/card, ex/stripe=exNeutral, colbacktitle=exNeutralHead},
+  ex/win/.style={ex/card, ex/stripe=exWin, colbacktitle=exWinHead, colbacklower=exWinHead},
+  ex/loss/.style={ex/card, ex/stripe=exLoss, colbacktitle=exLossHead, colbacklower=exLossHead},
+}

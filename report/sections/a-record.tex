@@ -6,7 +6,10 @@ It also states where the code and data are; Appendix~\ref{app:runbook} gives the
 
 \paragraph{Runs and settings.}
 Table~\ref{tab:runs} lists the 38 GRPO runs behind the results and the script settings that select each run.
-Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data} gives the data splits.
+Table~\ref{tab:hyper} gives the settings all runs share, including the reward for invalid rewrites, and Table~\ref{tab:data} gives the data splits.
+The starting model's dev rewrites are all valid, with a fragment rate of 0.7\% and a length ratio of 0.96.
+In the guardrail reward (Eq.~\ref{eq:guard}), the penalty is subtracted because multiplying a negative reward by $p$ would raise it.
+The $\max$ term cancels any gain over copying.
 
 \begin{table}[!ht]
   \centering
@@ -116,7 +119,7 @@ Table~\ref{tab:hyper} gives the settings all runs share, and Table~\ref{tab:data
     Hardware & one RTX 3090 & MetaX C550, Alibaba PPU & MetaX C550 nodes \\
     \bottomrule
   \end{tabular}
-  \caption{The design changed from proposal to final study. Models planned but never used appear in plain text. SFT is supervised fine-tuning; LoRA is low-rank adaptation.}
+  \caption{The design changed from proposal to final study. Models planned but never used appear in plain text. The final starting model has no supervised fine-tuning (SFT): SFT on grade-6 rewrites would already reach grade 6. LoRA is low-rank adaptation.}
   \label{tab:deviations}
 \end{table*}
 
@@ -236,5 +239,5 @@ Table~\ref{tab:environment} lists the hardware and software.
 
 
 \paragraph{Code and data availability.}
-The code is released at \repo; the list of test checkpoints fixed before scoring and the summary tables behind every table and figure are in its folder \path{results/summary}, so every reported number can be checked without a rerun.
+The code is released at \repo; the list of test checkpoints fixed before scoring and the summary tables behind every table and figure are in its folder \path{results/summary}, so every reported number except the self-comparison baseline and the example rewrites can be checked without a rerun.
 Model checkpoints (6.8\,GB each), the raw rewrites and the judge verdicts are not released.

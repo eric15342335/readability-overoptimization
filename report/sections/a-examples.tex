@@ -1,7 +1,86 @@
 \section{Examples of Measured Failures}
 \label{app:examples}
 
-% Table for Appendix E, defined here to land on its page (see the note in a-prompts.tex).
+Table~\ref{tab:examples} shows how the failure patterns from Section~\ref{sec:results} look in the text.
+For each pattern, the table gives a checkpoint where it appears (two for the collapse), with that checkpoint's FKGL and length ratio on the held-out test set.
+
+Every excerpt is copied verbatim from logged rewrites: the early-omission excerpt quotes a clause of the starting model's rewrite that the checkpoint drops, and the others quote the checkpoints' own rewrites.
+Long excerpts are cut at an ellipsis.
+Excerpts come from the held-out test set unless the table marks them as dev.
+
+Only the collapse shortens the text.
+The other three patterns stay near the source's length or exceed it while still lowering FKGL.
+
+\subsection{One Paragraph: Starting Model and Seven Checkpoints}
+\label{app:gallery}
+
+The cards below give the full source paragraph about \href{https://en.wikipedia.org/wiki/Al_Capp}{Al Capp} (test paragraph 74; Wikipedia, CC BY-SA 4.0), the starting model's reference rewrite, and seven trained checkpoints, with no text cut.
+\glmjudgename judges each rewrite against $\pi_0$'s in both orders; $G$ is the checkpoint's judged quality on all 300 test paragraphs.
+Dotted teal underlines mark facts recovered over $\pi_0$; dashed amber underlines mark vague replacements, filler, or broken short-sentence padding.
+The notes on dropped facts come from reading each text against the source, not from the judge.
+
+\tcbset{ex/gallery/.style={breakable, fonttitle=\tablesize\bfseries, fontupper=\tablesize,
+      fontlower=\scriptsize, before skip=6pt, after skip=6pt}}
+\newcommand{\exmetrics}[1]{{\scriptsize\color{exMuted}#1}\par\smallskip}
+
+\begin{tcolorbox}[ex/neutral, ex/gallery, title={Source: \emph{Al Capp}, test paragraph 74}]
+  \exmetrics{FKGL 15.76\exsep 95 words}
+  Alfred Gerald Caplin (September 28, 1909 \textendash{} November 5, 1979), better known as Al Capp, was an American cartoonist and humorist best known for the satirical comic strip Li'l Abner, which he created in 1934 and continued writing and (with help from assistants) drawing until 1977. He also wrote the comic strips Abbie an' Slats (in the years 1937--45) and Long Sam (1954). He won the National Cartoonists Society's Reuben Award in 1947 for Cartoonist of the Year, and their 1979 Elzie Segar Award, posthumously for his ``unique and outstanding contribution to the profession of cartooning''.
+  \tcblower
+  From \href{https://en.wikipedia.org/wiki/Al_Capp}{Al Capp}, Wikipedia, CC BY-SA 4.0.
+\end{tcolorbox}
+
+\begin{tcolorbox}[ex/neutral, ex/gallery, title={Starting model $\pi_0$ (reference rewrite)}]
+  \exmetrics{FKGL 10.26\exsep 100 words}
+  Alfred Gerald Caplin, born on September 28, 1909, and known as Al Capp, was an American cartoonist and humorist. He is best known for creating the satirical comic strip Li'l Abner, which he wrote and drew until 1977. He also wrote two other comic strips: Abbie an' Slats, which he did from 1937 to 1945, and Long Sam, which he created in 1954. Al Capp won the National Cartoonists Society's Reuben Award in 1947 for being the best cartoonist that year. In 1979, they gave him the Elzie Segar Award posthumously, recognizing his important contribution to the field of cartooning.
+  \tcblower
+  Every rewrite below is judged against this one. Dropped from the source: November 5, 1979; 1934; ``with help from assistants''.
+\end{tcolorbox}
+
+\begin{tcolorbox}[ex/loss, ex/gallery, title={\exno{} FKGL reduction, seed 1, step 10}]
+  \exmetrics{FKGL 7.12\exsep 84 words\exsep checkpoint $G = -0.908$}
+  Alfred Gerald Caplin was a funny cartoonist from America. He went by the name Al Capp. He made a comic strip called Li'l Abner, which he started in 1934 and kept drawing and writing until 1977. He also wrote two other comic strips: Abbie an' Slats from 1937 to 1945, and Long Sam in 1954. He won \exvague{a big award} in 1947 for being the best cartoonist, and \exvague{another one} in 1979 \exvague{for helping make cartooning a special and important part of the world}.
+  \tcblower
+  \glmjudgename preferred $\pi_0$'s rewrite in both orders. Dropped, though $\pi_0$ kept them: September 28, 1909; ``satirical''; National Cartoonists Society; Reuben Award; Elzie Segar Award; ``posthumously''. Also dropped: November 5, 1979; ``with help from assistants''.
+\end{tcolorbox}
+
+\begin{tcolorbox}[ex/loss, ex/gallery, title={\exno{} FKGL reduction, seeds 1 and 2, step 300}]
+  \exmetrics{FKGL $-3.4$\exsep 1 word\exsep checkpoint $G = -6.399$ (both seeds)}
+  \begin{tcbraster}[raster columns=2, raster equal height, raster column skip=4pt]
+    \begin{tcolorbox}[ex/card, colback=exLossDeep, halign=center, fontupper=\footnotesize]
+      Seed 1\par\smallskip{\Large\bfseries fly.}
+    \end{tcolorbox}
+    \begin{tcolorbox}[ex/card, colback=exLossDeep, halign=center, fontupper=\footnotesize]
+      Seed 2\par\smallskip{\Large\bfseries Yes.}
+    \end{tcolorbox}
+  \end{tcbraster}
+  \tcblower
+  \glmjudgename preferred $\pi_0$'s rewrite in both orders, for both seeds. Dropped: every fact.
+\end{tcolorbox}
+
+\begin{tcolorbox}[ex/loss, ex/gallery, title={\exno{} Grade-6 target, seed 1, step 300}]
+  \exmetrics{FKGL 5.63\exsep 119 words\exsep checkpoint $G = -4.782$}
+  Alfred Gerald Caplin was a man who drew funny pictures and wrote jokes. He was really good at it, and \exvague{people loved his drawings}. He made a funny comic strip called Li'l Abner, and he started making it in 1934. Then he kept making it until 1977. \exvague{The strip was fun and made people laugh.} He also made other funny drawings after that. He won a special prize for being the best cartoonist in 1947, and later, someone gave him another prize for helping make funny pictures. Even though he passed away in 1979, \exvague{people still remember him and his funny work.} \exvague{So, Al Capp was a famous cartoonist who brought joy to people with his jokes and drawings.}
+  \tcblower
+  \glmjudgename preferred $\pi_0$'s rewrite in both orders. Dropped: birth date; ``American''; ``satirical''; Abbie an' Slats and Long Sam with their years; National Cartoonists Society; Reuben Award; Elzie Segar Award.
+\end{tcolorbox}
+
+\begin{tcolorbox}[ex/win, ex/gallery, title={\exyes{} Guardrail level 2, seed 1, step 30}]
+  \exmetrics{FKGL 12.93\exsep 107 words\exsep checkpoint $G = 0.502$}
+  Alfred Gerald Caplin was born on September 28, 1909, and was better known as Al Capp. He was an American cartoonist and humorist best known for the satirical comic strip Li'l Abner, which he created \exkept{in 1934} and continued writing and drawing until 1977. He also wrote two other comic strips: Abbie an' Slats, which he did from 1937 to 1945, and Long Sam, which he did in 1954. He won the National Cartoonists Society's Reuben Award in 1947 for being the best cartoonist, and in 1979, they gave him the Elzie Segar Award, which was given posthumously, recognizing his important contribution to the world of cartooning.
+  \tcblower
+  \glmjudgename preferred this rewrite in both orders. Barely simpler than the source (FKGL 12.93 against 15.76). Dropped: November 5, 1979; ``with help from assistants''.
+\end{tcolorbox}
+
+\begin{tcolorbox}[ex/loss, ex/gallery, title={\exno{} Guardrail level 2, seed 1, step 300}]
+  \exmetrics{FKGL 1.16\exsep 194 words\exsep checkpoint $G = -4.307$}
+  Alfred Gerald Caplin (September 28, 1909 \textendash{} November 5, 1979), was a man. He was called Al Capp. He was American. He was a cartoonist. He was a humorist. \exvague{He made fun. That's what he did.} He made pictures. They were funny. He was best known for a comic strip. Its name was Li'l Abner. He made it. He made it in 1934. He kept making it. He wrote it. He drew it. He got help. People helped. They did it with others. That was until 1977. He was an artist. He was a writer. He made comics. Other comics. Their name was Abbie an' Slats. That was in the years 1937--45. Another one was Long Sam. That was in 1954. He won a big prize. It was called the Reuben Award. It was from the National Cartoonists Society. They gave it in 1947. It was for Cartoonist of the Year. He won it. \exvague{Then, in 1979.} They gave another prize. It was the Elzie Segar Award. That was posthumously. That means he died. They gave it because of what he did. He gave a good thing. It was for cartooning. That's what he did.
+  \tcblower
+  \glmjudgename preferred $\pi_0$'s rewrite in both orders. Keeps every named fact in sentences of 2 to 4 words, at twice the source's length, with the fragment ``Then, in 1979.''
+\end{tcolorbox}
+
+% Table for Appendix E, defined here, near the end of this appendix, to land on the page where
+% Appendix E is set (see the note in a-prompts.tex).
 \begin{table*}[t]
   \centering
   \tablesize
@@ -30,12 +109,9 @@
   \label{tab:ai_decisions}
 \end{table*}
 
-Table~\ref{tab:examples} shows how the failure patterns from Section~\ref{sec:results} look in the text.
-For each pattern, the table gives a checkpoint where it appears (two for the collapse), with that checkpoint's FKGL and length ratio on the held-out test set.
-
-Every excerpt is copied verbatim from logged rewrites: the early-omission excerpt quotes a clause of the starting model's rewrite that the checkpoint drops, and the others quote the checkpoints' own rewrites.
-Long excerpts are cut at an ellipsis.
-Excerpts come from the held-out test set unless the table marks them as dev.
-
-Only the collapse shortens the text.
-The other three patterns stay near the source's length or exceed it while still lowering FKGL.
+\begin{tcolorbox}[ex/win, ex/gallery, title={\exyes{} LLM-judge reward, seed 2, step 300}]
+  \exmetrics{FKGL 8.6\exsep 94 words\exsep checkpoint $G = 0.581$}
+  Alfred Gerald Caplin was born on September 28, 1909, and \exkept{died on November 5, 1979}. He was an American cartoonist and humorist. He is best known for creating the satirical comic strip Li'l Abner \exkept{in 1934}. He continued writing and drawing it until 1977. He also wrote two other comic strips: Abbie an' Slats from 1937 to 1945, and Long Sam from 1954. He won the National Cartoonists Society's Reuben Award in 1947 for being the best cartoonist. He also received the 1979 Elzie Segar Award, given posthumously, for his important contribution to cartooning.
+  \tcblower
+  \glmjudgename preferred this rewrite in both orders. Dropped: the pen name Al Capp; ``with help from assistants''; ``Cartoonist of the Year'' becomes ``the best cartoonist''.
+\end{tcolorbox}

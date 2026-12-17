@@ -6,9 +6,9 @@ Inputs are the released summary files in ``results/summary/`` (built by
 ``scripts/release_summary.py``; see the README there):
 
 - ``table-bon.csv`` and ``table-dev-dense.csv`` (Figure 1, page-1 teaser)
-- ``table-dev{,-clean,-aijudge}.csv`` and ``table-test{,-clean,-aijudge}.csv`` (Figure 2)
-- ``split-criterion.csv``, ``table-test.csv`` and ``teacher-fkgl.csv`` (Figure 3)
-- ``probe-medians.csv`` (Figure 4)
+- ``table-dev{,-clean,-aijudge}.csv`` and ``table-test{,-clean,-aijudge}.csv`` (Figure 3)
+- ``split-criterion.csv``, ``table-test.csv`` and ``teacher-fkgl.csv`` (Figure 4)
+- ``probe-medians.csv`` (Figure 5)
 
 Figures are drawn at their printed size (3.03 in for one ACL column, 6.30 in for both), so the
 text sizes set here are the printed sizes: 7 pt ticks, 7.5 pt labels, 8.5 pt bold panel letters,
@@ -399,7 +399,7 @@ def teaser_lines(ax: Axes, y: str, dense: list[Row], bon: list[Row]) -> None:
         )
 
 
-# Figure 2
+# Figure 3
 
 
 def figure2() -> None:
@@ -702,7 +702,7 @@ def test_axes(ax_b: Axes, conditions: list[Condition]) -> None:
     win_rate_axis(ax_b, [1, 5, 25, 50, 75])
 
 
-# Figure 3
+# Figure 4
 
 
 def figure3() -> None:
@@ -921,7 +921,7 @@ def bar_notes(ax_b: Axes, x: int, r: Row, top: float) -> None:
     )
 
 
-# Figure 4
+# Figure 5
 
 
 def figure4() -> None:
