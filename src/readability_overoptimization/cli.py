@@ -642,7 +642,7 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--out", type=Path, required=True, help="appended to; finished sources skip")
     b.set_defaults(func=bon)
 
-    e = sub.add_parser("evaluate", help="sample policies (LoRA checkpoints) and estimate KL")
+    e = sub.add_parser("evaluate", help="sample trained checkpoints and estimate KL")
     e.add_argument("--base-url", required=True)
     e.add_argument("--policy-url", help="server for --policies if not --base-url (full fine-tune)")
     e.add_argument("--base", required=True, help="base model name on the server (pi_0)")
