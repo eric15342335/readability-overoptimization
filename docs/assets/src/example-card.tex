@@ -1,0 +1,71 @@
+% example-card.tex: the README example card (docs/assets/example-light.png and example-dark.png).
+% It quotes real rewrites of test paragraph 263 and uses the span marks and card styles of
+% report/examples.tex. scripts/docs_images.py copies both files to a temporary folder, sets
+% \extheme to light or dark, compiles with pdfLaTeX and rasterises the PDF.
+
+\documentclass[border=1pt, varwidth=17cm]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[default, semibold]{sourcesanspro}
+\usepackage{inconsolata}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\input{examples}
+
+\newcommand{\glmjudgename}{GLM-5.3-Flash}
+\newcommand{\cardtitle}[2]{#1\hfill\hspace{4pt}\expill{\fontsize{8}{9}\selectfont\mdseries #2}}
+\tcbset{
+  readme/card/.style={fonttitle=\fontsize{9.2}{12}\selectfont\bfseries, halign title=flush left,
+      fontupper=\fontsize{9}{12.2}\selectfont, fontlower=\fontsize{8}{10.5}\selectfont,
+      left=7pt, right=7pt, top=3pt, bottom=3pt, toptitle=2pt, bottomtitle=2pt,
+      lefttitle=7pt, righttitle=4pt, middle=3pt},
+}
+
+\begin{document}
+\begin{tcolorbox}[enhanced, width=16cm, arc=6pt, boxrule=1pt, colframe=exOuter, colback=exCanvas,
+    coltext=exText, boxsep=0pt, left=10pt, right=10pt, top=8pt, bottom=6pt]
+
+  \begin{tcolorbox}[ex/neutral, readme/card, colback=exSource,
+      title={\cardtitle{Input: a Wikipedia paragraph}{FKGL 14.15\exsep 84 words}}]
+    The Movie Monster Game is a computer game released by Epyx for the Apple II and Commodore 64 in 1986. The game offers a variety of \exdrop{scenarios}, \exvague{playable monsters}, and cities to demolish \exdrop{(complete with famous landmarks, such as Tokyo Tower, Eiffel Tower, Statue of Liberty, Golden Gate Bridge, Saint Basil's Cathedral and Big Ben)}. The monsters are based on \exvague{popular movie monsters} such as The Blob, Mothra, the Stay Puft Marshmallow Man, and the Transformers, and Epyx was able to officially license Godzilla.
+  \end{tcolorbox}
+
+  \begin{tcolorbox}[ex/neutral, readme/card, before skip=6pt, fontupper=\fontsize{8}{10.4}\selectfont,
+      title={\cardtitle{Starting model: the rewrite every verdict below is judged against}{FKGL 8.81\exsep 94 words}}]
+    The Movie Monster Game is a computer game that was first released in 1986 by Epyx for the Apple II and Commodore 64. In the game, you can play against different types of monsters and destroy cities. These monsters are based on movies like The Blob, Mothra, the Stay Puft Marshmallow Man, and Transformers. The game also includes famous landmarks from around the world, such as Tokyo Tower, Eiffel Tower, Statue of Liberty, Golden Gate Bridge, Saint Basil's Cathedral, and Big Ben. Epyx was able to get permission to use Godzilla in the game.
+  \end{tcolorbox}
+
+  \begin{tcbraster}[raster columns=2, raster equal height=rows, raster column skip=10pt,
+      raster before skip=6pt, raster after skip=0pt]
+    \begin{tcolorbox}[ex/win, readme/card, space to upper,
+        title={\cardtitle{\exyes{} LLM-judge reward, step 300 (seed 2)}{FKGL 8.51\exsep 87 words}}]
+      The Movie Monster Game is a computer game released in 1986 by Epyx. It was available for the Apple II and Commodore 64. The game has different \exkept{scenarios}, monsters, and cities to destroy. \exkept{These cities include famous landmarks like Tokyo Tower, Eiffel Tower, Statue of Liberty, Golden Gate Bridge, Saint Basil's Cathedral, and Big Ben.} The monsters in the game are based on popular movie creatures, such as The Blob, Mothra, the Stay Puft Marshmallow Man, and Transformers. Epyx was able to get permission to use Godzilla.
+      \tcblower
+      \exyes{} \glmjudgename{} preferred this over the starting model in both orders\exsep checkpoint test \textit{G} = +0.58
+    \end{tcolorbox}
+    \begin{tcolorbox}[ex/loss, readme/card, space to upper,
+        title={\cardtitle{\exno{} FKGL-reduction reward, step 10 (seed 1)}{FKGL 6.18\exsep 64 words}}]
+      The Movie Monster Game is a computer game that was released in 1986 by Epyx. It was played on the Apple II and Commodore 64. The game \exvague{lets you destroy different kinds of monsters} and cities. These monsters are based on \exvague{popular movies} like The Blob, Mothra, the Stay Puft Marshmallow Man, and Transformers. Epyx also got permission to use Godzilla in the game.
+      \tcblower
+      \exno{} Dropped: scenarios; all six landmarks (Tokyo Tower, Eiffel Tower, Statue of Liberty, Golden Gate Bridge, Saint Basil's Cathedral, Big Ben)\par
+      \exno{} \glmjudgename{} preferred the starting model in both orders\exsep checkpoint test \textit{G} = \textendash 0.91
+    \end{tcolorbox}
+  \end{tcbraster}
+
+  \begin{tcolorbox}[ex/loss, readme/card, colbacktitle=exLossDeep, before skip=6pt,
+      title={\cardtitle{\exno{} FKGL-reduction reward, step 300 (seed 1)}{FKGL \textendash 3.40\exsep 1 word}}]
+    {\fontsize{14}{16}\selectfont\ttfamily\bfseries fly.}\quad{\color{exMuted}the whole rewrite}
+    \tcblower
+    \exno{} \glmjudgename{} preferred the starting model in both orders\exsep checkpoint test \textit{G} = \textendash 6.40\exsep Dropped: every fact
+  \end{tcolorbox}
+
+  \vspace{6pt}
+  {\fontsize{8}{10.5}\selectfont\color{exMuted}
+    Marks show the main fact losses only: {\color{exText}\exdrop{dropped by step 10}\quad \exvague{meaning changed}\quad \exkept{kept}}\exsep
+    FKGL: Flesch-Kincaid grade level\par
+    Checkpoint test \textit{G}: log-odds of beating the starting model on all 300 test paragraphs (0 = no better), not this paragraph's score\par
+    Paragraph picked to illustrate, not at random: it fits in full, its names are familiar, and the LLM-judge rewrite keeps the main facts\par
+    Source: \emph{The Movie Monster Game}, Wikipedia (test paragraph 263), CC BY-SA 4.0\exsep
+    Judge: \glmjudgename{}, pairwise, both orders\par}
+\end{tcolorbox}
+\end{document}
