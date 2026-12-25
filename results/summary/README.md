@@ -1,7 +1,7 @@
 # Released summary data
 
 The small tables behind the report's numbers and figures. The raw rewrites and judge verdicts are
-not released. `uv run python scripts/release_summary.py` rebuilds every file here except
+in `raw-data.zip` on the [v1.1 release](https://github.com/eric15342335/readability-overoptimization/releases/tag/v1.1), not in this repository. `uv run python scripts/release_summary.py` rebuilds every file here except
 `probe-summary.csv` from the git-ignored `.scratch/` folder, and `report/figures/make_figures.py`
 draws the figures from these files.
 

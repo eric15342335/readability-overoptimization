@@ -8,7 +8,7 @@ The `results/summary/` directory holds the per-checkpoint summary tables (dev, t
 | Dataset splits, text statistics | PC | Internet for `data`, local rewrites file for `describe` |
 | Pairwise judging | PC | OpenAI-compatible judge endpoint in `.env` |
 | Training, best-of-n, scoring, small-model probe | GPU node | Container and GPU node; see [cluster.md](cluster.md) |
-| Summary aggregation and guardrail audit | Local only with raw files | Unreleased raw rewrites and judge verdicts |
+| Summary aggregation and guardrail audit | Local only with raw files | Raw rewrites and judge verdicts from the [v1.1 release](https://github.com/eric15342335/readability-overoptimization/releases/tag/v1.1) |
 
 ## 1. Clone and install
 
@@ -119,8 +119,8 @@ Run pairwise judging in both presentation orders, replacing `<REWRITES_JSONL>` w
 scripts/judge.sh <REWRITES_JSONL>
 ```
 
-## 5. GPU-node runs and unreleased artifacts
+## 5. GPU-node runs and raw data
 
 GRPO training via `scripts/train_grpo.sh`, best-of-n sampling via `bon`, policy evaluation via `evaluate`, checkpoint scoring, and small-model grade probes require GPU hardware and OpenAI-compatible serving; follow [the GPU-node runbook](cluster.md).
 
-Model checkpoints, raw rewrites, and judge verdicts are excluded from the repository. Commands that consume raw outputs, namely `analyze`, `fit`, `scripts/release_summary.py`, and `scripts/guard_audit.py`, only run after regenerating those files. Inspect every table behind the reported numbers via `results/summary/README.md`.
+The raw rewrites, judge verdicts, and training logs are in `raw-data.zip` on the [v1.1 release](https://github.com/eric15342335/readability-overoptimization/releases/tag/v1.1), not in the repository. Model checkpoints are not released. Commands that consume raw outputs, namely `analyze`, `fit`, `scripts/release_summary.py`, and `scripts/guard_audit.py`, only run with those files in place. Inspect every table behind the reported numbers via `results/summary/README.md`.

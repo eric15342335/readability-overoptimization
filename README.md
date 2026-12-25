@@ -87,7 +87,7 @@ uv run poe test
 | Tests, lint, figures, PDF, docs | PC without a GPU | `uv`, released summary tables, TeX for the PDF |
 | Pairwise judging | PC | OpenAI-compatible judge endpoint in `.env` |
 | Training, best-of-n, checkpoint scoring, small-model probe | GPU cluster | Container and GPU node; see [docs/cluster.md](docs/cluster.md) |
-| Summary aggregation and guardrail audit | Anywhere, with raw files | Unreleased raw rewrites and judge verdicts |
+| Summary aggregation and guardrail audit | Anywhere, with raw files | Raw rewrites and judge verdicts from the [v1.1 release](https://github.com/eric15342335/readability-overoptimization/releases/tag/v1.1) |
 
 ## Findings
 
@@ -158,7 +158,7 @@ These results cover one 1.7B model (Qwen3-1.7B), one domain (English Wikipedia),
 ## Reproduce
 
 > [!IMPORTANT]
-> The `results/summary/` directory holds the per-checkpoint summary tables (dev, test, and best-of-n), curve fits, judge agreement, and probe results, and one command rebuilds the report's figures from it. A few reported values appear only in the report and are absent from `results/summary/`: the two noise bands, the example rewrites and their per-paragraph numbers (quoted in the report's appendix and the README example card), and two small judge-check values. Model checkpoints (6.8 GB each), raw rewrites, and judge verdicts are omitted from the release, so the `analyze` and `fit` commands cannot run from a fresh clone.
+> The `results/summary/` directory holds the per-checkpoint summary tables (dev, test, and best-of-n), curve fits, judge agreement, and probe results, and one command rebuilds the report's figures from it. A few reported values appear only in the report and are absent from `results/summary/`: the two noise bands, the example rewrites and their per-paragraph numbers (quoted in the report's appendix and the README example card), and two small judge-check values. The raw rewrites, judge verdicts, and training logs are attached to the [v1.1 release](https://github.com/eric15342335/readability-overoptimization/releases/tag/v1.1) as `raw-data.zip`, not stored in the repository, so the `analyze` and `fit` commands cannot run from a fresh clone alone. Model checkpoints (6.8 GB each) are not released.
 
 ```bash
 uv run python report/figures/make_figures.py
@@ -208,7 +208,7 @@ GitHub's "Cite this repository" button reads [CITATION.cff](CITATION.cff). The s
 }
 ```
 
-Code is licensed under MIT in [LICENSE](LICENSE). The report, figures, `docs/assets/` images, and `results/summary/` data are licensed under CC BY 4.0 in [LICENSE-CC-BY-4.0.md](LICENSE-CC-BY-4.0.md). The Wikipedia text quoted in the example card image (`docs/assets/example-*.png`), Figure 2 of the report, and the report's appendix gallery remains under Wikipedia's CC BY-SA 4.0 license.
+Code is licensed under MIT in [LICENSE](LICENSE). The report, figures, `docs/assets/` images, and `results/summary/` data are licensed under CC BY 4.0 in [LICENSE-CC-BY-4.0.md](LICENSE-CC-BY-4.0.md). The Wikipedia text quoted in the example card image (`docs/assets/example-*.png`), Figure 2 of the report, the report's appendix gallery, and `raw-data.zip` remains under Wikipedia's CC BY-SA 4.0 license.
 
 This is a finished university course project (final report due 2026-12-30), and no new experiments are planned in this repository. Bug reports, reproduction problems, and questions are still answered, and fixes are accepted through pull requests (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 

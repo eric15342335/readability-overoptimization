@@ -52,7 +52,7 @@ Training `Qwen3-1.7B` with GRPO to lower the Flesch-Kincaid Grade Level of Engli
 </div>
 
 !!! warning "Released data versus rerun requirements"
-    The `results/summary/` directory holds the per-checkpoint summary tables (dev, test, and best-of-n), curve fits, judge agreement, and probe results, and one command rebuilds the report's figures from it. A few reported values appear only in the report and are absent from `results/summary/`: the two noise bands, the example rewrites and their per-paragraph numbers (quoted in the report's appendix and the README example card), and two small judge-check values. Model checkpoints (6.8 GB each), raw rewrites, and judge verdicts are omitted from the release, so the `analyze` and `fit` commands cannot run from a fresh clone. Full training or checkpoint scoring requires GPUs plus a judge endpoint.
+    The `results/summary/` directory holds the per-checkpoint summary tables (dev, test, and best-of-n), curve fits, judge agreement, and probe results, and one command rebuilds the report's figures from it. A few reported values appear only in the report and are absent from `results/summary/`: the two noise bands, the example rewrites and their per-paragraph numbers (quoted in the report's appendix and the README example card), and two small judge-check values. The raw rewrites, judge verdicts, and training logs are attached to the [v1.1 release](https://github.com/eric15342335/readability-overoptimization/releases/tag/v1.1) as `raw-data.zip`, not stored in the repository, so the `analyze` and `fit` commands cannot run from a fresh clone alone. Model checkpoints (6.8 GB each) are not released. Full training or checkpoint scoring requires GPUs plus a judge endpoint.
 
 ## Report preview
 

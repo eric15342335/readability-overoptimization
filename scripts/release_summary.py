@@ -3,8 +3,8 @@
 The inputs are the PC-side outputs under ``.scratch/`` (git-ignored): the analysis tables and fits,
 the cheat-check audit, the human-label agreement figures from ``scripts/human_labels.py score``,
 the judge verdict files, the grade-probe answers and the test rewrites. The
-raw rewrites and verdict files are not released; this script turns them into per-checkpoint or
-per-condition summaries, so it can run only on a machine that holds ``.scratch/``.
+raw rewrites and verdict files are in the v1.1 release, not in git; this script turns them into
+per-checkpoint or per-condition summaries, so it can run only on a machine that holds ``.scratch/``.
 
     uv run python scripts/release_summary.py [--out results/summary]
 
